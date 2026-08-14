@@ -1,0 +1,11 @@
+﻿# 编译产物
+*.exe
+*.o
+*.obj
+
+# SFML 库和 DLL（能重新下载，别进仓库）
+*.dll
+
+# 编辑器/工具配置
+.vscode/
+.deep-copilot/

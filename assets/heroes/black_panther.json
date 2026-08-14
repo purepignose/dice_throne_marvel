@@ -1,0 +1,116 @@
+{
+  "id": "black_panther",
+  "name": "黑豹",
+  "hp": 50,
+  "cp_max": 12,
+  "cp": 2,
+  "dice_faces": [
+    { "value": 1, "symbol": "claw" },
+    { "value": 2, "symbol": "claw" },
+    { "value": 3, "symbol": "claw" },
+    { "value": 4, "symbol": "vibranium" },
+    { "value": 5, "symbol": "vibranium" },
+    { "value": 6, "symbol": "hero" }
+  ],
+  "dice_count": 5,
+  "status_effects": [
+    { "id": "kinetic_energy", "name": "动能", "max": 8 },
+    { "id": "vibranium_suit", "name": "振金战甲", "max": 1 }
+  ],
+  "skills": [
+    {
+      "id": "claw_strike",
+      "name": "振金爪击",
+      "type": "active",
+      "variants": [
+        { "sub": 1, "need": ["claw","claw","claw","all","all"] },
+        { "sub": 2, "need": ["claw","claw","claw","claw","all"] },
+        { "sub": 3, "need": ["claw","claw","claw","claw","claw"] }
+      ]
+    },
+    {
+      "id": "stealth_strike",
+      "name": "隐形突袭",
+      "type": "active",
+      "variants": [
+        { "sub": 1, "need": ["claw","claw","hero","hero","all"] }
+      ]
+    },
+    {
+      "id": "meteor_strike",
+      "name": "流星一击",
+      "type": "active",
+      "variants": [
+        { "sub": 1, "note": "小顺", "need": [1,2,3,4,"all"] },
+        { "sub": 1, "note": "小顺", "need": [2,3,4,5,"all"] },
+        { "sub": 1, "note": "小顺", "need": [3,4,5,6,"all"] },
+        { "sub": 2, "note": "大顺", "need": [1,2,3,4,5] },
+        { "sub": 2, "note": "大顺", "need": [2,3,4,5,6] }
+      ]
+    },
+    {
+      "id": "heart_shaped_herb",
+      "name": "心形草",
+      "type": "active",
+      "variants": [
+        { "sub": 1, "need": ["vibranium","vibranium","vibranium","all","all"] }
+      ]
+    },
+    {
+      "id": "ancestral_power",
+      "name": "先祖之力",
+      "type": "active",
+      "variants": [
+        { "sub": 1, "need": ["hero","hero","hero","hero","all"] }
+      ]
+    },
+    {
+      "id": "jack_of_all_trades",
+      "name": "多面手",
+      "type": "active",
+      "variants": [
+        { "sub": 1, "need": ["claw","claw","vibranium","vibranium","hero"] }
+      ]
+    },
+    {
+      "id": "wakanda_forever",
+      "name": "瓦坎达万岁！",
+      "type": "active",
+      "variants": [
+        { "sub": 1, "need": ["hero","hero","hero","hero","hero"] }
+      ]
+    },
+    {
+      "id": "energy_absorption",
+      "name": "能量吸收",
+      "type": "passive",
+      "variants": []
+    },
+    {
+      "id": "bashengas_glory",
+      "name": "巴申卡的荣耀",
+      "type": "passive",
+      "variants": []
+    },
+    {
+      "id": "kinetic_energy_outburst",
+      "name": "动能被动技",
+      "type": "passive",
+      "variants": []
+    }
+  ],
+
+  "files" : [
+    {"sprite": "dice_1", "location": "assets/charactors/black_panther/dice/1.png"},
+    {"sprite": "dice_2", "location": "assets/charactors/black_panther/dice/2.png"},
+    {"sprite": "dice_3", "location": "assets/charactors/black_panther/dice/3.png"},
+    {"sprite": "dice_4", "location": "assets/charactors/black_panther/dice/4.png"},
+    {"sprite": "dice_5", "location": "assets/charactors/black_panther/dice/5.png"},
+    {"sprite": "dice_6", "location": "assets/charactors/black_panther/dice/6.png"},
+    {"sprite": "cp", "location": "assets/charactors/black_panther/cp.png"},
+    {"sprite": "hp", "location": "assets/charactors/black_panther/hp.png"},
+    {"sprite": "kinetic_energy", "location": "assets/charactors/black_panther/things/dongneng.png"},
+    {"sprite": "vibranium_suit", "location": "assets/charactors/black_panther/things/guike.png"},
+    {"sprite": "board", "location": "assets/charactors/black_panther/main.png"}
+  ]
+}
