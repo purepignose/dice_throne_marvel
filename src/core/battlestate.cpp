@@ -39,12 +39,13 @@ int BattleState::getStatus(const std::string& id) {    //查询
 }
 
 void BattleState::setStatus(const std::string& id, int value) {    //设置
+    if (limits.count(id)) value = std::min(value,limits.at(id));
     statuses[id] = value;
     if (value < 0) statuses[id] = 0;
 }
 
 void BattleState::gotStatus(const std::string& id, int amount) {
-    statuses[id] += amount;
+    setStatus(id, getStatus(id) + amount);
 }
 
 void BattleState::lostStatus(const std::string& id, int amount) {

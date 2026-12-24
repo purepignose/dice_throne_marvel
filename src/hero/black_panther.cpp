@@ -1,143 +1,94 @@
 #include "black_panther.h"
-#include "../core/dice.h"
-#include "../core/listener.h"
-#include <cctype>
+#include <algorithm>
 
-extern BattleState* source;
-extern BattleState* target;
+bool matchsymbols(const Strings &need, const Strings &faces) {
+    if (need.size() > faces.size())
+        return false;
+    std::unordered_map<std::string, int> count;
+    for (const auto &face : faces)
+        ++count[face];
+    for (const auto &slot : need)
+        if (slot != "all" && --count[slot] < 0)
+            return false;
+    return true;
+}
 
-bool matchsymbols(const std::vector<std::string>& need,    //字符暴力匹配
-    const std::vector<std::string>& symbol){
-        std::vector<bool> isused(need.size(),false);    //need里面是不是已经被用来匹配过
-        std::vector<bool> isok(need.size(),false);
-        for (auto& item : symbol){
-            for(int i = 0; i < need.size(); i++){    
-                if(isused[i]){    //如果被用过，那就跳过遍历下一个
-                    continue;
+std::vector<Strings> skillmatch(const Strings &numbers, const Strings &symbols,
+                                const std::vector<SkillsDef> &skills) {
+    std::vector<Strings> matches;
+    for (const auto &skill : skills) {
+        if (skill.type != "active")
+            continue;
+        for (const auto &variant : skill.variants) {
+            if (!matchsymbols(variant.need, numbers) && !matchsymbols(variant.need, symbols))
+                continue;
+            Strings key{skill.id, std::to_string(variant.sub)};
+            if (std::find(matches.begin(), matches.end(), key) == matches.end())
+                matches.push_back(key);
+        }
+    }
+    return matches;
+}
+
+#include "../core/game.h"
+using namespace std;
+vector<Strings> Game::matches() {
+    auto symbols = dice_id(faces, hero.d.diceface);
+    auto result = skillmatch(dice_textures(faces), symbols, hero.sd);
+    if (pile[active].has(24) && count(faces.begin(), faces.end(), 6) >= 3)
+        result.push_back({"reflex", "1"});
+    return result;
+}
+void Game::startAttack(int amount, Kind kind) {
+    auto &hit = exchange.incoming[1 - active];
+    hit = {amount, kind, true};
+    DealDamage event(&p[active], &p[1 - active], amount, kindName[int(kind)]);
+    event.preview = true;
+    fireEvent(&event, false);
+    hit.amount = event.cancelled ? 0 : event.amount;
+    note("攻击伤害 " + to_string(hit.amount) +
+         (kind == Kind::Normal ? "  可防御"
+          : ultimate           ? "  终极"
+                               : "  不可防御"));
+    stage(Attack, active);
+}
+void Game::selectskill() {
+    auto &upgrades = pile[active];
+    if (skill == "claw_strike") {
+        if (upgrades.has(19))
+            for (int i = 1; i <= 6; i++)
+                if (count(faces.begin(), faces.end(), i) >= 3) {
+                    gain(active, 1);
+                    break;
                 }
-                if(!isused[i] and (need[i] == item or need[i] == "all")){    //如果没被用过且与所要搜索的值相等
-                    isok[i] = true;    //这个数组记录第i个需要的数值是否存在
-                    isused[i] = true;    //标记被用过了
-                }
-            }
-        }
-        bool is = true; 
-        for (bool it : isok){    //对isok数组进行检测，如果有一个false那就不行
-            if(it == false){
-                is = false;
-            }
-        }
-        return is;
+        startAttack(3 + sub + upgrades.has(19));
+    } else if (skill == "stealth_strike") {
+        startAttack(3 + upgrades.has(21), Kind::Undefendable);
+    } else if (skill == "meteor_strike") {
+        gain(active, sub);
+        startAttack(4 + 2 * sub + upgrades.has(22));
+    } else if (skill == "heart_shaped_herb") {
+        armor(active);
+        gain(active, upgrades.has(20)
+                         ? count_if(faces.begin(), faces.end(), [](int f) { return f == 4 || f == 5; })
+                         : 3);
+        stage(After, active);
+    } else if (skill == "ancestral_power") {
+        armor(active);
+        gain(active, 2);
+        startAttack(upgrades.has(24) ? 6 : 4, Kind::Undefendable);
+    } else if (skill == "reflex") {
+        gain(active, 4);
+        stage(After, active);
+    } else if (skill == "jack_of_all_trades") {
+        faces.assign(2 + upgrades.has(23), 0);
+        spinning = (1 << faces.size()) - 1;
+        roller = active;
+        stage(Extra, active);
+    } else if (skill == "wakanda_forever") {
+        ultimate = true;
+        armor(active);
+        gain(active, 3);
+        startAttack(11, Kind::Ultimate);
     }
-
-
-std::vector<std::vector<std::string>> skillmatch(
-    std::vector<std::string> numbers,
-    std::vector<std::string> symbols,
-    std::vector<SkillsDef>skills){
-        std::vector<std::vector<std::string>> result;
-
-        for (auto& sk : skills){
-            if (sk.type != "active") continue;   //只检测主动技能
-            for (auto& v : sk.variants){
-                bool num = matchsymbols(v.need,numbers);
-                bool symbol = matchsymbols(v.need,symbols);
-                if(num !=symbol){
-                    result.push_back({sk.id,std::to_string(v.sub)});
-                }
-            }
-        }
-        return result;
-    }
-
-
-std::unordered_map<int, std::vector<std::string>> skillMap = {  //选择技能的时候输入数字，匹配技能
-    {1,{"claw_strike","1"}},
-    {2,{"claw_strike","2"}},
-    {3,{"claw_strike","3"}},
-    {4,{"stealth_strike","1"}},
-    {5,{"meteor_strike","1"}},
-    {6,{"meteor_strike","2"}},
-    {7,{"heart_shaped_herb","1"}},
-    {8,{"ancestral_power","1"}},
-    {9,{"jack_of_all_trades","1"}},
-    {10,{"wakanda_forever","1"}}
-};
-
-
-void selectskill(std::vector<std::string> choose,
-    std::vector<std::vector<std::string>> result){    //choose是skillMap[用户选的数字]
-    for (std::vector<std::string> t : result){
-        if (choose == t) {
-            if (choose[0] == "claw_strike" and choose[1] == "1")       claw_strike_1();
-            else if (choose[0] == "claw_strike" and choose[1] == "2")  claw_strike_2();
-            else if (choose[0] == "claw_strike" and choose[1] == "3")  claw_strike_3();
-            else if (choose[0] == "stealth_strike" and choose[1] == "1")    stealth_strike_1();
-            else if (choose[0] == "meteor_strike" and choose[1] == "1")     meteor_strike_small();
-            else if (choose[0] == "meteor_strike" and choose[1] == "2")     meteor_strike_big();
-            else if (choose[0] == "heart_shaped_herb" and choose[1] == "1") heart_shaped_herb_1();
-            else if (choose[0] == "ancestral_power" and choose[1] == "1")   ancestral_power_1();
-            else if (choose[0] == "jack_of_all_trades" and choose[1] == "1")jack_of_all_trades_1();
-            else if (choose[0] == "wakanda_forever" and choose[1] == "1")   wakanda_forever_1();
-        }
-    }
-}
-
-void claw_strike_1() {    // 3爪
-    fireEvent(new DealDamage{source, target, 4, "普通"});
-}
-void claw_strike_2() {    // 4爪
-    fireEvent(new DealDamage{source, target, 6, "普通"});
-}
-void claw_strike_3() {    // 5爪
-    fireEvent(new DealDamage{source, target, 8, "普通"});
-}
-
-
-void stealth_strike_1() {
-    fireEvent(new DealDamage{source, target, 3, "不可防御"});
-}
-
-
-void meteor_strike_small() {    //小顺子
-    fireEvent(new DealDamage{source, target, 6, "普通"});
-    fireEvent(new GainStatus{source, "kinetic_energy", 1});
-}
-
-void meteor_strike_big() {    //大顺子
-    fireEvent(new DealDamage{source, target, 8, "普通"});
-    fireEvent(new GainStatus{source, "kinetic_energy", 2});
-}
-
-
-void heart_shaped_herb_1() {
-    fireEvent(new GainStatus{source, "kinetic_energy", 3});
-    fireEvent(new GainStatus{source, "vibranium_suit", 1});
-}
-
-
-void ancestral_power_1() {
-    fireEvent(new DealDamage{source, target, 4, "不可防御"});
-    fireEvent(new GainStatus{source, "kinetic_energy", 2});
-}
-
-
-void jack_of_all_trades_1() {
-    RollEvent roll{source, 2};
-    fireEvent(&roll, false);
-
-    int clawCount = 0; 
-    for (int n : roll.results) {
-        if (n <= 3) clawCount++;
-        if (n == 6) fireEvent(new GainStatus{source, "kinetic_energy", 2});
-    }
-    if (clawCount > 0)
-        fireEvent(new DealDamage{source, target, 2 * clawCount, "普通"});
-}
-
-
-void wakanda_forever_1() {
-    fireEvent(new DealDamage{source, target, 11, "终极"});
-    fireEvent(new GainStatus{source, "kinetic_energy", 3});
-    fireEvent(new GainStatus{source, "vibranium_suit", 1});
 }

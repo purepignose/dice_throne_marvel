@@ -1,1 +1,26 @@
-//战斗结算
+#include "combat.h"
+#include "listener.h"
+#include <algorithm>
+
+void Hit::modify(int delta) {
+    if (!attack || kind == Kind::Pure || kind == Kind::Collateral)
+        return;
+    if (kind == Kind::Ultimate && delta < 0)
+        return;
+    amount = std::max(0, amount + delta);
+}
+void Hit::prevent(int points) {
+    if (preventable())
+        amount = std::max(0, amount - points);
+}
+void Exchange::apply(std::array<BattleState, 2> &players) const {
+    for (int i = 0; i < 2; ++i) {
+        int loss = incoming[i].amount - healing[i];
+        if (loss >= 0) {
+            DealDamage d(&players[1 - i], &players[i], loss, kindName[int(incoming[i].kind)]);
+            d.attack = incoming[i].attack;
+            fireEvent(&d, false);
+        } else
+            fireEvent(new HealHP(&players[i], -loss));
+    }
+}

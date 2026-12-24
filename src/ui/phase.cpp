@@ -1,0 +1,171 @@
+#include "ui.h"
+#include <algorithm>
+using namespace std;
+
+int UI::viewing() const {
+    int me = link.state["me"];
+    return opponent ? 1 - me : me;
+}
+void UI::switchPanel(bool other) {
+    if (other == opponent)
+        return;
+    opponent = other;
+    switchedAt = now;
+    previousPeek = 0;
+}
+void UI::soundControl(float x, float y) {
+    if (button("−", x, y, 33, 32, false, 19))
+        audio.change(-10);
+    if (button(audio.muted ? "M 静音" : "M " + to_string(audio.level) + "%", x + 34, y, 79, 32, false, 15))
+        audio.change(0);
+    if (button("+", x + 114, y, 33, 32, false, 18))
+        audio.change(10);
+}
+
+// 只使用客户端收到的公开信息和本人的合法操作，区分行动权与回合归属。
+string UI::prompt() {
+    auto &j = link.state;
+    bool mine = j["actor"] == j["me"], active = j["active"] == j["me"];
+    int phase = j["phase"];
+    auto has = [&](int group) {
+        for (auto &move : j["moves"])
+            if (move[0] == group)
+                return true;
+        return false;
+    };
+    bool canEdit = false;
+    for (auto &opt : j["moves"]) {
+        int id = opt[0];
+        if ((id == 8 || id == 11 || id == 12 || id == 13 || id == 14 || id == 16 || id == 18) && opt[2] != -1)
+            canEdit = true;
+    }
+    bool cardReady = false;
+    for (auto &move : j["moves"])
+        if (move[0] > 0 && move[2] != -1)
+            cardReady = true;
+    bool empty = j["dice"].empty();
+    if (phase == Over)
+        return str(j["result"]);
+    if (running)
+        return mine ? "点击停骰或按空格，所有骰子同时停下。" : "对方正在摇骰，等待对方停骰。";
+    if (!mine) {
+        if (j["burst"])
+            return "等待对方处理动能爆发。";
+        if (j["rolling"] != 0)
+            return "等待对方确认卡牌投骰。";
+        if (j["passes"] != 0)
+            return "你已确认，等待对方响应。";
+        switch (phase) {
+        case Main:
+        case After:
+            return "对方正在出牌或升级，暂时无需操作。";
+        case Roll:
+            return "对方正在投骰或选择技能，宣告后可响应。";
+        case Declare:
+            return "等待对方决定是否修改骰面。";
+        case Extra:
+            return "等待对方确认「多面手」的额外投骰。";
+        case Attack:
+            return "等待对方确认攻击修正。";
+        case Defense:
+            return "等待对方投防御骰或确认反击。";
+        case Final:
+            return "等待对方确认伤害，双方确认后同时扣血。";
+        case Discard:
+            return "等待对方将手牌出售至 6 张。";
+        }
+    }
+    if (j["extra"] != 0)
+        return "这张牌还没结算完，点击「继续选择骰子」。";
+    if (phase == Final && !j["burst"].get<bool>() &&
+        (j["players"][0]["kind"] == "终极" || j["players"][1]["kind"] == "终极"))
+        return "终极伤害不能防止，确认后立即结算。";
+    if (j["burst"] || phase == Final) {
+        if (has(-3))
+            return "可消耗战甲减伤 3 点，或保留战甲并确认。";
+        if (cardReady)
+            return "可打出金边牌，双方确认后结算伤害。";
+        return "核对下方伤害，确认后等待结算。";
+    }
+    if (j["rolling"] != 0)
+        return canEdit ? "可打出金边牌调整骰面，或确认卡牌投骰。" : "确认卡牌投骰，继续结算卡牌效果。";
+    if (phase == Declare && j["changed"])
+        return "骰面已变，双方确认后重新选技能或继续投骰。";
+    if (j["passes"] != 0)
+        return cardReady ? "对方已确认。打出金边牌，或点「结束响应」。"
+                         : "本次无需出牌，点击「结束响应」继续。";
+    switch (phase) {
+    case Main:
+        return "可出牌、升级或卖牌换 CP，准备好后进入投掷。";
+    case Roll:
+        if (empty)
+            return "点击「投掷五骰」开始进攻，最多投 3 次。";
+        if (has(-1))
+            return has(-2) ? "点骰锁定后重投，或直接选择下方技能。" : "点击保留的骰子，再重投其余骰子。";
+        if (has(-2))
+            return "选择下方技能。悬停可查看效果。";
+        return canEdit ? "没有可用技能，可出牌改骰或放弃进攻。" : "没有可用技能，点击「放弃进攻」继续。";
+    case Declare:
+        return canEdit ? "可打出金边牌改骰，或确认当前技能。" : "确认宣告的技能，继续结算。";
+    case Extra:
+        return "核对额外骰面，确认后计算加伤、动能与抽牌。";
+    case Attack:
+        return "可使用攻击修正，确认后继续防御或结算。";
+    case Defense:
+        if (empty)
+            return "点击「投掷防御骰」，每个爪击反击 1 点。";
+        if (has(-1))
+            return "可锁定并重投防御骰，或确认反击。";
+        return "核对防御骰，每个爪击反击 1 点。";
+    case After:
+        return "最后一次出牌、升级或卖牌，完成后结束回合。";
+    case Discard: {
+        int n = int(j["hand"].size()) - 6;
+        return n > 0 ? "还需出售 " + to_string(n) + " 张。点击手牌选择「出售」。"
+                     : "手牌已符合上限，点击「结束回合」。";
+    }
+    default:
+        return active ? "确认当前操作。" : "请选择响应。";
+    }
+}
+void UI::phaseHeader() {
+    auto &j = link.state;
+    int phase = j["phase"], me = j["me"];
+    bool own = j["active"] == me, can = j["actor"] == me;
+    const char *labels[] = {"主要 I", "进攻", "响应", "防御", "结算", "主要 II", "弃牌"};
+    const int stepFor[] = {0, 1, 2, 2, 2, 3, 4, 5, 6, 7};
+    int step = stepFor[phase];
+    C accent = can ? teal : gold;
+    for (int i = 0; i < 7; i++) {
+        int x = 881 + i * 75;
+        if (i == step)
+            box(x, 143, 73, 33, accent);
+        else
+            box(x, 174, 73, 2, i < step ? violet : lineColor);
+        text(labels[i], x + 36, 159, 16, i == step ? bg : i < step ? violet : soft, i == step, 70, true);
+    }
+    string name = phaseName[phase];
+    if (j["burst"])
+        name = "动能爆发";
+    else if (j["rolling"] != 0)
+        name = "卡牌投骰";
+    text(name, 885, 205, 26, ink, true, 175);
+    text("第 " + num(j["turn"]) + " 回合 · " + (own ? "我方" : "对方"), 1063, 205, 17, soft, true, 176);
+    text(can ? "轮到你操作" : "等待对方", 1320, 205, 20, accent, true, 154, true);
+    text(prompt(), 886, 244, 19, can ? ink : soft, false, 513);
+}
+
+void UI::phaseTip() {
+    static const char *help[] = {"主要阶段 I   ·   先手首回合跳过收入。可以升级、出牌或出售手牌。",
+                                 "进攻   ·   投五颗骰子，点骰保留。通常可投三次，选择一个技能。",
+                                 "响应   ·   双方可以出牌。骰面被改后，可重选技能或使用剩余投掷。",
+                                 "防御   ·   普通攻击才投防御骰。每颗爪击造成一点反击伤害。",
+                                 "结算   ·   可使用战甲或减伤牌。确认后双方同时扣血。",
+                                 "主要阶段 II   ·   再次出牌、升级或出售卡牌，之后结束回合。",
+                                 "弃牌   ·   超过六张时需卖牌，每张换一点 CP。符合上限自动跳过。"};
+    for (int i = 0; i < 7; i++)
+        if (over(881 + 75 * i, 143, 73, 33)) {
+            box(868, 178, 552, 57, bg, gold, 1);
+            text(help[i], 881, 206, 17, ink, false, 526);
+        }
+}

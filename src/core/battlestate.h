@@ -4,11 +4,13 @@
 
 struct BattleState {
     std::string name;
-    int hp;
-    int max_hp;
-    int cp;
-    int cp_max;
+    int hp = 0;
+    int max_hp = 0;
+    int cp = 0;
+    int cp_max = 0;
     std::unordered_map<std::string, int> statuses;  // "kinetic_energy" → 层数
+
+    std::unordered_map<std::string, int> limits;
 
     // -- 血量 --
     void loseHP(int amount);

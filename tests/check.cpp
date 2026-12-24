@@ -1,0 +1,491 @@
+#include <cassert>
+#undef assert
+#define assert(test)                                                                                         \
+    do {                                                                                                     \
+        if (!(test)) {                                                                                       \
+            std::cerr << "FAILED line " << __LINE__ << ": " << #test << std::endl;                           \
+            std::exit(1);                                                                                    \
+        }                                                                                                    \
+    } while (false)
+using namespace std;
+int option(Game &g, int group, int x = -9) {
+    int k = 0;
+    for (auto &m : g.moves()) {
+        if (m.group == group && (x == -9 || m.x == x))
+            return k;
+        ++k;
+    }
+    return -1;
+}
+int autoMove(Game &g) {
+    int k = option(g, -2);
+    if (k < 0)
+        k = option(g, -1);
+    if (k < 0)
+        k = option(g, -3);
+    if (k < 0)
+        k = option(g, 0);
+    return k < 0 ? 0 : k;
+}
+void rules() {
+    Game g;
+    g.faces = {1, 4, 4, 4, 6};
+    assert(g.matches().size() == 1 && g.matches()[0][0] == "heart_shaped_herb");
+    g.faces = {1, 2, 3, 4, 5};
+    assert(g.matches().size() == 3);
+    g.active = g.actor = 0;
+    g.gain(0, 7);
+    g.gain(0, 1);
+    assert(g.bursts.size() == 1 && g.p[0].cp == 4 && g.pile[0].hand.size() == 6);
+    g.resolve();
+    assert(g.p[1].hp == 45 && g.p[0].hp == 50 && !g.p[0].hasStatus(energy));
+    g.armor(0);
+    g.armor(0);
+    assert(g.p[0].getStatus(suit) == 1);
+    g.skill = "meteor_strike";
+    g.sub = 2;
+    g.selectskill();
+    assert(g.exchange.incoming[1].amount == 9);
+    g.p[0].hp = 2;
+    g.p[1].hp = 3;
+    g.exchange.incoming[0].amount = 2;
+    g.resolve();
+    assert(g.phase == Over && g.result == "双方平局");
+    for (int id = 1; id <= 33; ++id) {
+        Game t;
+        t.actor = t.active = t.roller = 0;
+        t.pile[0].hand = {id};
+        if (id != 32)
+            t.armor(0);
+        t.gain(0, 3);
+        t.p[0].cp = 10;
+        t.faces = {1, 2, 3, 4, 6};
+        if (id >= 10 && id <= 18)
+            t.phase = Roll;
+        if (id == 8)
+            t.phase = Roll;
+        if (id == 16 || id == 17) {
+            t.phase = Defense;
+            t.roller = 1;
+        }
+        if (id == 10 || id == 31) {
+            t.phase = Final;
+            t.exchange.incoming[0].amount = 7;
+        }
+        if (id == 29 || id == 30)
+            t.startAttack(6);
+        auto choices = t.moves();
+        int k = 0;
+        while (k < int(choices.size()) && (choices[k].group != id || choices[k].x == -1))
+            ++k;
+        if (k >= int(choices.size()))
+            cerr << "id " << id << endl;
+        assert(k < int(choices.size()));
+        assert(t.act(0, k));
+        if (t.spinning)
+            assert(t.act(t.actor, 0));
+        if (t.extraCard)
+            assert(t.act(0, 0));
+        if (t.spinning)
+            assert(t.act(t.actor, 0));
+        assert(!t.extraCard);
+        if (id >= 19 && id <= 26)
+            assert(t.pile[0].has(id));
+        if (id == 10 || id == 31)
+            assert(t.exchange.incoming[0].amount == 1);
+        if (id == 5 || id == 6)
+            assert(t.pile[0].hand.size() == size_t(8 - id));
+    }
+    for (int run = 0; run < 100; ++run) {
+        Game t;
+        for (int n = 0; n < 1500 && t.phase != Over; n++) {
+            auto m = t.moves();
+            assert(!m.empty());
+            int k = t.rng() % 2 ? autoMove(t) : int(t.rng() % m.size());
+            assert(t.act(t.actor, k));
+            for (int i = 0; i < 2; i++) {
+                auto &h = t.pile[i];
+                assert(h.deck.size() + h.hand.size() + h.discarded.size() + h.upgrades.size() +
+                           (t.rollingCard && i == t.roller) ==
+                       33);
+                assert(t.p[i].cp >= 0 && t.p[i].cp <= 15);
+            }
+        }
+        assert(t.phase == Over);
+    }
+    cout << "rules, all cards and 100 matches passed" << endl;
+}
+void network() {
+    Link a, b;
+    a.open();
+    assert(a.waiting);
+    b.join("127.0.0.1");
+    assert(b.online);
+    auto pump = [&]() {
+        for (int i = 0; i < 500 && (a.rev != b.rev || !a.rev || b.pending); i++) {
+            a.poll();
+            b.poll();
+            sf::sleep(sf::milliseconds(1));
+        }
+        assert(a.rev && a.rev == b.rev && !b.pending);
+    };
+    pump();
+    for (int i = 0; i < 1500; i++) {
+        auto &g = *a.game;
+        assert(b.state == g.view(1) && a.state == g.view(0));
+        assert(b.state["hand"] == g.pile[1].hand && !b.state["players"][0].contains("hand"));
+        assert(a.state["hand"] == g.pile[0].hand && !a.state["players"][1].contains("hand"));
+        if (g.phase == Over) {
+            int turns = g.turn;
+            a.close();
+            for (int k = 0; k < 100 && b.online; k++) {
+                b.poll();
+                sf::sleep(sf::milliseconds(2));
+            }
+            assert(!b.online && b.state["phase"] == Over);
+            cout << "TCP passed, turns " << turns << endl;
+            return;
+        }
+        assert(!g.act(1 - g.actor, 0));
+        (g.actor ? b : a).move(autoMove(g));
+        pump();
+    }
+    assert(false);
+}
+void render() {
+    sf::RenderTexture rt;
+    assert(rt.create(1440, 900));
+    Link a;
+    UI u(rt, a);
+    auto capture = [&](string name) {
+        u.frame();
+        rt.display();
+        assert(rt.getTexture().copyToImage().saveToFile(name + ".png"));
+    };
+    capture("lobby");
+    u.clicked = true;
+    u.mouse = {134, 740};
+    u.frame();
+    assert(u.info == 2);
+    u.clicked = true;
+    u.mouse = {1300, 53};
+    u.frame();
+    assert(u.info == 0);
+    Game g;
+    g.active = 0;
+    g.actor = 0;
+    g.faces = {1, 2, 3, 4, 5};
+    g.rolls = 1;
+    g.phase = Roll;
+    g.pile[0].hand = {1, 3, 5, 8, 11, 21};
+    g.armor(0);
+    g.gain(0, 5);
+    a.state = g.view(0);
+    capture("board");
+    for (bool ok : u.audio.loaded)
+        assert(ok);
+    assert(u.prompt().find("重投") != string::npos);
+    g.pile[1].upgrades.insert(19);
+    a.state = g.view(0);
+    auto before = a.state;
+    u.mouse = {210, 206};
+    u.clicked = true;
+    u.frame();
+    assert(u.opponent && u.viewing() == 1 && u.upgraded(0) && !u.upgraded(0, true));
+    assert(a.state == before && u.action == -1);
+    u.reduced = true;
+    capture("opponent");
+    u.mouse = {65, 318};
+    u.clicked = true;
+    u.frame();
+    assert(u.info == 10 && u.inspect == 0);
+    capture("other-skill");
+    u.info = 0;
+    u.mouse = {195, 154};
+    u.clicked = true;
+    u.frame();
+    assert(u.info == 2);
+    u.info = 0;
+    u.reduced = false;
+    sf::Event tab{};
+    tab.type = sf::Event::KeyPressed;
+    tab.key.code = sf::Keyboard::Tab;
+    u.key(tab);
+    assert(!u.opponent && u.viewing() == 0);
+    u.mouse = {645, 202};
+    u.clicked = true;
+    u.frame();
+    assert(u.audio.muted);
+    u.clicked = true;
+    u.frame();
+    assert(!u.audio.muted);
+    Game defense;
+    defense.active = 1;
+    defense.actor = defense.roller = 0;
+    defense.phase = Defense;
+    defense.defRolls = 1;
+    defense.exchange.incoming[0] = {7, Kind::Normal, true};
+    a.state = defense.view(0);
+    assert(u.prompt().find("投掷防御骰") != string::npos);
+    capture("defending");
+    a.state = defense.view(1);
+    assert(u.prompt().find("等待对方") != string::npos);
+    a.state = g.view(0);
+    auto cue = a.state;
+    cue["activated"] = true;
+    u.audio.sync(a.state, cue);
+    assert(u.audio.sounds[GameAudio::Skill].getStatus() == sf::Sound::Playing);
+    cue["activated"] = false;
+    cue["played"] = 3;
+    u.audio.sync(a.state, cue);
+    assert(u.audio.sounds[GameAudio::Card].getStatus() == sf::Sound::Playing);
+    cue["played"] = 0;
+    cue["players"][0]["hp"] = 43;
+    u.audio.sync(a.state, cue);
+    assert(u.audio.sounds[GameAudio::Hit].getStatus() == sf::Sound::Playing);
+    cue["spin"] = 31;
+    u.audio.sync(a.state, cue);
+    assert(u.audio.sounds[GameAudio::Rolling].getStatus() == sf::Sound::Playing);
+    auto settled = a.state;
+    settled["stopped"] = 31;
+    u.audio.sync(cue, settled);
+    assert(u.audio.sounds[GameAudio::Rolling].getStatus() == sf::Sound::Stopped);
+    assert(u.audio.sounds[GameAudio::Stop].getStatus() == sf::Sound::Playing);
+    cout << "panel, phase and SFML audio checks passed" << endl;
+    u.mouse = {950, 432};
+    capture("skill-hover");
+    assert(u.hovered == 0);
+    u.mouse = {720, 756};
+    capture("hand-hover");
+    assert(u.hoverCard == 11);
+    u.mouse = {830, 760};
+    capture("compare");
+    assert(u.hoverCard == 21);
+    for (int k = 0; k < 9; k++) {
+        auto r = areaFor(k, 18, 128, 834, 509);
+        u.mouse = {r.left + r.width / 2, r.top + r.height / 2};
+        u.clicked = true;
+        u.frame();
+        assert(u.info == 10 && u.inspect == k);
+        u.reduced = true;
+        capture("skill-" + to_string(k));
+        u.info = 0;
+        u.reduced = false;
+    }
+    g.pile[0].upgrades.insert(22);
+    a.state = g.view(0);
+    u.inspect = 3;
+    u.info = 10;
+    u.reduced = true;
+    assert(u.upgraded(3));
+    capture("upgrade");
+    u.info = 0;
+    u.reduced = false;
+    g.pile[0].upgrades.clear();
+    a.state = g.view(0);
+    u.info = 1;
+    u.clicked = true;
+    u.mouse = {725, 800};
+    u.frame();
+    assert(u.info == 10 && u.inspect == 8);
+    auto tap = [&](float x, float y) {
+        u.mouse = {x, y};
+        u.clicked = true;
+        u.frame();
+    };
+    tap(500, 455);
+    assert(u.info == 10);
+    tap(44, 445);
+    assert(u.info == 1);
+    tap(4, 4);
+    assert(!u.info);
+    u.info = 8;
+    tap(520, 600);
+    assert(u.info == 8);
+    tap(1244, 589);
+    assert(!u.info && u.action == -1);
+    u.info = 2;
+    tap(310, 252);
+    assert(u.zoom == 1);
+    tap(16, 632);
+    assert(!u.info && !u.zoom);
+    u.leaving = true;
+    tap(108, 111);
+    assert(!u.leaving && !a.state.is_null());
+    u.info = 4;
+    u.selected = 21;
+    tap(250, 290);
+    assert(u.selected == 21);
+    tap(1345, 710);
+    assert(!u.selected && u.info == 4);
+    tap(1345, 710);
+    assert(!u.info);
+    u.selected = 8;
+    tap(939, 340);
+    assert(u.chosenDie == 2);
+    tap(1215, 593);
+    assert(!u.selected && u.action < 0 && u.chosenDie == -1);
+    u.selected = 8;
+    u.mouse = {1110, 361};
+    u.clicked = true;
+    capture("card");
+    assert(u.chosenDie == 3);
+    u.clicked = true;
+    u.mouse = {710, 598};
+    u.frame();
+    assert(u.action == -1 && u.preview >= 0 && g.faces[3] == 4 && g.p[0].cp == 2);
+    capture("card");
+    u.clicked = true;
+    u.mouse = {1110, 757};
+    u.frame();
+    assert(u.action >= 0 && g.moves()[u.action].x == 3 && g.moves()[u.action].y == 3);
+    assert(g.act(0, u.action));
+    assert(g.faces[3] == 3 && g.p[0].cp == 1);
+    g.p[0].cp = 5;
+    assert(g.act(0, option(g, 11, 0)));
+    assert(g.extraCard == 11);
+    a.state = g.view(0);
+    ++a.rev;
+    u.frame();
+    assert(u.selected == 11);
+    tap(10, 512);
+    assert(u.selected == 0 && u.action == -1);
+    tap(1220, 588);
+    assert(u.selected == 11 && u.action == -1);
+    tap(11, 715);
+    assert(!u.selected);
+    assert(option(g, 11, 0) == -1);
+    assert(g.act(0, option(g, 11, 1)));
+    assert(g.extraCard == 0);
+    g.pile[0].hand = {12};
+    assert(g.act(0, option(g, 12, 0)));
+    assert(g.spinning == 1 && g.act(0, 0));
+    assert(g.act(0, option(g, 12, 0)));
+    assert(g.spinning == 1 && g.act(0, 0));
+    assert(!g.extraCard);
+    assert(g.p[0].cp == 1);
+    g.faces = {1, 2, 3, 4, 5};
+    g.rolls = 2;
+    g.pile[0].hand = {1, 3, 5, 8, 11, 21};
+    assert(g.act(0, option(g, -1), 2));
+    assert(g.spinning == 29 && g.faces[1] == 2);
+    assert(g.view(1)["spin"] == 29);
+    a.state = g.view(0);
+    ++a.rev;
+    u.tick(10);
+    auto snap = [&](string name, float time) {
+        u.tick(time);
+        rt.display();
+        assert(rt.getTexture().copyToImage().saveToFile(name + ".png"));
+    };
+    u.mouse = {958, 600};
+    u.clicked = true;
+    snap("reels", 10.24f);
+    assert(u.action == 0);
+    sf::Event spaceKey{};
+    spaceKey.type = sf::Event::KeyPressed;
+    spaceKey.key.code = sf::Keyboard::Space;
+    u.key(spaceKey);
+    u.tick(11);
+    assert(u.action == 0);
+    assert(u.running == 29 && g.moves().size() == 1);
+    assert(g.faces == Cards({0, 2, 0, 0, 0}));
+    assert(!g.act(1, 0) && !g.act(0, 1));
+    assert(g.act(0, 0) && g.spinning == 0 && g.stopped == 29);
+    assert(g.faces[1] == 2 && g.rolls == 1);
+    a.state = g.view(0);
+    ++a.rev;
+    u.tick(11.01f);
+    u.tick(11.3f);
+    assert(a.state["players"][1]["tray"].empty());
+    assert(a.state["players"][0]["tray"].size() == 2);
+    u.mouse = {352, 60};
+    u.clicked = true;
+    u.tick(11.4f);
+    assert(u.info == 8);
+    snap("tray", 11.5f);
+    for (int i = 0; i < 6; i++)
+        g.p[0].setStatus("future_" + to_string(i), i + 1);
+    a.state = g.view(0);
+    ++a.rev;
+    u.info = 0;
+    u.tick(12);
+    assert(a.state["players"][0]["tray"].size() == 8);
+    u.info = 8;
+    u.scroll = 25;
+    u.tick(12.5f);
+    assert(u.scroll == 4);
+    u.info = 0;
+    u.mouse = {200, 160};
+    u.clicked = true;
+    u.tick(13);
+    assert(u.info == 2);
+    snap("guide", 13.1f);
+    u.mouse = {410, 392};
+    u.clicked = true;
+    u.tick(13.2f);
+    assert(u.zoom == 1);
+    u.cardScroll = 1278;
+    snap("reading", 14);
+    u.zoom = 2;
+    u.tick(14.2f);
+    u.info = 0;
+    u.zoom = 0;
+    g.p[0].statuses.clear();
+    g.gain(0, 8);
+    g.p[1].loseHP(8);
+    g.spinning = 0;
+    a.state = g.view(0);
+    ++a.rev;
+    u.tick(15);
+    snap("burst", 15.24f);
+    cout << "render passed" << endl;
+}
+// 以两个独立进程验证网络，不共享 Game 或随机数。
+int separate(bool host) {
+    Link l;
+    if (host)
+        l.open();
+    else
+        l.join("127.0.0.1");
+    for (int i = 0; i < 15000; ++i) {
+        l.poll();
+        if (!l.error.empty()) {
+            cerr << l.error;
+            return 2;
+        }
+        if (!l.state.is_null() && !l.pending) {
+            auto &j = l.state;
+            if (j["phase"] == Over) {
+                cout << j["turn"] << " " << j["result"] << " " << j["players"][0]["hp"] << " "
+                     << j["players"][1]["hp"] << endl;
+                sf::sleep(sf::milliseconds(120));
+                return 0;
+            }
+            if (j["actor"] == j["me"]) {
+                int best = 0, rank = 0;
+                for (size_t k = 0; k < j["moves"].size(); ++k) {
+                    int group = j["moves"][k][0];
+                    int score = group == -2 ? 4 : group == -1 ? 3 : group == -3 ? 2 : group == 0 ? 1 : 0;
+                    if (score > rank) {
+                        best = int(k);
+                        rank = score;
+                    }
+                }
+                l.move(best);
+            }
+        }
+        sf::sleep(sf::milliseconds(2));
+    }
+    return 3;
+}
+int main(int argc, char **argv) {
+    if (argc > 1 && string(argv[1]) == "host")
+        return separate(true);
+    if (argc > 1 && string(argv[1]) == "join")
+        return separate(false);
+    rules();
+    network();
+    if (argc > 1)
+        render();
+}

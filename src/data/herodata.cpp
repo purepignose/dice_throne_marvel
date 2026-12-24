@@ -6,6 +6,8 @@
 
 void loadHeroData(const std::string& path, HeroData& out){
     std::ifstream file(path);    // 打开文件
+    if (!file) throw std::runtime_error("Cannot read " + path);
+    out = {};
     json j;
     file >> j;    // 把整个文件读进 j
     out.b.hp = j["hp"];

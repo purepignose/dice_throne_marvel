@@ -9,3 +9,24 @@
 # 编辑器/工具配置
 .vscode/
 .deep-copilot/
+
+# 本地打包和测试输出
+/Panther-LAN.zip
+/board.png
+/lobby.png
+/card.png
+/panther-error.log
+/reels.png
+/tray.png
+/guide.png
+/reading.png
+/burst.png
+/skill-*.png
+/hand-hover.png
+/compare.png
+/upgrade.png
+/.sound-source/
+/panther-volume.txt
+/opponent.png
+/defending.png
+/other-skill.png

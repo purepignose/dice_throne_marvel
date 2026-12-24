@@ -2,7 +2,7 @@
   "id": "black_panther",
   "name": "黑豹",
   "hp": 50,
-  "cp_max": 12,
+  "cp_max": 15,
   "cp": 2,
   "dice_faces": [
     { "value": 1, "symbol": "claw" },
@@ -14,8 +14,8 @@
   ],
   "dice_count": 5,
   "status_effects": [
-    { "id": "kinetic_energy", "name": "动能", "max": 8 },
-    { "id": "vibranium_suit", "name": "振金战甲", "max": 1 }
+    { "id": "kinetic_energy", "name": "动能", "max": 8, "icon": "things/dongneng.png", "description": "每 2 层攻击伤害 +1。满层时清空，获得 2 CP、抽 2 张牌，对对手造成 5 点不可防御伤害。" },
+    { "id": "vibranium_suit", "name": "振金战甲", "max": 1, "icon": "things/guike.png", "description": "可主动消耗，防止 3 点即将受到的伤害。无法抵挡终极伤害。" }
   ],
   "skills": [
     {
@@ -89,7 +89,7 @@
     {
       "id": "bashengas_glory",
       "name": "巴申卡的荣耀",
-      "type": "passive",
+      "type": "defense",
       "variants": []
     },
     {
@@ -107,8 +107,8 @@
     {"sprite": "dice_4", "location": "assets/charactors/black_panther/dice/4.png"},
     {"sprite": "dice_5", "location": "assets/charactors/black_panther/dice/5.png"},
     {"sprite": "dice_6", "location": "assets/charactors/black_panther/dice/6.png"},
-    {"sprite": "cp", "location": "assets/charactors/black_panther/cp.png"},
-    {"sprite": "hp", "location": "assets/charactors/black_panther/hp.png"},
+    {"sprite": "cp", "location": "assets/charactors/black_panther/cp.jpg"},
+    {"sprite": "hp", "location": "assets/charactors/black_panther/hp.jpg"},
     {"sprite": "kinetic_energy", "location": "assets/charactors/black_panther/things/dongneng.png"},
     {"sprite": "vibranium_suit", "location": "assets/charactors/black_panther/things/guike.png"},
     {"sprite": "board", "location": "assets/charactors/black_panther/main.png"}

@@ -1,0 +1,254 @@
+#include "ui.h"
+#include <cmath>
+#include <algorithm>
+using namespace std;
+
+namespace {
+// 以 1100 × 671 的标定图确定边界。渲染时从 3561 × 2172 原图直接采样，不经过缩略图。
+// 顺序与升级卡 19–26 一致，最后一格为横向终极技。
+struct Tile {
+    const char *id, *name, *need;
+    sf::IntRect bounds;
+    Strings base, upgraded;
+};
+const Tile tilesBP[] = {
+    {"claw_strike",
+     "振金爪击",
+     "3 / 4 / 5 个爪击",
+     {1, 135, 174, 262},
+     {"3 爪  ·  4 点伤害", "4 爪  ·  5 点伤害", "5 爪  ·  6 点伤害"},
+     {"3 爪  ·  5 点伤害", "4 爪  ·  6 点伤害", "5 爪  ·  7 点伤害", "若有 3 颗点数相同，获得 1 动能。"}},
+    {"heart_shaped_herb",
+     "心形草",
+     "3 个振金",
+     {185, 407, 173, 260},
+     {"获得振金战甲和 3 动能。"},
+     {"每个振金获得 1 动能。", "获得振金战甲。"}},
+    {"stealth_strike",
+     "隐形突袭",
+     "2 个爪击 + 2 个黑豹",
+     {182, 134, 173, 261},
+     {"造成 3 点不可防御伤害。"},
+     {"造成 4 点不可防御伤害。"}},
+    {"meteor_strike",
+     "流星一击",
+     "4 / 5 个连续点数",
+     {744, 131, 174, 265},
+     {"小顺  ·  先获得 1 动能，再造成 6 点伤害。", "大顺  ·  先获得 2 动能，再造成 8 点伤害。"},
+     {"小顺  ·  先获得 1 动能，再造成 7 点伤害。", "大顺  ·  先获得 2 动能，再造成 9 点伤害。"}},
+    {"jack_of_all_trades",
+     "多面手",
+     "2 个爪击 + 2 个振金 + 1 个黑豹",
+     {744, 405, 174, 260},
+     {"造成 6 点伤害，额外投掷 2 颗骰子。", "每个爪击增加 1 点伤害。", "投出振金获得 2 动能。",
+      "投出黑豹抽 1 张牌。"},
+     {"造成 6 点伤害，额外投掷 3 颗骰子。", "每个爪击增加 1 点伤害。", "投出振金获得 2 动能。",
+      "投出黑豹抽 1 张牌。"}},
+    {"ancestral_power",
+     "先祖之力",
+     "4 个黑豹",
+     {927, 129, 172, 265},
+     {"获得振金战甲和 2 动能。", "然后造成 4 点不可防御伤害。"},
+     {"获得振金战甲和 2 动能。", "然后造成 6 点不可防御伤害。", "豹之反应  ·  3 个黑豹获得 4 动能。"}},
+    {"energy_absorption",
+     "能量吸收",
+     "被动能力",
+     {3, 406, 173, 263},
+     {"受到伤害后，获得 1 动能。", "终极能力造成的伤害除外。", "动能上限为 8 层。"},
+     {"受到伤害后，获得 1 动能。", "终极能力造成的伤害除外。", "动能上限降至 7 层。"}},
+    {"bashengas_glory",
+     "巴申卡的荣耀",
+     "防御能力",
+     {926, 404, 173, 261},
+     {"防御投掷 3 颗骰子。", "每个爪击对攻击者造成 1 点伤害。"},
+     {"防御投掷 4 颗骰子。", "每个爪击对攻击者造成 1 点伤害。"}},
+    {"wakanda_forever",
+     "瓦坎达万岁！",
+     "终极能力   /   5 个黑豹",
+     {377, 561, 352, 104},
+     {"获得振金战甲和 3 动能，然后造成 11 点终极伤害。", "激活后对手无法响应，伤害不可防御或避免。"},
+     {}}};
+sf::FloatRect areaFor(int i, float x, float y, float w, float h) {
+    auto r = tilesBP[i].bounds;
+    return {x + r.left * w / 1100, y + r.top * h / 671, r.width * w / 1100, r.height * h / 671};
+}
+} // namespace
+int UI::slotFor(const string &id) {
+    if (id == "reflex")
+        return 5;
+    for (int k = 0; k < 9; k++)
+        if (id == tilesBP[k].id)
+            return k;
+    return -1;
+}
+bool UI::upgraded(int k, bool ownOnly) {
+    if (k < 0 || k >= 8)
+        return false;
+    auto &up = link.state["players"][ownOnly ? link.state["me"].get<int>() : viewing()]["up"];
+    return find(up.begin(), up.end(), k + 19) != up.end();
+}
+void UI::skillImage(int k, float x, float y, float w, float h, bool advanced) {
+    if (advanced) {
+        pic(card(k + 19), x, y, w, h);
+        return;
+    }
+    auto r = areaFor(k, 0, 0, 3561, 2172);
+    pic("main.png", x, y, w, h,
+        {int(round(r.left)), int(round(r.top)), int(round(r.width)), int(round(r.height))});
+}
+void UI::shock(float x, float y, float age, float radius, C tint) {
+    if (reduced || age < 0 || age >= .36f)
+        return;
+    float p = age / .36f;
+    float r = radius * easeOut(p);
+    sf::CircleShape circle(r, 48);
+    circle.setPosition(x - r, y - r);
+    circle.setFillColor(C::Transparent);
+    circle.setOutlineThickness(3 * (1 - p));
+    circle.setOutlineColor(fade(tint, 1 - p));
+    screen.draw(circle);
+}
+void UI::stopControls() {
+    bool mine = link.state["actor"] == link.state["me"];
+    text(link.state["roller"] == link.state["me"] ? "我方正在投骰" : "对方正在投骰", 886, 419, 20, soft,
+         false, 504);
+    float t = now - rollAt;
+    for (int i = 0; i < 39; i++) {
+        float height =
+            reduced ? 9 : 7 + 16 * (1 + sin(12 * t - i * .43f)) * (.65f + .35f * cos(i * .37f + t * 7));
+        box(892 + i * 13, 492 - height / 2, 6, height, i % 5 ? violet : gold);
+    }
+    if (mine) {
+        if (button("停骰     SPACE", 886, 551, 512, 68, true, 24) ||
+            (space && !info && !selected && !leaving))
+            action = 0;
+    }
+}
+void UI::tiles(float x, float y, float w, float h, bool interactive) {
+    for (int i = 0; i < 9; i++) {
+        auto r = areaFor(i, x, y, w, h);
+        bool advanced = upgraded(i);
+        bool hot = interactive && r.contains(mouse);
+        bool available = false;
+        for (const auto &m : link.state["moves"])
+            if (!opponent && m[0] == -2 && slotFor(str(m[4])) == i)
+                available = true;
+        float elapsed = now - upgradeAt;
+        bool flying = !opponent && i == upgradeSlot && advanced && !reduced && elapsed < .44f;
+        if (advanced && !flying)
+            skillImage(i, r.left, r.top, r.width, r.height, true);
+        if (advanced || hot || available) {
+            C tint = hot ? gold : available ? teal : violet;
+            float pulse = reduced ? 0 : (1 + sin(now * 4 + i)) * .5f;
+            box(r.left, r.top, r.width, r.height, fade(tint, hot ? .12f : .015f), tint, hot ? 3 : 2);
+            if (available) {
+                box(r.left - 3, r.top - 3, r.width + 6, r.height + 6, C::Transparent,
+                    fade(tint, .15f + .3f * pulse), 2);
+                box(r.left + r.width * .32f, r.top - 1, r.width * .36f, 4, fade(ink, .5f + .5f * pulse));
+            }
+        }
+        elapsed -= .44f;
+        if (!opponent && i == upgradeSlot && advanced && elapsed >= 0 && elapsed < .87f && !reduced) {
+            float p = unit(elapsed / .87f);
+            box(r.left, r.top, r.width, r.height, fade(gold, .45f * (1 - easeOut(p))));
+            float shine = r.top + r.height * (1 - p);
+            gradient(r.left, shine, r.width, min(30.f, r.top + r.height - shine), fade(gold, 1 - p),
+                     fade(gold, 0));
+            sparks(r.left + r.width / 2, r.top + r.height / 2, elapsed, gold);
+        }
+        if (hot && clicked) {
+            inspect = i;
+            inspectAt = now;
+            originInfo = info;
+            info = 10;
+            variant = 0;
+        }
+    }
+    if (!opponent && !reduced && upgradeSlot >= 0 && now - upgradeAt < .44f) {
+        auto r = areaFor(upgradeSlot, x, y, w, h);
+        float p = easeOut((now - upgradeAt) / .44f), arc = sin(p * 3.14159f);
+        float sw = 212 + (r.width - 212) * p, sh = 342 + (r.height - 342) * p;
+        float px = 329 + (r.left - 329) * p, py = 455 + (r.top - 455) * p - 118 * arc;
+        box(px - 4, py - 4, sw + 8, sh + 8, bg, gold, 3);
+        skillImage(upgradeSlot, px, py, sw, sh, true);
+        sparks(px + sw / 2, py + sh, now - upgradeAt, violet, .8f);
+    }
+}
+void UI::skillDetail(int slot, int which, bool full) {
+    const auto &def = tilesBP[slot];
+    bool adv = upgraded(slot, !full), wide = slot == 8;
+    auto &lines = adv ? def.upgraded : def.base;
+    string name = def.name, req = def.need;
+    if (adv)
+        name += " II";
+    if (full && opponent)
+        name = "对方 · " + name;
+    if (which == -1) {
+        name = "豹之反应";
+        req = "3 个黑豹   /   先祖之力 II";
+    }
+    float progress = reduced ? 1 : easeOut((now - (full ? inspectAt : peekAt)) / .18f);
+    float x = full ? 143 : 30, y = (full ? 102 : 144) + 22 * (1 - progress);
+    float width = full ? 1154 : 813, height = full ? 696 : 485;
+    box(x + 9, y + 13, width, height, C(2, 1, 12, 184));
+    gradient(x, y, width, height, C(52, 37, 84), C(14, 12, 30));
+    box(x, y, width, height, C::Transparent, adv ? gold : violet, 2);
+    float artH = wide ? (full ? 292 : 208) : height - 60;
+    float artW = wide ? artH * 3.38f : artH * (adv ? .62f : .66f);
+    float artX = wide ? x + (width - artW) / 2 : x + 30;
+    skillImage(slot, artX, y + 30, artW, artH, adv);
+    float left = wide ? x + 60 : artX + artW + (full ? 66 : 31);
+    float top = y + (wide ? artH + 74 : full ? 106 : 71);
+    float room = x + width - left - 33;
+    int font = full ? 27 : 20;
+    text(name, left, top, full ? 46 : 31, ink, true, room);
+    text(req, left, top + (full ? 65 : 44), font, gold, true, room);
+    float baseline = top + (full ? 137 : 92);
+    box(left, baseline - 26, room, 1, lineColor);
+    for (int k = 0; k < int(lines.size()); k++) {
+        bool focus = which != 0 && ((slot == 0 || slot == 3) ? k == which - 1
+                                    : slot == 5              ? (which < 0 ? k == 2 : k < 2)
+                                                             : true);
+        float row = baseline + k * (full ? 57 : 41);
+        if (focus)
+            box(left - 13, row - 15, 4, 30, teal);
+        text(lines[k], left, row, font, focus ? teal : ink, focus, room);
+    }
+    if (full) {
+        text(to_string(slot + 1) + "  /  9", left, y + height - 62, 19, soft, true);
+        if (button("上一个", x + width - 336, y + height - 88, 143, 53)) {
+            inspect = (slot + 8) % 9;
+            inspectAt = now;
+        }
+        if (button("下一个", x + width - 178, y + height - 88, 143, 53)) {
+            inspect = (slot + 1) % 9;
+            inspectAt = now;
+        }
+    } else if (!wide)
+        text("点击技能按钮宣告   ·   点击面板查看大图", left, y + height - 43, 16, soft, false, room);
+}
+void UI::previews() {
+    int key = hoverCard ? hoverCard : hovered >= 0 ? 100 + 10 * hovered + variant : 0;
+    if (key != previousPeek) {
+        previousPeek = key;
+        peekAt = now;
+    }
+    if (hoverCard) {
+        float t = reduced ? 1 : easeOut((now - peekAt) / .14f);
+        float x = clamp(mouse.x - 169, 24.f, 1070.f), y = 81 + (1 - t) * 22;
+        if (hoverCard >= 19 && hoverCard <= 26) {
+            x = clamp(mouse.x - 169, 440.f, 1070.f);
+            box(x - 395, y - 8, 387, 561, bg, teal, 2);
+            skillImage(hoverCard - 19, x - 376, y + 12, 348, 522, false);
+            box(x - 395, y - 50, 387, 42, panel);
+            box(x - 8, y - 50, 354, 42, panel);
+            text("基础技能", x - 203, y - 28, 20, teal, true, 0, true);
+            text("升级后   ·   " + to_string(cost[hoverCard]) + " CP", x + 169, y - 28, 20, gold, true, 0,
+                 true);
+        }
+        box(x - 8, y - 8, 354, 561, bg, gold, 2);
+        pic(card(hoverCard), x, y, 338, 545);
+    } else if (hovered >= 0) {
+        skillDetail(hovered, variant, false);
+    }
+}

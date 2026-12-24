@@ -12,6 +12,9 @@ struct Event{
 };
 
 struct DealDamage : Event {
+    // 预结算时仅修改数值，双方确认后才真正扣血。
+    bool preview = false;
+    bool attack = true;
     BattleState* source;
     BattleState* target;
     int amount;
