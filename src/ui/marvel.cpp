@@ -66,6 +66,87 @@ string UI::die(int n, int index) {
     }
     return key;
 }
+void UI::arrangeIllusions(bool recommend) {
+    text(recommend ? "幻象   /   2   推荐位置" : "幻象   /   1   安排牌序",
+         720, 155, 31, theme.highlight, true, 840, true);
+    text(recommend ? "点选一张牌推荐给对方，再点一次取消。对方只能看到牌背和推荐位置。"
+                   : "拖到另一张牌上交换位置，或依次点选两张牌。左侧为第 1 张。",
+         720, 201, 19, ink, false, 860, true);
+
+    auto left = [](int k) { return 306.f + 292 * k; };
+    auto slot = [&](sf::Vector2f p) {
+        for (int k = 0; k < 3; ++k)
+            if (sf::FloatRect(left(k), 242, 244, 384).contains(p))
+                return k;
+        return -1;
+    };
+    int hot = slot(mouse);
+    if (clicked && hot >= 0) {
+        if (recommend)
+            suggestion = suggestion == hot ? -1 : hot;
+        else {
+            drag = hot;
+            grab = mouse;
+        }
+    }
+    auto moved = [&](sf::Vector2f p) { return abs(p.x - grab.x) + abs(p.y - grab.y) > 10; };
+    if (released && drag >= 0) {
+        int target = slot(drop);
+        if (target >= 0 && target != drag) {
+            swap(illusionOrder[drag], illusionOrder[target]);
+            swapFrom = -1;
+        } else if (target == drag && !moved(drop)) {
+            if (swapFrom >= 0) {
+                swap(illusionOrder[swapFrom], illusionOrder[drag]);
+                swapFrom = -1;
+            } else
+                swapFrom = drag;
+        }
+        drag = -1;
+    }
+    auto card = [&](int k, float x, float y, bool lit) {
+        int face = illusionOrder[k];
+        if (lit) {
+            float pulse = reduced ? 1.f : .82f + .18f * sin(now * 5);
+            for (int d = 15; d > 0; d -= 3)
+                box(x - d, y - d, 244 + 2*d, 384 + 2*d, C::Transparent,
+                    opacityOf(theme.highlight, int((17 - d) * 10 * pulse)), 3);
+        }
+        pic("../../marvel/loki/art/illusions.png", x, y, 244, 384,
+            {face % 2 * 707, face / 2 * 1110, 707, 1110});
+        box(x, y, 244, 384, C::Transparent, lit ? theme.highlight : k == hot ? ink : theme.edge, lit ? 4 : 2);
+    };
+    bool dragging = drag >= 0 && moved(mouse);
+    const string names[] = {"防止一半", "不减伤 · 诡计多端", "防止全部"};
+    for (int k = 0; k < 3; ++k) {
+        float x = left(k);
+        bool lit = recommend ? suggestion == k : dragging ? hot == k : swapFrom == k;
+        if (dragging && k == drag)
+            box(x, 242, 244, 384, theme.bg, theme.edge, 2);
+        else
+            card(k, x, 242, lit);
+        string tag = lit ? (recommend ? "已推荐" : dragging ? "松开交换" : "待交换") : to_string(k + 1);
+        if (lit)
+            box(x, 642, 244, 38, theme.highlight);
+        text(tag + "   /   " + names[illusionOrder[k]], x + 122, 661, 18,
+             lit ? theme.bg : ink, true, 228, true);
+    }
+    if (dragging) {
+        card(drag, clamp(left(drag) + mouse.x - grab.x, 248.f, 948.f),
+             clamp(242.f + mouse.y - grab.y, 170.f, 380.f), true);
+    } else if (button(!recommend ? "确认顺序，下一步" :
+                      suggestion < 0 ? "不推荐并确认" : "确认推荐第 " + to_string(suggestion + 1) + " 张",
+                      536, 702, 368, 58, true, 22)) {
+        // Game::illusion enumerates the six orders lexicographically.
+        int order[] = {0, 1, 2};
+        int index = 0;
+        while (!equal(order, order + 3, illusionOrder) && next_permutation(order, order + 3))
+            ++index;
+        action = recommend ? suggestion + 1 : index;
+        info = 0;
+    }
+}
+
 void UI::decisions() {
     auto &j = link.state;
     auto &moves = j["moves"];
@@ -74,23 +155,17 @@ void UI::decisions() {
         if (moves[i][0] == -6 || moves[i][0] == -7)
             ids.push_back(i);
     box(224, 107, 992, 682, theme.panel, theme.glow, 2);
+    const string question = str(j["question"]);
+    if (question.find("幻象 · 从左") == 0 || question.find("幻象 · 是否推荐") == 0) {
+        arrangeIllusions(question.find("是否推荐") != string::npos);
+        return;
+    }
     text(j["question"] == "" ? "英雄行动" : str(j["question"]), 720, 174, 30, theme.highlight, true, 890, true);
     if (j["effectRolling"] && j["spin"] == 0) {
         auto &v = j["dice"];
         int left = 720 - 42 * int(v.size());
         for (int k = 0; k < int(v.size()); ++k)
             pic(die(v[k], k), left + 84 * k, 600, 76, 76);
-    }
-    if (str(j["question"]).find("幻象 · 从左") == 0) {
-        for (int f = 0; f < 3; f++)
-            pic("../../marvel/loki/art/illusions.png", 411 + f * 230, 211, 157, 245,
-                {f % 2 * 707, f / 2 * 1110, 707, 1110});
-        for (int k = 0; k < 6; k++)
-            if (button(str(moves[k][1]), 268 + (k % 2) * 466, 482 + (k / 2) * 79, 442, 62, false, 19)) {
-                action = k;
-                info = 0;
-            }
-        return;
     }
     if (str(j["question"]).find("选择幻象") == 0 || j["illusion"] != -1) {
         for (int k = 0; k < 3; k++) {
@@ -100,7 +175,12 @@ void UI::decisions() {
                 {face % 2 * 707, face / 2 * 1110, 707, 1110});
             if (j["illusion"] == -1) {
                 bool hot = over(x, 227, 255, 400);
-                box(x, 227, 255, 400, C::Transparent, hot ? theme.highlight : theme.edge, 3);
+                bool hinted = question.find("推荐第 " + to_string(k + 1) + " 张") != string::npos;
+                box(x, 227, 255, 400, C::Transparent, hinted || hot ? theme.highlight : theme.edge, hinted ? 5 : 2);
+                if (hinted) {
+                    box(x + 58, 209, 139, 36, theme.highlight);
+                    text("对方推荐", x + 127, 227, 19, theme.bg, true, 130, true);
+                }
                 if (button(str(moves[k][1]), x, 655, 255, 56, hot) || (hot && clicked)) {
                     action = k;
                     info = 0;

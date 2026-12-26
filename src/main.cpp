@@ -41,6 +41,12 @@ int main() try {
                 ui.clicked = true;
                 ui.mouse = win.mapPixelToCoords({e.mouseButton.x, e.mouseButton.y}, view);
             }
+            if (e.type == sf::Event::MouseButtonReleased && e.mouseButton.button == sf::Mouse::Left) {
+                ui.released = true;
+                ui.drop = win.mapPixelToCoords({e.mouseButton.x, e.mouseButton.y}, view);
+            }
+            if (e.type == sf::Event::LostFocus)
+                ui.drag = -1;
             ui.key(e);
         }
         win.setView(view);

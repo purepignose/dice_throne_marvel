@@ -170,7 +170,7 @@ void UI::phaseHeader() {
     text(name, 885, 205, 26, ink, true, 175);
     text("第 " + num(j["turn"]) + " 回合 · " + (own ? "我方" : "对方"), 1063, 205, 17, soft, true, 176);
     text(can ? "轮到你操作" : "等待对方", 1320, 205, 20, accent, true, 154, true);
-    text(prompt(), 886, 244, 19, can ? ink : soft, false, 513);
+    text(prompt(), 886, 244, 19, can ? ink : soft, can, 513);
 }
 
 void UI::phaseTip() {

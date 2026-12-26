@@ -44,8 +44,8 @@ function receive(body){
 }
 function draw(){
     if(!playing)return;
-    const click=clicks.shift(),pos=click||mouse;
-    try{Module._paint(pos[0],pos[1],Number(!!click));}
+    const click=clicks.shift(),pos=click?.pos||mouse;
+    try{Module._paint(pos[0],pos[1],click?.type||0);}
     catch(e){console.error(e);Arena.fail('对局出错，请重新连接。');return;}
     requestAnimationFrame(draw);
 }
@@ -61,12 +61,30 @@ function point(e){
     const r=canvas.getBoundingClientRect();
     return [(e.clientX-r.left)*1440/r.width,(e.clientY-r.top)*900/r.height];
 }
-canvas.onpointermove=e=>mouse=point(e);
-canvas.onpointerleave=()=>mouse=[-1,-1];
+let pointer=null;
+canvas.onpointermove=e=>{if(e.isPrimary && (pointer===null || pointer===e.pointerId))mouse=point(e);};
+canvas.onpointerleave=()=>{if(pointer===null)mouse=[-1,-1];};
 canvas.onpointerdown=e=>{
-    if(e.button!==0)return;
-    Arena.unlock();canvas.focus();mouse=point(e);clicks.push(mouse);
+    if(!e.isPrimary || e.button!==0 || pointer!==null)return;
+    Arena.unlock();canvas.focus();mouse=point(e);
+    canvas.setPointerCapture(e.pointerId);
+    pointer=e.pointerId;
+    clicks.push({pos:mouse,type:1});
 };
+canvas.onpointerup=e=>{
+    if(pointer!==e.pointerId)return;
+    pointer=null;
+    mouse=point(e);
+    clicks.push({pos:mouse,type:2});
+};
+function cancelDrag(){
+    if(pointer===null)return;
+    pointer=null;
+    mouse=[-1,-1];
+    clicks.push({pos:mouse,type:3});
+}
+canvas.onpointercancel=canvas.onlostpointercapture=cancelDrag;
+window.addEventListener('blur',cancelDrag);
 canvas.addEventListener('wheel',e=>{
     if(!playing)return;
     e.preventDefault();Module._input_key(0,-Math.sign(e.deltaY));
@@ -207,11 +225,11 @@ dialog.onclick=e=>{
     const r=dialog.getBoundingClientRect();
     if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 };
-var Module={};
+var Module={locateFile:file=>file+'?v=3'};
 const engine=new Promise((resolve,reject)=>{
     Module.onRuntimeInitialized=resolve;
     Module.onAbort=reject;
-    const script=document.createElement('script');script.src='game.js';script.onerror=reject;
+    const script=document.createElement('script');script.src='game.js?v=3';script.onerror=reject;
     document.body.append(script);
 });
 function followInvite(){

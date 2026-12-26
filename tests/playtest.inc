@@ -126,8 +126,25 @@ int main(int argc, char **argv) try {
                 x = 425;
                 y = 515;
             } else if (title.find("幻象 · 从左") == 0) {
-                x = 400 + 466 * (k % 2);
-                y = 505 + 79 * (k / 2);
+                int order[] = {0, 1, 2};
+                for (int i = 0; i < k; i++)
+                    next_permutation(order, order + 3);
+                for (int i = 0; i < 2; i++) {
+                    if (u.illusionOrder[i] == order[i])
+                        continue;
+                    int target = find(u.illusionOrder, u.illusionOrder + 3, order[i]) - u.illusionOrder;
+                    frame(428 + 292 * i, 400);
+                    u.drop = {428.f + 292 * target, 400};
+                    u.released = true;
+                    frame();
+                }
+                x = 720;
+                y = 730;
+            } else if (title.find("幻象 · 是否推荐") == 0) {
+                if (k)
+                    frame(428 + 292 * (k - 1), 400);
+                x = 720;
+                y = 730;
             } else if (title.find("选择幻象") == 0) {
                 x = k == 3 ? 720 : 420 + 293 * k;
                 y = k == 3 ? 744 : 680;

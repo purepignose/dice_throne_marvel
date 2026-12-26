@@ -33,7 +33,10 @@ EMSCRIPTEN_KEEPALIVE void paint(float x,float y,int clicked) {
     if(!ui || !room.online || room.state.is_null())return;
     try {
         ui->mouse={x,y};
-        ui->clicked=clicked;
+        ui->clicked=clicked==1;
+        ui->released=clicked==2;
+        ui->drop=ui->mouse;
+        if(clicked==3)ui->drag=-1;
         ui->frame();
         if(room.solo && room.game && room.game->phase!=Over && room.game->actor==1){
             double now=emscripten_get_now();

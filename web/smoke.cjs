@@ -142,7 +142,8 @@ async function until(fn){
                     const has=n=>j.moves.some(m=>m[0]===n);
                     if(has(-5))click(1100,580);
                     else if(has(-7)){
-                        if(j.question.startsWith('幻象 · 从左'))click(400,505);
+                        if(j.question.startsWith('幻象 · 从左'))click(720,730);
+                        else if(j.question.startsWith('幻象 · 是否推荐'))click(720,730);
                         else if(j.question.startsWith('选择幻象'))click(720,744);
                         else if(j.illusion!==-1)click(720,690);
                         else click(400,260);

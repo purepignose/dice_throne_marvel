@@ -331,7 +331,11 @@ void UI::table() {
                 count++;
             }
         }
-    if (!count && !spinning) {
+    const string reply = j.value("reply", string());
+    const bool declaring = phase == Declare && j["announcement"] != "" && j["rolling"] == 0 &&
+                           !j["burst"] && j["question"] == "" && !j["effectRolling"];
+    const bool notice = declaring || (!reply.empty() && n && j["question"] == "");
+    if (!count && !spinning && !notice) {
         string line = str(j["log"][0]);
         if (j["rolling"] != 0)
             line = cardInfo(heroOf(j["roller"]), j["rolling"]).name + "  ·  卡牌效果";
@@ -355,13 +359,39 @@ void UI::table() {
         if (button(str(moves[idx][1]), 886 + k % 3 * 173, 418 + k / 3 * 45, 164, 40, false, 16))
             action = idx;
     }
-    if (skills.empty() && !spinning) {
+    if (skills.empty() && !spinning && notice) {
+        int seat = j["active"];
+        bool changed = declaring && j["changed"];
+        int slot = declaring && reply.empty() ? slotFor(str(j["skill"])) : -1;
+        bool hot = slot >= 0 && over(886, 414, 512, 130);
+        C accent = changed ? rose : theme.highlight;
+        gradient(886, 414, 512, 130, mixColor(theme.panel, theme.glow, hot ? .34f : .19f), theme.panel);
+        box(886, 414, 5, 130, accent);
+        string title = !reply.empty() ? (mine ? "瞬时响应   /   等你确认" : "瞬时响应   /   等待对方")
+                       : changed ? "骰面已改变   /   原技能待重选"
+                       : seat == me ? "我方宣告技能" : "对方宣告技能";
+        text(title, 906, 438, 18, ink, true, 470);
+        text(reply.empty() ? str(j["announcement"]) : reply, 906, 480, 31, accent, true, 470);
+        string tip = !reply.empty() ? (declaring ? "原技能   /   " + str(j["announcement"]) : "本次响应将优先结算")
+                     : slot >= 0 ? "悬停查看技能效果" : "等待双方确认";
+        text(tip, 906, 522, 17, soft, false, 470);
+        if (hot) {
+            hovered = slot;
+            previewSeat = seat;
+            variant = j["skill"] == "reflex" ? -1 : 0;
+        }
+    } else if (skills.empty() && !spinning) {
         int offset = count || n ? 0 : 1;
         for (int k = 0; k < 3 && k + offset < int(j["log"].size()); k++)
-            text(str(j["log"][k + offset]), 886, 448 + 31 * k, 16, soft, false, 505);
+            text(str(j["log"][k + offset]), 886, 448 + 31 * k, 16, k ? soft : ink, k == 0, 505);
     }
     auto command = [&](int idx, float x, bool primary) {
-        if (idx >= 0 && button(str(moves[idx][1]), x, 565, 248, 56, primary, 20))
+        if (idx < 0)
+            return;
+        string title = str(moves[idx][1]);
+        if (declaring && reply.empty() && title == "确认技能" && !j["changed"])
+            title = "确认「" + str(j["announcement"]) + "」";
+        if (button(title, x, 565, 248, 56, primary, 20))
             action = idx;
     };
     if (j["extra"] != 0 && !selected && button("继续选择骰子", 1150, 565, 248, 56, true))
@@ -427,6 +457,7 @@ void UI::table() {
 }
 
 void UI::dismiss() {
+    drag = -1;
     // 每次只收起最上层，保留下层列表的位置和已经提交的对局操作。
     if (leaving)
         leaving = false;
@@ -437,7 +468,7 @@ void UI::dismiss() {
         info = info == 10 ? originInfo : 0;
         zoom = cardScroll = scroll = 0;
     }
-    clicked = space = false;
+    clicked = released = space = false;
 }
 
 void UI::modal() {
@@ -540,8 +571,14 @@ void UI::modalContent() {
                 data += cardInfo(heroOf(1 - j["me"].get<int>()), id).name + "   ";
             text(data, 172, 102, 18, teal, true, 1070);
         }
-        for (int k = scroll; k < min(int(j["log"].size()), scroll + 17); k++)
-            text(str(j["log"][k]), 170, 138 + 42 * (k - scroll), 21, ink);
+        for (int k = scroll; k < min(int(j["log"].size()), scroll + 17); k++) {
+            string line = str(j["log"][k]);
+            bool skill = line.find("宣告 ") != string::npos;
+            bool play = line.find("打出 ") != string::npos;
+            bool hit = line.find("损失 ") != string::npos || line.find("受到爆发伤害") != string::npos;
+            text(line, 170, 138 + 42 * (k - scroll), 21,
+                 skill ? theme.highlight : play ? teal : hit ? rose : ink, skill || play || hit, 1100);
+        }
     } else if (info >= 3 && info <= 6) {
         auto &b = j["players"][(info - 3) % 2];
         auto ids = b[info <= 4 ? "up" : "used"].get<Cards>();
@@ -571,13 +608,13 @@ void UI::tick(float time) {
     screen.clear(theme.bg);
     atmosphere();
     action = -1;
-    hovered = -1;
+    hovered = previewSeat = -1;
     hoverCard = variant = 0;
     if (link.selecting()) {
         focus = leaving = opponent = false;
         info = selected = zoom = 0;
         selection();
-        clicked = space = false;
+        clicked = released = space = false;
         return;
     }
     if (shown[0] != -1) {
@@ -587,6 +624,10 @@ void UI::tick(float time) {
     if (last != link.rev || prior.is_null() != link.state.is_null()) {
         observe();
         last = link.rev;
+        drag = swapFrom = suggestion = -1;
+        if (!link.state.is_null() && link.state.value("question", string()).find("幻象 · 从左") == 0)
+            for (int i = 0; i < 3; ++i)
+                illusionOrder[i] = i;
         mask = page = 0;
         selected = 0;
         chosenDie = preview = -1;
@@ -664,7 +705,7 @@ void UI::tick(float time) {
         if (action >= 0)
             link.move(action, mask);
     }
-    clicked = space = false;
+    clicked = released = space = false;
 }
 void UI::key(sf::Event e) {
     if (link.selecting()) {

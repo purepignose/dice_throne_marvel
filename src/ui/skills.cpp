@@ -85,11 +85,14 @@ int UI::slotFor(const string &id) {
     return -1;
 }
 bool UI::upgraded(int k, bool ownOnly) {
+    return upgradedFor(k, ownOnly ? link.state["me"].get<int>() : viewing());
+}
+bool UI::upgradedFor(int k, int seat) {
     if (k < 0 || k >= 8)
         return false;
-    auto &up = link.state["players"][ownOnly ? link.state["me"].get<int>() : viewing()]["up"];
+    auto &up = link.state["players"][seat]["up"];
     for (auto &id : up)
-        if (cardInfo(heroOf(ownOnly ? -1 : viewing()), id).slot == k)
+        if (cardInfo(heroOf(seat), id).slot == k)
             return true;
     return false;
 }
@@ -196,10 +199,10 @@ void UI::tiles(float x, float y, float w, float h, bool interactive) {
 }
 void UI::skillDetail(int slot, int which, bool full) {
     const auto &def = tilesBP[slot];
-    bool adv = upgraded(slot, !full), wide = slot == 8;
+    int seat = full ? viewing() : previewSeat >= 0 ? previewSeat : link.state["me"].get<int>();
+    bool adv = upgradedFor(slot, seat), wide = slot == 8;
     auto lines = adv ? def.upgraded : def.base;
     string name = def.name, req = def.need;
-    int seat = full ? viewing() : link.state["me"].get<int>();
     int h = heroOf(seat);
     int tier = adv ? 2 : 1;
     if (h != Panther) {
@@ -214,7 +217,7 @@ void UI::skillDetail(int slot, int which, bool full) {
     }
     if (adv)
         name += tier == 3 ? " III" : " II";
-    if (full && opponent)
+    if (seat != link.state["me"])
         name = "对方 · " + name;
     if (h == Panther && which == -1) {
         name = "豹之反应";
@@ -259,7 +262,8 @@ void UI::skillDetail(int slot, int which, bool full) {
             inspectAt = now;
         }
     } else if (!wide)
-        text("点击技能按钮宣告   ·   点击面板查看大图", left, y + height - 43, 16, soft, false, room);
+        text(previewSeat >= 0 ? "当前宣告   /   " + str(link.state["announcement"])
+                              : "点击技能按钮宣告   ·   点击面板查看大图", left, y + height - 43, 16, soft, false, room);
 }
 void UI::previews() {
     int key = hoverCard ? hoverCard : hovered >= 0 ? 100 + 10 * hovered + variant : 0;
