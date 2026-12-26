@@ -66,12 +66,18 @@ const Arena={
         img.getContext('2d').putImageData(new ImageData(bytes,w,h),0,0);
         return this.items.push({w,h,img})-1;
     },
-    sprite(id,l,t,w,h,x,y,sx,sy,alpha){
+    sprite(id,l,t,w,h,x,y,sx,sy,alpha,ox=0,oy=0,angle=0){
         const item=this.items[id],img=item.img;
         if(!img.width || !img.height)return;
         const u=img.width/item.w,v=img.height/item.h;
         ctx.globalAlpha=alpha/255;
-        ctx.drawImage(img,l*u,t*v,w*u,h*v,x,y,w*sx,h*sy);
+        if(angle || ox || oy){
+            ctx.save();
+            ctx.translate(x,y);
+            ctx.rotate(angle*Math.PI/180);
+            ctx.drawImage(img,l*u,t*v,w*u,h*v,-ox*sx,-oy*sy,w*sx,h*sy);
+            ctx.restore();
+        }else ctx.drawImage(img,l*u,t*v,w*u,h*v,x,y,w*sx,h*sy);
         ctx.globalAlpha=1;
     },
     clear(color){ctx.fillStyle=css(color);ctx.fillRect(0,0,1440,900);},
