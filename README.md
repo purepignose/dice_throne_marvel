@@ -1,4 +1,17 @@
-# 漫威骰斗 · 局域网双人版
+# 漫威骰斗 · Windows 局域网原版
+
+本分支 `master` 保留八英雄版的 C++17 和 SFML 2.6.2 实现。适合在同一局域网内用两台 Windows 电脑对战，也可以在一台电脑上开两个客户端。
+
+**[直接玩网页版](https://purepignose.github.io/dice_throne_marvel/)** · [当前开发版本](https://github.com/purepignose/dice_throne_marvel/tree/main) · [规则书](规则.PDF)
+
+网页房间号仅用于浏览器对战。桌面版双方都要运行同一版本的 `Panther.exe`，用 IPv4 地址加入。没有现成的程序包时，请按下方[从源码构建](#从源码构建)的说明编译。
+
+要单独获取本版源码，可在 PowerShell 中执行
+
+```powershell
+git clone --branch master --single-branch https://github.com/purepignose/dice_throne_marvel.git dice-throne-sfml
+Set-Location dice-throne-sfml
+```
 
 Windows x64，C++17 和 SFML 2.6.2。两台机器使用同一版本，分别解压整个目录并打开 Panther.exe。运行需要系统自带的微软雅黑字体和支持 OpenGL 的显卡驱动。无需另装 SFML 或 MinGW。
 
