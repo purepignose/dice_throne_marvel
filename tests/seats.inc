@@ -42,7 +42,7 @@ static int seatSeries(int seat, int left = Loki, int right = Doctor, int lane = 
                 cerr << game << " " << j.dump() << endl;
             assert(++count<5000 && j["heroes"][seat]==h);
             json pub=j;
-            for(auto k:{"hand","moves","me","intel","extra"}) pub.erase(k);
+            for(auto k:{"hand","moves","me","intel","extra","cardBlocks"}) pub.erase(k);
             frames+=to_string(last)+" "+pub.dump()+"\n";
             int actor=j["actor"];
             if(j["reply"]!=""){

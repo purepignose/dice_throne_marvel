@@ -55,7 +55,7 @@ int main(int argc, char **argv) try {
             frame();
             if (!l.selecting()) {
                 json pub = j;
-                for (auto field : {"hand", "moves", "me", "intel", "extra"})
+                for (auto field : {"hand", "moves", "me", "intel", "extra", "cardBlocks"})
                     pub.erase(field);
                 trace << last << " " << pub.dump() << endl;
                 ++seen;
@@ -181,11 +181,14 @@ int main(int argc, char **argv) try {
                     y = 758;
                 }
             } else {
-                if (choice[2] == -1 && j["phase"] != Discard) {
+                bool split = j["phase"] != Discard || any_of(m.begin(), m.end(), [&](const json &opt) {
+                    return opt[0] == g && opt[2] != -1;
+                });
+                if (choice[2] == -1 && split) {
                     x = 1060;
                     y = 792;
                 } else {
-                    if (j["phase"] != Discard && k && m[best - k][2] == -1)
+                    if (split && k && m[best - k][2] == -1)
                         --k;
                     x = 775 + 260 * (k % 2);
                     y = 265 + (k / 2) * 70;

@@ -475,6 +475,8 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
     return true;
 }
 
+#include "card_block.inc"
+
 json Game::view(int who) {
     json j = {{"effectDice", effectDice},
               {"effectRoller", effectRoller},
@@ -552,7 +554,10 @@ json Game::view(int who) {
         j["intel"] = revealedHand;
     if (actor == who) {
         vector<Strings> ready;
+        set<int> usable;
         for (auto &m : moves()) {
+            if (m.group > 0 && m.x != -1)
+                usable.insert(m.group);
             json option = {m.group, m.text, m.x, m.y};
             if (m.group == -2) {
                 if (ready.empty())
@@ -562,6 +567,10 @@ json Game::view(int who) {
             }
             j["moves"].push_back(option);
         }
+        if (phase != Over)
+            for (int id : pile[who].hand)
+                if (!usable.count(id))
+                    j["cardBlocks"][to_string(id)] = cardBlock(id);
     }
     return j;
 }

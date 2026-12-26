@@ -4,6 +4,7 @@
 #include <fstream>
 #include <cmath>
 using namespace std;
+#include "card_help.inc"
 namespace {
 float easeOut(float);
 }
@@ -452,7 +453,7 @@ void UI::table() {
         int id = hand[k], x = 178 + k % 10 * 124;
         bool playable = false;
         for (auto &m : moves)
-            if (m[0] == id && str(m[1]).find("出售") != 0)
+            if (m[0] == id && m[2] != -1)
                 playable = true;
         bool hot = over(x, 673 - 21 * hover[id], 117, 197 + 21 * hover[id]) && !selected && !info && !leaving;
         if (hot)
@@ -462,9 +463,16 @@ void UI::table() {
         box(x + 4, y + 6, 117, 189, C(4, 3, 10, 150));
         pic(card(id), x, y, 117, 189);
         box(x, y, 117, 189, C::Transparent, hot ? ink : playable ? theme.highlight : theme.edge, playable || hot ? 3 : 1);
-        if (playable && (id == 10 || id == 13)) {
+        if (playable) {
+            int h = heroOf();
+            auto def = cardInfo(h, id);
+            string tag = def.slot >= 0 ? "升级" : h == Doctor && id >= 19 && id <= 27 ? "准备"
+                         : id == 12 || id == 16 ? "重投" : editsDie(h, id) ? "改骰"
+                         : id == 10 ? "减伤" : id == 15 || id == 17 ? "加投"
+                         : Game::isInstant(h, id) ? "瞬时" : "打出";
+            string cost = h == Captain && id == 27 ? "1–3" : h == Loki && id == 28 ? "1/3" : to_string(def.cp);
             box(x, y + 162, 117, 27, theme.highlight);
-            text(id == 10 ? "减伤 · 1 CP" : "改骰 · 2 CP", x + 58, y + 175, 16, theme.bg, true, 112, true);
+            text(tag + " · " + cost + " CP", x + 58, y + 175, 16, theme.bg, true, 112, true);
         }
         if (hot && clicked) {
             selected = id;
@@ -558,7 +566,7 @@ void UI::modalContent() {
         decisions();
         return;
     }
-    if (info == 12) {
+    if (info == 12 && !selected) {
         auto &book = j["players"][viewing()]["book"];
         text("维山帝之书 · 已准备 " + to_string(book.size()), 720, 82, 29, theme.highlight, true, 0, true);
         if (book.empty())
@@ -566,70 +574,103 @@ void UI::modalContent() {
         for (int k = 0; k < int(book.size()); k++) {
             float x = 55 + (k % 5) * 265, y = 138 + (k / 5) * 355;
             pic(card(book[k], viewing()), x, y, 206, 331);
-            if (over(x, y, 206, 331))
+            if (over(x, y, 206, 331)) {
                 hoverCard = book[k];
+                if (clicked)
+                    selected = book[k];
+            }
         }
         if (hoverCard)
             pic(card(hoverCard, viewing()), 503, 95, 434, 700);
         return;
     }
     if (selected) {
-        int seat = info >= 3 && info <= 6 ? (info - 3) % 2 : j["me"].get<int>();
-        auto def = cardInfo(heroOf(seat), selected);
-        pic(card(selected, seat), 148, 65, 476, 768);
-        text(def.name, 680, 129, 34, ink, true);
+        bool inPile = info >= 3 && info <= 6;
+        bool inBook = info == 12;
+        int seat = inBook ? viewing() : inPile ? (info - 3) % 2 : j["me"].get<int>();
+        int h = heroOf(seat);
+        auto def = cardInfo(h, selected);
+        auto guide = cardGuide(h, selected);
         int cp = j["players"][seat]["cp"];
-        text("费用  " + to_string(def.cp) + " CP", 680, 190, 21, theme.highlight, true);
-        if (info >= 3 && info <= 6)
+        bool variable = h == Captain && selected == 27;
+        bool continuing = j["extra"] == selected;
+        string cost = variable ? "1–3" : h == Loki && selected == 28 ? "1 或 3" : to_string(def.cp);
+        pic(card(selected, seat), 148, 65, 476, 768);
+        text(def.name, 680, 78, 30, ink, true, 274);
+        text(continuing ? "费用已付" : "费用  " + cost + " CP", 967, 78, 19, theme.highlight, true, 142);
+        if (!inPile && !inBook && !continuing)
+            text("现有  " + to_string(cp) + " CP", 1125, 78, 19, cp < (variable ? 1 : def.cp) ? rose : teal, true, 123);
+        box(680, 112, 654, 83, theme.panel, theme.edge, 1);
+        box(680, 112, 4, 83, theme.highlight);
+        text(guide.timing, 699, 136, 21, theme.highlight, true, 621);
+        text(guide.detail, 699, 173, 18, ink, false, 621);
+        if (inPile || inBook) {
+            string location = inBook ? "法术已准备，等待允许施法的技能或卡牌。"
+                              : info <= 4 ? "升级已经安装，效果持续生效。"
+                                          : "此牌已弃置，不能从这里直接打出。";
+            text(location, 680, 260, 21, teal, true, 642);
             return;
+        }
         auto &moves = j["moves"];
         vector<int> opts;
         int sale = -1;
         for (int i = 0; i < int(moves.size()); i++) {
-            if (moves[i][0] == selected && moves[i][2] == -1 && j["phase"] != Discard)
+            if (moves[i][0] == selected && moves[i][2] == -1)
                 sale = i;
-            else if (moves[i][0] == selected || (moves[i][0] == -4 && j["extra"] == selected))
+            else if (moves[i][0] == selected || (moves[i][0] == -4 && continuing))
                 opts.push_back(i);
         }
-        if (j["extra"] == 0)
-            text("现有  " + to_string(cp) + " CP", 962, 190, 21, cp < def.cp ? rose : teal, true);
         if (sale >= 0) {
-            box(680, 746, 504, 1, theme.edge);
-            text("卖出后弃置此牌", 680, 793, 18, soft);
-            if (button("出售  +1 CP", 940, 764, 244, 56)) {
+            bool discard = j["phase"] == Discard && opts.empty();
+            if (!discard) {
+                box(680, 746, 504, 1, theme.edge);
+                text("卖出后弃置此牌", 680, 793, 18, soft);
+            }
+            if (button("出售  +1 CP", discard ? 680 : 940, discard ? 240 : 764, 244, 56, discard)) {
                 action = sale;
                 selected = page = 0;
                 return;
             }
         }
-        if ((selected == 10 || selected == 13) && opts.empty()) {
-            box(680, 358, 598, 194, theme.panel, theme.edge, 2);
-            text("投掷阶段行动   /   双方回合均可", 702, 395, 22, theme.highlight, true, 550);
-            text(selected == 13 ? "进攻或防御停骰后，轮到你时可以改一颗骰子。"
-                                : "等到「伤害结算」，在确认扣血前选择要保护的玩家。",
-                 702, 444, 20, ink, true, 550);
-            text(selected == 13 ? "想改对方的进攻骰，在「技能响应」时出牌。"
-                                : "最多防止 6 点伤害。终极伤害不能防止。",
-                 702, 486, 19, ink, false, 550);
-            text("仅允许瞬时响应时，不能打出这张牌。", 702, 526, 17, soft, false, 550);
+        if (opts.empty()) {
+            string why;
+            if (j["actor"] != seat)
+                why = "现在轮到对方操作，轮到你时才能出牌。";
+            else if (j.contains("cardBlocks") && j["cardBlocks"].contains(to_string(selected)))
+                why = str(j["cardBlocks"][to_string(selected)]);
+            else if (j["question"] != "")
+                why = "请先完成当前选择。";
+            else if (cp < (variable ? 1 : def.cp))
+                why = "费用不足，还差 " + to_string((variable ? 1 : def.cp) - cp) + " CP。";
+            else
+                why = "当前不能出牌，请按上方时机使用。";
+            bool discard = j["phase"] == Discard && sale >= 0;
+            float y = discard ? 373 : 282;
+            text(sale >= 0 ? "当前只能出售" : "当前不能打出", 680, y, 24, rose, true);
+            text(why, 680, y + 48, 21, ink, true, 646);
+            if (selected == 10)
+                text("可保护任一玩家，最多防止 6 点。终极伤害不能防止。", 680, y + 96, 18, soft, false, 646);
+            if (j["question"] != "" && j["actor"] == seat && !j["moves"].empty() && j["moves"][0][0] == -7 &&
+                button("继续选择", 680, y + 132, 244, 56, true)) {
+                info = 11;
+                selected = page = 0;
+            }
+            return;
         }
+        string next = continuing ? "继续本次操作" : "现在可用";
+        if (h == Loki && selected == 28 && cp < 3)
+            next += "   ·   再有 " + to_string(3 - cp) + " CP 可改选两枚幻象";
+        if (h == Captain && selected == 27)
+            next += "   ·   本次最多可花 " + to_string(min(3, cp)) + " CP";
+        if (selected == 15 || selected == 17)
+            next += string("   ·   增加的是") + (j["roller"] == seat ? "我方" : "对方") + "的投掷次数";
+        text(next, 680, 217, 18, teal, true, 640);
         bool picking = editsDie(heroOf(), selected);
         if (picking && !opts.empty() && moves[opts[0]][2] != -1) {
             dicePicker(opts);
             if (j["extra"] != 0)
                 return;
         } else {
-            if (opts.empty()) {
-                string reason = j["actor"] != seat ? "等待对方操作，当前只能查看手牌。"
-                              : j["players"][seat]["bound"] == true ? "深红系带生效，当前不能出牌。"
-                              : j["question"] != "" ? "请先完成当前选择。"
-                              : j["reply"] != "" && (selected == 10 || selected == 13) ? "当前是瞬时响应，暂时不能出这张牌。"
-                              : cp < def.cp ? "费用不足，还差 " + to_string(def.cp - cp) + " CP。"
-                              : selected == 13 ? "当前没有可以修改的骰子。"
-                              : selected == 10 ? "当前没有可防止的待结算伤害。"
-                              : "当前时机或目标不满足这张牌的使用条件。";
-                text(reason, 680, 280, 20, ink, true, 580);
-            }
             for (int k = page * 12; k < min(int(opts.size()), page * 12 + 12); k++) {
                 int i = opts[k];
                 string label = str(moves[i][1]);
@@ -638,6 +679,8 @@ void UI::modalContent() {
                     label = string(target == seat ? "保护自己" : "保护对方") + " · 将受 " +
                             num(j["players"][target]["hit"]) + " 点";
                 }
+                if (h == Loki && selected == 28)
+                    label = moves[i][2] == 2 ? "3 CP · 获得两枚幻象" : "1 CP · 获得一枚幻象";
                 if (button(label, 680 + k % 2 * 260, 240 + (k % 12) / 2 * 70, 244, 56,
                            opts.size() == 1)) {
                     action = i;

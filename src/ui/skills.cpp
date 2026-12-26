@@ -281,17 +281,16 @@ void UI::previews() {
                        link.state["me"]);
             box(x - 395, y - 50, 387, 42, theme.panel);
             box(x - 8, y - 50, 354, 42, theme.panel);
-            text("基础技能", x - 203, y - 28, 20, teal, true, 0, true);
+            text("基础技能  /  " + cardGuide(heroOf(), hoverCard).timing, x - 203, y - 28, 19, teal, true, 368, true);
             text("升级后   ·   " + to_string(cardInfo(heroOf(), hoverCard).cp) + " CP", x + 169, y - 28, 20,
                  theme.highlight, true, 0, true);
         }
         box(x - 8, y - 8, 354, 561, theme.bg, theme.highlight, 2);
         pic(card(hoverCard), x, y, 338, 545);
-        if (hoverCard == 10 || hoverCard == 13) {
+        if (cardInfo(heroOf(), hoverCard).slot < 0) {
             box(x - 8, y - 58, 354, 50, theme.panel, theme.highlight, 1);
-            text(hoverCard == 13 ? "停骰后改骰 · 对方宣告技能时也可用"
-                                 : "伤害结算 · 在确认扣血前减伤",
-                 x + 169, y - 33, 18, theme.highlight, true, 338, true);
+            text(cardGuide(heroOf(), hoverCard).timing, x + 169, y - 33, 18,
+                 theme.highlight, true, 338, true);
         }
     } else if (hovered >= 0) {
         skillDetail(hovered, variant, false);

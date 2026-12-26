@@ -96,8 +96,18 @@ async function until(fn){
                 assert.equal(j.me,i);assert.deepEqual(j.heroes,[7,2]);
                 assert.equal(j.hand.length,j.players[i].cards);
                 assert(!('hand' in j.players[1-i]));
-                if(j.actor!==i)assert.equal(j.moves.length,0);
-                for(const key of ['hand','intel','moves','me','extra'])delete j[key];
+                if(j.actor!==i){
+                    assert.equal(j.moves.length,0);
+                    assert(!('cardBlocks' in j));
+                }else if(j.phase!==9){
+                    const blocked=Object.keys(j.cardBlocks||{}).map(Number);
+                    assert(blocked.every(id=>j.hand.includes(id)));
+                    for(const id of j.hand){
+                        const canUse=j.moves.some(m=>m[0]===id && m[2]!==-1);
+                        assert.equal(blocked.includes(id),!canUse);
+                    }
+                }
+                for(const key of ['hand','intel','moves','me','extra','cardBlocks'])delete j[key];
             }
             assert.deepEqual(pair[0],pair[1]);
             return pair[0];

@@ -263,7 +263,8 @@ struct Game {
     std::vector<Reply> replies;
     bool inReply() const;
     bool offerReply(const Move &m);
-    bool isInstant(int h, int id) const;
+    static bool isInstant(int h, int id);
+    std::string cardBlock(int id);
     std::vector<Move> interrupts();
     void finishReply();
     bool perform(int who, int index, int mask, bool confirmed = false);
