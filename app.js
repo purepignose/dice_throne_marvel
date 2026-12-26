@@ -214,9 +214,16 @@ const engine=new Promise((resolve,reject)=>{
     const script=document.createElement('script');script.src='game.js';script.onerror=reject;
     document.body.append(script);
 });
+function followInvite(){
+    if(playing || $('modes').disabled || !/^#room=\d{8}$/.test(location.hash))return;
+    const code=location.hash.slice(6);
+    history.replaceState(null,'',location.pathname+location.search);
+    openRoom(false,code);
+}
+window.addEventListener('hashchange',followInvite);
 Promise.all([engine,Arena.prepare()]).then(()=>{
     $('status').textContent='局域网与互联网直连　·　建议横屏游玩';
     $('modes').disabled=false;
-    if(/^#room=\d{8}$/.test(location.hash))openRoom(false,location.hash.slice(6));
+    followInvite();
     if(/^#local=[a-f0-9-]{36}$/.test(location.hash))localRoom(location.hash.slice(7),false);
 }).catch(err=>{console.error(err);$('status').textContent='加载失败，请通过 HTTP 服务打开游戏并刷新。';});

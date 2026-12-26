@@ -27,7 +27,7 @@ function openRoom(host,code=''){
     $('code').onkeydown=e=>{if(!host && e.key==='Enter')$('connect').click();};
     $('connect').onclick=()=>connectRoom(host);
     roomMessage('使用 PeerJS 公共服务和 WebRTC，仅与信任的朋友分享。');
-    dialog.showModal();
+    if(!dialog.open)dialog.showModal();
     if(host)connectRoom(true);
     else $('code').focus();
 }
