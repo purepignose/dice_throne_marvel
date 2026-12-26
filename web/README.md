@@ -41,13 +41,16 @@ python web/preview.py
 $env:GAME_URL = "http://127.0.0.1:8123/"
 $env:FULL_MATCH = "1"
 $env:ALL_HEROES = "1"
+node web/interaction.cjs
 node web/smoke.cjs
 ```
 
-测试使用两个独立浏览器上下文，默认使用公共房间号配对。设置 LINK=1 测邀请链接，ROOM_EDGES=1 测取消和第三人加入，或单独设置 MANUAL=1 测关闭外部 STUN 后的手动配对。测试会比较手动停骰与锁骰重投后的公开局面，另验同机双窗口。FULL_MATCH 通过 Canvas 坐标驱动到终局，ALL_HEROES 检查八位英雄的单人选人、面板和介绍卡。此测试没有跨公网或模拟不同 NAT。
+`interaction.cjs` 使用测试局面检查出牌条件、改骰、幻象排序和触屏翻页。
+
+`smoke.cjs` 使用两个独立浏览器上下文，默认使用公共房间号配对。设置 LINK=1 测邀请链接，ROOM_EDGES=1 测取消和第三人加入，或单独设置 MANUAL=1 测关闭外部 STUN 后的手动配对。测试会比较手动停骰与锁骰重投后的公开局面，另验同机双窗口。FULL_MATCH 通过 Canvas 坐标驱动到终局，ALL_HEROES 检查八位英雄的单人选人、面板和介绍卡。此测试没有跨公网或模拟不同 NAT。
 
 ## GitHub Pages 发布
 
-正式站点的 Pages 发布源是独立的 gh-pages 分支根目录。只发布 web/dist 中的静态文件和 .nojekyll，不向站点上传源码、工具链或日志。更新时在独立目录检出 gh-pages，复制新构建内容后正常提交推送。web 分支存放源码，master 和原生 SFML 构建独立。
+正式站点的 Pages 发布源是独立的 gh-pages 分支根目录。发布 web/dist 中的静态文件，不向站点上传源码、工具链或日志。更新时在独立目录检出 gh-pages，复制新构建内容后正常提交推送。当前源码在 `main`，原始 SFML 版在 `master`。同步时保留 `gh-pages` 根目录的 README.md 和 .nojekyll。
 
-.github/workflows/web.yml 保留可选的 Actions 发布路径。当前使用分支发布，无需开启 WEB_PUBLISH。切换到 Actions 前先检查环境允许的分支及发布源，避免两种方式混用。
+.github/workflows/web.yml 保留可选的 Actions 发布路径。该工作流的推送触发分支是 `web`，推送 `main` 不会自动更新线上游戏。当前使用分支发布，无需开启 WEB_PUBLISH。切换到 Actions 前先检查环境允许的分支及发布源，避免两种方式混用。
