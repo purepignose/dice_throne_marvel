@@ -287,6 +287,12 @@ void UI::previews() {
         }
         box(x - 8, y - 8, 354, 561, theme.bg, theme.highlight, 2);
         pic(card(hoverCard), x, y, 338, 545);
+        if (hoverCard == 10 || hoverCard == 13) {
+            box(x - 8, y - 58, 354, 50, theme.panel, theme.highlight, 1);
+            text(hoverCard == 13 ? "停骰后改骰 · 对方宣告技能时也可用"
+                                 : "伤害结算 · 在确认扣血前减伤",
+                 x + 169, y - 33, 18, theme.highlight, true, 338, true);
+        }
     } else if (hovered >= 0) {
         skillDetail(hovered, variant, false);
     }

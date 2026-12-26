@@ -300,6 +300,8 @@ void UI::table() {
         string message = replying                          ? "待结算 · " + str(j["reply"])
                          : phase == Main || phase == After ? "出售任意手牌可获得 1 CP"
                          : phase == Defense                ? "防御投掷 · 按角色面板结算"
+                         : phase == Final                  ? "伤害结算 · 确认前处理减伤"
+                         : phase == Attack                 ? "攻击修正 · 进攻骰已确定"
                          : phase == Discard                ? "回合结束时可保留 6 张手牌"
                                                            : "进攻投掷 · 5 颗骰子";
         text(message, 886, 301, 20, theme.highlight, true, 500);
@@ -460,6 +462,10 @@ void UI::table() {
         box(x + 4, y + 6, 117, 189, C(4, 3, 10, 150));
         pic(card(id), x, y, 117, 189);
         box(x, y, 117, 189, C::Transparent, hot ? ink : playable ? theme.highlight : theme.edge, playable || hot ? 3 : 1);
+        if (playable && (id == 10 || id == 13)) {
+            box(x, y + 162, 117, 27, theme.highlight);
+            text(id == 10 ? "减伤 · 1 CP" : "改骰 · 2 CP", x + 58, y + 175, 16, theme.bg, true, 112, true);
+        }
         if (hot && clicked) {
             selected = id;
             page = 0;
@@ -596,6 +602,17 @@ void UI::modalContent() {
                 return;
             }
         }
+        if ((selected == 10 || selected == 13) && opts.empty()) {
+            box(680, 358, 598, 194, theme.panel, theme.edge, 2);
+            text("投掷阶段行动   /   双方回合均可", 702, 395, 22, theme.highlight, true, 550);
+            text(selected == 13 ? "进攻或防御停骰后，轮到你时可以改一颗骰子。"
+                                : "等到「伤害结算」，在确认扣血前选择要保护的玩家。",
+                 702, 444, 20, ink, true, 550);
+            text(selected == 13 ? "想改对方的进攻骰，在「技能响应」时出牌。"
+                                : "最多防止 6 点伤害。终极伤害不能防止。",
+                 702, 486, 19, ink, false, 550);
+            text("仅允许瞬时响应时，不能打出这张牌。", 702, 526, 17, soft, false, 550);
+        }
         bool picking = editsDie(heroOf(), selected);
         if (picking && !opts.empty() && moves[opts[0]][2] != -1) {
             dicePicker(opts);
@@ -606,13 +623,22 @@ void UI::modalContent() {
                 string reason = j["actor"] != seat ? "等待对方操作，当前只能查看手牌。"
                               : j["players"][seat]["bound"] == true ? "深红系带生效，当前不能出牌。"
                               : j["question"] != "" ? "请先完成当前选择。"
+                              : j["reply"] != "" && (selected == 10 || selected == 13) ? "当前是瞬时响应，暂时不能出这张牌。"
                               : cp < def.cp ? "费用不足，还差 " + to_string(def.cp - cp) + " CP。"
+                              : selected == 13 ? "当前没有可以修改的骰子。"
+                              : selected == 10 ? "当前没有可防止的待结算伤害。"
                               : "当前时机或目标不满足这张牌的使用条件。";
                 text(reason, 680, 280, 20, ink, true, 580);
             }
             for (int k = page * 12; k < min(int(opts.size()), page * 12 + 12); k++) {
                 int i = opts[k];
-                if (button(str(moves[i][1]), 680 + k % 2 * 260, 240 + (k % 12) / 2 * 70, 244, 56,
+                string label = str(moves[i][1]);
+                if (selected == 10 && moves[i][2] != -1) {
+                    int target = moves[i][2];
+                    label = string(target == seat ? "保护自己" : "保护对方") + " · 将受 " +
+                            num(j["players"][target]["hit"]) + " 点";
+                }
+                if (button(label, 680 + k % 2 * 260, 240 + (k % 12) / 2 * 70, 244, 56,
                            opts.size() == 1)) {
                     action = i;
                     selected = page = 0;

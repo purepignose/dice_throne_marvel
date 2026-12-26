@@ -28,6 +28,35 @@ int autoMove(Game &g) {
     return k < 0 ? 0 : k;
 }
 void rules() {
+    for (int defender : {0, 1}) {
+        Game t;
+        int attacker = 1 - defender;
+        t.active = t.roller = attacker;
+        t.pile[attacker].hand.clear();
+        t.pile[defender].hand = {13, 10};
+        t.p[defender].cp = 3;
+        t.faces = {1, 2, 3, 4, 5};
+        t.stage(Roll, attacker);
+        assert(t.act(attacker, option(t, -2)) && t.phase == Declare && t.actor == defender);
+        assert(option(t, 10) < 0 && option(t, 13, 0) >= 0);
+        assert(t.act(defender, option(t, 13, 0)));
+        assert(t.changed && t.faces[0] != 1 && t.p[defender].cp == 1);
+        t.stage(Defense, defender);
+        t.exchange.incoming[defender] = {8, Kind::Normal, true};
+        t.faces = {4, 4, 4};
+        assert(option(t, 10) < 0);
+        auto pass = [&] { assert(t.act(t.actor, option(t, 0))); };
+        pass();
+        pass();
+        assert(t.phase == Final && t.actor == attacker);
+        pass();
+        assert(t.actor == defender && option(t, 10, defender) >= 0);
+        assert(t.act(defender, option(t, 10, defender)));
+        assert(t.p[defender].cp == 0 && t.exchange.incoming[defender].total() == 2);
+        pass();
+        pass();
+        assert(t.p[defender].hp == 48);
+    }
     Game g;
     g.faces = {1, 4, 4, 4, 6};
     assert(g.matches().size() == 1 && g.matches()[0][0] == "heart_shaped_herb");
