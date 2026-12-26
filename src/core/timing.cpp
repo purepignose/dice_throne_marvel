@@ -1,0 +1,272 @@
+#include "game.h"
+using namespace std;
+
+// 依据卡框区分瞬时牌与其他行动。瞬时牌一旦开始结算就不再被打断。
+bool Game::isInstant(int h, int id) const {
+    if (id <= 18)
+        return id >= 5 && id <= 9;
+    switch (h) {
+    case Panther:
+    case Captain:
+    case Miles:
+        return id == 31 || id == 32;
+    case Widow:
+    case Doctor:
+        return id == 32;
+    case Thor:
+        return id >= 31 && id <= 33;
+    case Loki:
+        return id == 31;
+    default:
+        return false;
+    }
+}
+bool Game::inReply() const {
+    return !replies.empty() && replies.back().burstCount == bursts.size() && phase != Over && !spinning &&
+           pending.empty() && !extraCard;
+}
+vector<Move> Game::interrupts() {
+    vector<Move> out;
+    if (canPlay(actor)) {
+        for (int id : pile[actor].hand)
+            if (isInstant(heroes[actor], id))
+                cardOptions(id, out);
+        out.erase(remove_if(out.begin(), out.end(), [](const Move &m) { return m.x == -1; }), out.end());
+    }
+    actions.clear();
+    if (!rollingCard && bursts.empty())
+        specialActions(actor);
+    for (int k = 0; k < int(actions.size()); ++k)
+        out.push_back({-6, actions[k].first, k});
+    if (p[actor].hasStatus(suit) && (bursts.empty() ? phase == Final && exchange.incoming[actor].preventable()
+                                                    : actor != bursts.front() && burstTotal()))
+        out.push_back({-3, "战甲抵挡 3 点"});
+    out.push_back({0, "允许结算"});
+    return out;
+}
+bool Game::offerReply(const Move &m) {
+    if (ultimate || rollingCard || phase == Over || phase == Discard)
+        return false;
+    int owner = actor, seat = 1 - actor;
+    // 当双方同时行动时，回合方的瞬时行动和状态优先。只有尚未开始的非瞬时行动允许对手插入。
+    if (owner == active &&
+        (m.group <= 0 || isInstant(heroes[owner], m.group) || (m.group >= 10 && m.group <= 18) ||
+         (phase >= Roll && phase <= Final && cardInfo(heroes[owner], m.group).slot < 0)))
+        return false;
+    if (!replies.empty() && replies.back().seat == active)
+        return false;
+    auto saved = std::move(actions);
+    actor = seat;
+    auto legal = interrupts();
+    actor = owner;
+    actions = std::move(saved);
+    if (legal.size() == 1)
+        return false;
+    string name = m.group > 0 ? cardInfo(heroes[owner], m.group).name : m.text;
+    if (m.group > 0 && m.text != "打出" && m.text != "升级")
+        name += " · " + m.text;
+    replies.push_back({owner, seat, passes, turn, phase, m, name, bursts.size()});
+    actor = seat;
+    passes = 0;
+    return true;
+}
+void Game::finishReply() {
+    Reply r = std::move(replies.back());
+    replies.pop_back();
+    if (phase != r.phase || turn != r.turn)
+        return;
+    actor = r.owner;
+    passes = r.savedPasses;
+    auto valid = moves();
+    // 不能重用旧下标。响应可能移除了原目标，或者改变了该次改骰的合法面。
+    for (int i = 0; i < int(valid.size()); ++i) {
+        auto &a = valid[i];
+        auto &b = r.intent;
+        if (a.group != b.group || a.text != b.text)
+            continue;
+        if (a.group > 0 && (a.x != b.x || (a.y != b.y && b.y < 1000)))
+            continue;
+        perform(actor, i, 0, true);
+        return;
+    }
+    note(r.name + " · 条件已改变，原操作取消");
+    passes = 0;
+    actor = inReply()        ? replies.back().seat
+            : bursts.empty() ? (phase == Defense ? roller : active)
+                             : bursts.front();
+}
+
+void Game::maintain(int i) {
+    maintaining = true;
+    upkeepDelta[0] = upkeepDelta[1] = 0;
+    upkeepEffects.clear();
+    if (countStatus(i, "flare"))
+        upkeepEffects.push_back(0);
+    if (countStatus(i, "trick"))
+        upkeepEffects.push_back(1);
+    for (int k = 0; k < countStatus(i, "bomb1"); ++k)
+        upkeepEffects.push_back(2);
+    for (int k = 0; k < countStatus(i, "bomb2"); ++k)
+        upkeepEffects.push_back(3);
+    continueMaintenance(i);
+}
+void Game::continueMaintenance(int i) {
+    if (phase == Over)
+        return;
+    if (upkeepEffects.empty()) {
+        finishMaintenance(i);
+        return;
+    }
+    const char *labels[] = {"宇宙光耀", "诡计多端", "定时炸弹 01", "定时炸弹 02"};
+    vector<Option> opts;
+    for (int k : set<int>(upkeepEffects.begin(), upkeepEffects.end())) {
+        opts.push_back({labels[k], [=] {
+                            upkeepEffects.erase(find(upkeepEffects.begin(), upkeepEffects.end(), k));
+                            if (k == 0) {
+                                upkeepDelta[1 - i] -= countStatus(i, "flare");
+                                p[i].lostStatus("flare", 1);
+                                continueMaintenance(i);
+                            } else if (k == 1)
+                                trickRoll(i, 0);
+                            else
+                                defuse(i, k == 2, k == 3);
+                        }});
+    }
+    if (opts.size() == 1)
+        opts[0].second();
+    else
+        ask(i, "维持阶段 · 选择先处理的效果", std::move(opts));
+}
+void Game::finishMaintenance(int i) {
+    // 独立来源已逐次结算。其余伤害与治疗在本阶段末同时生效，再判断胜负、被动和收入。
+    auto apply = [=] {
+        for (int t : {i, 1 - i}) {
+            if (upkeepDelta[t] < 0)
+                p[t].loseHP(-upkeepDelta[t]);
+            if (upkeepDelta[t] > 0)
+                p[t].healHP(upkeepDelta[t]);
+            if (upkeepDelta[t])
+                note(p[t].name + " 维持阶段生命变化 " + to_string(upkeepDelta[t]));
+        }
+        if (finished())
+            return;
+        for (int t : {i, 1 - i})
+            if (upkeepDelta[t] < 0 && heroes[t] == Panther)
+                gain(t, 1);
+        afterDamage([=] {
+            maintaining = false;
+            finalise();
+        });
+    };
+    auto other = [=] { protectUpkeep(1 - i, -upkeepDelta[1 - i], 0, apply); };
+    protectUpkeep(i, -upkeepDelta[i], 0, other);
+}
+void Game::protectUpkeep(int who, int damage, int halves, Task next) {
+    int n = max(0, damage - halves * ((damage + 1) / 2));
+    auto accept = [=] {
+        if (upkeepDelta[who] < 0)
+            upkeepDelta[who] = -n;
+        next();
+    };
+    if (!n)
+        return accept();
+    vector<Option> options = {{"承受 " + to_string(n) + " 点", accept}};
+    if (countStatus(who, suit))
+        options.push_back({"振金战甲 · 防止 3 点", [=] {
+                               contestProtection(
+                                   who, suit,
+                                   [=] {
+                                       p[who].lostStatus(suit, 1);
+                                       protectUpkeep(who, damage - 3, halves, next);
+                                   },
+                                   [=] { protectUpkeep(who, damage, halves, next); });
+                           }});
+    if (countStatus(who, "agile"))
+        options.push_back({"敏捷 · 投骰尝试减半", [=] {
+                               contestProtection(
+                                   who, "agile",
+                                   [=] {
+                                       p[who].lostStatus("agile", 1);
+                                       rollFor(who, 1, [=](Cards d) {
+                                           protectUpkeep(who, damage, halves + (d[0] <= 3), next);
+                                       });
+                                   },
+                                   [=] { protectUpkeep(who, damage, halves, next); });
+                           }});
+    protectCardOptions(who, damage, halves, 0, options,
+                       [=](int d, int h, int) { protectUpkeep(who, d, h, next); });
+    if (options.size() == 1)
+        return accept();
+    ask(who, "维持阶段 · 防护 " + to_string(n) + " 点伤害", std::move(options));
+}
+
+void Game::contestProtection(int t, string key, Task spend, Task retry) {
+    auto &hand = pile[active].hand;
+    if (t == active || ultimate || !canPlay(active) || p[active].cp < cost[7] ||
+        find(hand.begin(), hand.end(), 7) == hand.end())
+        return spend();
+    string label = key == suit ? "振金战甲" : "敏捷";
+    ask(active, "对方准备花费" + label, {{"允许结算", spend}, {"拜拜了您内 · 先移除" + label, [=] {
+                                                                   payProtection(active, 7);
+                                                                   p[t].lostStatus(key, 1);
+                                                                   retry();
+                                                               }}});
+}
+void Game::payProtection(int who, int id) {
+    auto &b = pile[who];
+    auto card = cardInfo(heroes[who], id);
+    p[who].spendCP(card.cp);
+    b.hand.erase(find(b.hand.begin(), b.hand.end(), id));
+    b.discarded.push_back(id);
+    played = id;
+    lastPlayer = who;
+    note(p[who].name + "打出 " + card.name);
+}
+void Game::protectCardOptions(int t, int damage, int halves, int die, vector<Option> &opts,
+                              function<void(int, int, int)> again) {
+    if (!canPlay(t) || ultimate)
+        return;
+    const bool orange = !maintaining && phase >= Roll && phase <= Final;
+    int heroId = heroes[t];
+    for (int id : pile[t].hand) {
+        auto c = cardInfo(heroId, id);
+        if (c.cp > p[t].cp)
+            continue;
+        auto prevent = [=, &opts](int n, string key = "", int amount = 0) {
+            if (amount && countStatus(t, key) < amount)
+                return;
+            opts.push_back({c.name + " · 防止 " + to_string(min(n, damage)) + " 点", [=] {
+                                payProtection(t, id);
+                                if (amount)
+                                    p[t].lostStatus(key, amount);
+                                again(max(0, damage - n), halves, die);
+                            }});
+        };
+        if (id == 10 && orange)
+            prevent(6);
+        if (heroId == Panther && id == 31)
+            prevent(6, suit, 1);
+        if (heroId == Captain && id == 31)
+            for (int k = 1; k <= countStatus(t, "light"); k++)
+                prevent(3 * k, "light", k);
+        if (heroId == Thor && id == 29 && orange)
+            prevent(damage, "bolt", 2);
+        if (heroId == Widow && id == 29 && orange && die >= 5)
+            prevent(damage);
+        if (id == 32 && ((heroId == Panther && !countStatus(t, suit) && countStatus(t, energy) >= 2) ||
+                         (heroId == Widow && countStatus(t, "agile") < 2) ||
+                         (heroId == Captain && countStatus(t, "light") < 2))) {
+            opts.push_back({c.name + " · 获得防护", [=] {
+                                payProtection(t, id);
+                                if (heroId == Panther) {
+                                    p[t].lostStatus(energy, 2);
+                                    armor(t);
+                                } else if (heroId == Widow)
+                                    add(t, "agile", 2);
+                                else
+                                    add(t, "light");
+                                again(damage, halves, die);
+                            }});
+        }
+    }
+}

@@ -4,11 +4,17 @@
 #include <SFML/Graphics.hpp>
 #include <map>
 
+struct BattleTheme {
+    sf::Color bg, panel, edge, glow, highlight;
+};
+
 struct UI {
+    BattleTheme theme;
     sf::RenderTarget &screen;
     Link &link;
     sf::Font regular, bold;
     std::map<std::string, sf::Texture> textures;
+    sf::Texture &texture(const std::string &path);
     sf::Vector2f mouse{-1, -1};
     bool clicked = false, focus = false, leaving = false;
     int chosenDie = -1, preview = -1;
@@ -18,7 +24,7 @@ struct UI {
     sf::Clock timeline;
     float now = 0, dt = 0, spinStart = -10, stopAt = -10, phaseAt = -10, burstAt = -10, skillAt = -10,
           playedAt = -10, turnAt = -10;
-    float hover[34]{}, dealt[34]{};
+    float hover[64]{}, dealt[64]{};
     struct Feedback {
         float hpAt = -10, cpAt = -10, statusAt = -10;
         int hp = 0, cp = 0;
@@ -46,7 +52,7 @@ struct UI {
     void phaseTip();
     std::string prompt();
     void soundControl(float x, float y);
-    void skillImage(int slot, float x, float y, float w, float h, bool advanced);
+    void skillImage(int slot, float x, float y, float w, float h, bool advanced, int seat = -1);
     int spinBits = 0, featured = 0, zoom = 0, cardScroll = 0;
     std::string announced;
     void observe();
@@ -69,7 +75,21 @@ struct UI {
     void pic(std::string path, float x, float y, float w, float h, sf::IntRect crop = {}, int opacity = 255);
     bool over(float x, float y, float w, float h);
     bool button(std::string label, float x, float y, float w, float h, bool bright = false, int size = 18);
+    int heroOf(int seat = -1) const;
+    std::string card(int id, int seat = -1);
+    std::string board(int seat = -1);
+    std::string die(int value, int index);
+    std::string guidePath(bool back);
+    std::map<int, sf::Image> sheets;
+    int featuredBy = 0;
+    void decisions();
     void lobby();
+    void selection();
+    void selectionKey(sf::Keyboard::Key key);
+    std::map<int, sf::Texture> portraits;
+    int shown[2]{-1, -1};
+    bool ready[2]{};
+    float pickedAt[2]{};
     void player(int i, float x);
     void table();
     void modal();

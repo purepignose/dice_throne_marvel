@@ -9,19 +9,45 @@ float easeOut(float);
 }
 namespace {
 using C = sf::Color;
-const C bg(13, 12, 25), panel(28, 25, 47), ink(246, 243, 252), soft(194, 186, 214), gold(255, 211, 106),
-    violet(171, 133, 255), lineColor(72, 64, 98), teal(91, 231, 198), rose(255, 135, 153);
+const C ink(246, 243, 252), soft(194, 186, 214), teal(91, 231, 198), rose(255, 135, 153);
+C mixColor(C a, C b, float t) {
+    return C(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t);
+}
+C opacityOf(C color, int alpha) {
+    color.a = alpha;
+    return color;
+}
+const BattleTheme &battleTheme(int hero) {
+    // FighterId order. Keep HP, damage and input cues independent of the hero.
+    static const BattleTheme themes[] = {
+        {{6,16,32}, {17,40,68}, {49,93,135}, {85,195,255}, {183,241,255}},  // Thor
+        {{20,12,15}, {46,26,30}, {113,56,54}, {255,91,74}, {255,185,144}},   // Widow
+        {{7,20,26}, {15,45,51}, {49,96,100}, {67,214,213}, {255,171,77}},  // Doctor
+        {{10,13,24}, {23,30,49}, {60,78,117}, {83,144,245}, {255,105,122}}, // Miles
+        {{13,12,25}, {28,25,47}, {72,64,98}, {171,133,255}, {255,211,106}}, // Panther
+        {{28,7,22}, {57,17,42}, {125,48,84}, {255,78,143}, {255,178,214}},  // Witch
+        {{27,15,9}, {57,32,21}, {129,76,38}, {255,139,60}, {255,224,118}},  // Captain
+        {{6,21,15}, {14,46,33}, {47,102,71}, {79,220,134}, {234,218,113}}   // Loki
+    };
+    static_assert(sizeof(themes) / sizeof(*themes) == Link::rosterSize);
+    return themes[hero];
+}
 string root = "assets/charactors/black_panther/";
-string card(int n) { return "cards/" + string(n < 10 ? "0" : "") + to_string(n) + ".png"; }
+string bpCard(int n) { return "cards/" + string(n < 10 ? "0" : "") + to_string(n) + ".png"; }
 string str(const json &j) { return j.get<string>(); }
 string num(const json &j) { return to_string(j.get<int>()); }
 } // namespace
-UI::UI(sf::RenderTarget &target, Link &l) : screen(target), link(l) {
+UI::UI(sf::RenderTarget &target, Link &l) : theme(battleTheme(Panther)), screen(target), link(l) {
     ifstream file("assets/heroes/black_panther.json");
     json data;
     file >> data;
     for (auto &entry : data["status_effects"])
         catalog[str(entry["id"])] = entry;
+    for (auto &[id, t] : tokens) {
+        string icon = "../../marvel/" + folder[t.hero] + "/art/tokens/token_" + (t.icon < 10 ? "0" : "") +
+                      to_string(t.icon) + ".png";
+        catalog[id] = {{"name", t.name}, {"description", t.desc}, {"icon", icon}};
+    }
     for (int k = 1; k <= 6; k++) {
         auto &tex = textures["dice/" + to_string(k) + ".png"];
         if (!tex.loadFromFile(root + "dice/" + to_string(k) + ".png"))
@@ -55,9 +81,7 @@ void UI::text(string s, float x, float y, int size, C color, bool strong, float 
         inside = true;
     screen.draw(label);
 }
-void UI::pic(string path, float x, float y, float w, float h, sf::IntRect crop, int opacity) {
-    if (checkingOutside && over(x, y, w, h))
-        inside = true;
+sf::Texture &UI::texture(const string &path) {
     auto &t = textures[path];
     if (!t.getSize().x) {
         if (!t.loadFromFile(root + path))
@@ -65,7 +89,12 @@ void UI::pic(string path, float x, float y, float w, float h, sf::IntRect crop, 
         t.setSmooth(true);
         t.generateMipmap();
     }
-    sf::Sprite sprite(t);
+    return t;
+}
+void UI::pic(string path, float x, float y, float w, float h, sf::IntRect crop, int opacity) {
+    if (checkingOutside && over(x, y, w, h))
+        inside = true;
+    sf::Sprite sprite(texture(path));
     if (crop.width)
         sprite.setTextureRect(crop);
     sprite.setScale(w / sprite.getLocalBounds().width, h / sprite.getLocalBounds().height);
@@ -76,13 +105,13 @@ void UI::pic(string path, float x, float y, float w, float h, sf::IntRect crop, 
 bool UI::over(float x, float y, float w, float h) { return sf::FloatRect(x, y, w, h).contains(mouse); }
 bool UI::button(string s, float x, float y, float w, float h, bool bright, int size) {
     bool hot = over(x, y, w, h);
-    box(x, y, w, h, bright ? (hot ? ink : gold) : (hot ? C(74, 55, 109) : C(46, 40, 70)),
-        hot      ? gold
-        : bright ? gold
-                 : lineColor);
+    box(x, y, w, h, bright ? (hot ? ink : theme.highlight) : (hot ? mixColor(theme.panel, theme.glow, 0.32f) : mixColor(theme.panel, theme.glow, 0.12f)),
+        hot      ? theme.highlight
+        : bright ? theme.highlight
+                 : theme.edge);
     if (bright) {
-        gradient(x + 1, y + 1, w - 2, h - 2, hot ? ink : C(255, 226, 144), hot ? gold : C(244, 175, 65));
-        box(x + 1, y + h - 4, w - 2, 3, C(157, 93, 38));
+        gradient(x + 1, y + 1, w - 2, h - 2, hot ? ink : mixColor(theme.highlight, ink, .27f), hot ? theme.highlight : mixColor(theme.highlight, theme.panel, .14f));
+        box(x + 1, y + h - 4, w - 2, 3, mixColor(theme.highlight, theme.bg, .51f));
         if (!reduced) {
             float sweep = fmod(now * .49f, 1.f) * 1.8f - .4f;
             for (int k = 0; k < 24; ++k) {
@@ -92,24 +121,24 @@ bool UI::button(string s, float x, float y, float w, float h, bool bright, int s
             }
         }
     } else {
-        gradient(x + 1, y + 1, w - 2, h - 2, C(177, 135, 245, hot ? 65 : 27), C(12, 9, 28, 44));
+        gradient(x + 1, y + 1, w - 2, h - 2, opacityOf(theme.glow, hot ? 65 : 27), opacityOf(theme.bg, 44));
         if (hot)
-            box(x, y, 3, h, gold);
+            box(x, y, 3, h, theme.highlight);
     }
-    text(s, x + w / 2, y + h / 2, size, bright ? bg : ink, true, w - 16, true);
+    text(s, x + w / 2, y + h / 2, size, bright ? theme.bg : ink, true, w - 16, true);
     return hot && clicked;
 }
 void UI::lobby() {
     pic("skills/introduce.png", 650, 0, 790, 900, {35, 20, 1390, 1250});
     for (int i = 0; i < 320; i++)
-        box(650 + i, 0, 1, 900, C(13, 12, 25, 255 - i * 255 / 320));
-    box(92, 108, 56, 5, gold);
-    text("D I C E   T H R O N E    /    01", 92, 152, 20, gold, true);
-    text("黑豹对决", 84, 242, 88, ink, true);
-    text("局域网双人对战     /     33 张卡牌     /     50 生命", 94, 330, 21, soft);
+        box(650 + i, 0, 1, 900, opacityOf(theme.bg, 255 - i * 255 / 320));
+    box(92, 108, 56, 5, theme.highlight);
+    text("D I C E   T H R O N E    /    01", 92, 152, 20, theme.highlight, true);
+    text("漫威骰斗", 84, 242, 88, ink, true);
+    text("局域网双人对战     /     英雄专属牌组     /     50 生命", 94, 330, 21, soft);
     if (link.waiting) {
         text("等待挑战者加入", 94, 438, 30, ink, true);
-        text(link.ip, 90, 516, 54, gold, true);
+        text(link.ip, 90, 516, 54, theme.highlight, true);
         text("在对方电脑上输入上方地址，点击加入对局。", 94, 592, 20, soft);
         if (button("取消开房", 94, 670, 220, 58))
             link.close();
@@ -127,7 +156,7 @@ void UI::lobby() {
                 addr.clear();
             focus = field;
         }
-        box(94, 563, 278, 62, panel, focus ? gold : lineColor, 2);
+        box(94, 563, 278, 62, theme.panel, focus ? theme.highlight : theme.edge, 2);
         text(addr + (focus ? "|" : ""), 110, 594, 24, ink, false, 250);
         if (button("加入对局", 386, 563, 182, 62))
             link.join(addr);
@@ -143,23 +172,24 @@ void UI::lobby() {
 }
 void UI::player(int i, float x) {
     auto &j = link.state;
+    const auto &colors = battleTheme(heroOf(i));
     auto &b = j["players"][i];
     bool mine = j["me"] == i;
-    gradient(x, 18, 690, 99, j["active"] == i ? C(60, 40, 92) : C(40, 34, 67), panel);
-    box(x, 18, 690, 99, C::Transparent, lineColor);
-    box(x, 18, 690, 2, j["active"] == i ? gold : lineColor);
-    box(x, 18, 5, 99, j["active"] == i ? gold : lineColor);
-    text(str(b["name"]) + (mine ? "  ·  你" : "  ·  对手"), x + 20, 44, 21, ink, true);
+    gradient(x, 18, 690, 99, mixColor(colors.panel, colors.glow, j["active"] == i ? .23f : .08f), colors.panel);
+    box(x, 18, 690, 99, C::Transparent, theme.edge);
+    box(x, 18, 690, 2, j["active"] == i ? theme.highlight : theme.edge);
+    box(x, 18, 5, 99, colors.glow);
+    text(heroName[heroOf(i)] + (mine ? "  ·  你" : "  ·  对手"), x + 20, 44, 21, ink, true, 172);
     text(num(b["hp"]) + " HP", x + 20, 80, 24, teal, true);
     auto f = feedback[i];
     float hp = b["hp"].get<int>();
     float shown = reduced ? hp : hp - f.hp * (1 - easeOut((now - f.hpAt) / .58f));
-    box(x + 113, 74, 137, 11, bg);
+    box(x + 113, 74, 137, 11, theme.bg);
     box(x + 113, 74, 137 * max(hp, shown) / 60, 11, rose);
     box(x + 113, 74, 137 * min(hp, shown) / 60, 11, hp <= 10 ? rose : teal);
     for (int k = 1; k < 6; k++)
-        box(x + 113 + k * 137.f / 6, 74, 2, 11, panel);
-    text(num(b["cp"]) + " CP", x + 203, 44, 20, gold, true);
+        box(x + 113 + k * 137.f / 6, 74, 2, 11, theme.panel);
+    text(num(b["cp"]) + " CP", x + 203, 44, 20, theme.highlight, true);
     tray(i, x + 272);
     text("手牌 " + num(b["cards"]) + "    牌库 " + num(b["deck"]), x + 470, 43, 18, soft);
     if (button("升级 " + to_string(b["up"].size()), x + 466, 65, 94, 36, false, 16))
@@ -184,7 +214,7 @@ void UI::table() {
         reduced = !reduced;
         stopAt = now;
     }
-    pic("main.png", 18, 128, 834, 509);
+    pic(board(), 18, 128, 834, 509);
     if (!reduced) {
         // 沿人物背后的光环游走，不盖住技能面板。
         for (int k = 0; k < 34; ++k) {
@@ -193,7 +223,7 @@ void UI::table() {
             float x = 431 + cos(angle) * radius, y = 337 + sin(angle) * radius;
             if (y < 198 || y > 460)
                 continue;
-            sf::Color tint = k % 2 ? gold : teal;
+            sf::Color tint = k % 2 ? theme.highlight : teal;
             tint.a = sf::Uint8(122 + 99 * sin(now * 2 + k));
             box(x, y, 3, 3, tint);
             tint.a /= 5;
@@ -202,10 +232,10 @@ void UI::table() {
     }
     tiles(18, 128, 834, 509, !info && !selected && !leaving);
     if (opponent)
-        box(18, 226, 834, 411, C::Transparent, gold, 2);
+        box(18, 226, 834, 411, C::Transparent, theme.highlight, 2);
     if (!reduced && now - switchedAt < .32f) {
         float progress = easeOut((now - switchedAt) / .32f);
-        gradient(18, 226 + 350 * progress, 834, 60, C(180, 155, 255, 70 * (1 - progress)), C::Transparent);
+        gradient(18, 226 + 350 * progress, 834, 60, opacityOf(theme.glow, 70 * (1 - progress)), C::Transparent);
     }
     if (button("面板放大", 22, 146, 120, 40))
         info = 1;
@@ -217,9 +247,9 @@ void UI::table() {
         info = 7;
     if (button("离开", 724, 146, 108, 40))
         leaving = true;
-    gradient(866, 132, 556, 510, C(49, 34, 78), C(23, 20, 42));
-    box(866, 132, 556, 510, C::Transparent, lineColor);
-    box(866, 132, 556 * (reduced ? 1 : easeOut((now - phaseAt) / .38f)), 3, mine ? teal : violet);
+    gradient(866, 132, 556, 510, mixColor(theme.panel, theme.glow, 0.15f), theme.bg);
+    box(866, 132, 556, 510, C::Transparent, theme.edge);
+    box(866, 132, 556 * (reduced ? 1 : easeOut((now - phaseAt) / .38f)), 3, mine ? teal : theme.glow);
     phaseHeader();
     auto d = j["dice"].get<Cards>();
     int pass = -1, roll = -1, shield = -1, endEdit = -1;
@@ -238,7 +268,7 @@ void UI::table() {
             endEdit = k;
     }
     int n = d.size();
-    if (n && ((phase >= Roll && phase <= Final) || j["rolling"] != 0)) {
+    if (n && ((phase >= Roll && phase <= Final) || j["rolling"] != 0 || running)) {
         for (int k = 0; k < n; k++) {
             float x = 886 + k * 104;
             bool lock = mask & (1 << k);
@@ -247,34 +277,36 @@ void UI::table() {
                 lockAt[k] = now;
             }
             reel(k, d[k], x);
-            shock(x + 46, 315, now - lockAt[k], 63, lock ? gold : teal);
+            shock(x + 46, 315, now - lockAt[k], 63, lock ? theme.highlight : teal);
             if (running & (1 << k))
                 continue;
             if (!reduced && now < stopAt && (spinBits & (1 << k)))
                 continue;
             bool canEdit = any_of(moves.begin(), moves.end(), [&](const json &move) {
                 int id = move[0];
-                return (id == 8 || id == 11 || id == 12 || id == 13 || id == 14 || id == 16 || id == 18) &&
-                       move[2] == k;
+                return editsDie(heroOf(), id) && move[2] == k;
             });
             if (lock || canEdit)
                 dieGlow(x, 269, 92, lock, over(x, 269, 92, 92));
             else
-                box(x, 269, 92, 92, C::Transparent, over(x, 269, 92, 92) ? violet : lineColor, 2);
+                box(x, 269, 92, 92, C::Transparent, over(x, 269, 92, 92) ? theme.glow : theme.edge, 2);
             if (lock) {
-                box(x, 338, 92, 23, gold);
-                text("锁定", x + 46, 350, 14, bg, true, 0, true);
+                box(x, 338, 92, 23, theme.highlight);
+                text("锁定", x + 46, 350, 14, theme.bg, true, 0, true);
             }
         }
     } else {
-        string message = phase == Main || phase == After ? "出售任意手牌可获得 1 CP"
-                         : phase == Defense              ? "巴申卡的荣耀 · 防御投掷"
-                         : phase == Discard              ? "回合结束时可保留 6 张手牌"
-                                                         : "进攻投掷 · 5 颗骰子";
-        text(message, 886, 301, 20, gold, true, 500);
-        text(phase == Main || phase == After ? "金边手牌可使用，悬停查看效果。"
-             : phase == Defense              ? "普通攻击允许防御，反击与来袭伤害同时结算。"
-                                             : "双方确认后会自动进入下一步。",
+        bool replying = j.value("reply", string()) != "";
+        string message = replying                          ? "待结算 · " + str(j["reply"])
+                         : phase == Main || phase == After ? "出售任意手牌可获得 1 CP"
+                         : phase == Defense                ? "防御投掷 · 按角色面板结算"
+                         : phase == Discard                ? "回合结束时可保留 6 张手牌"
+                                                           : "进攻投掷 · 5 颗骰子";
+        text(message, 886, 301, 20, theme.highlight, true, 500);
+        text(replying ? (mine ? "选择可用的瞬时行动，或点击「允许结算」。" : "对方确认后将继续处理这项操作。")
+             : phase == Main || phase == After ? "金边手牌可使用，悬停查看效果。"
+             : phase == Defense                ? "普通攻击允许防御，反击与来袭伤害同时结算。"
+                                               : "双方确认后会自动进入下一步。",
              886, 341, 17, soft, false, 510);
     }
     bool spinning = running || (now < stopAt && !reduced);
@@ -284,9 +316,9 @@ void UI::table() {
         if (running)
             stopControls();
         else {
-            text("骰子落定", 886, 397, 21, gold, true);
-            box(886, 439, 510, 4, lineColor);
-            box(886, 439, 510 * (now - spinStart) / (stopAt - spinStart), 4, gold);
+            text("骰子落定", 886, 397, 21, theme.highlight, true);
+            box(886, 439, 510, 4, theme.edge);
+            box(886, 439, 510 * (now - spinStart) / (stopAt - spinStart), 4, theme.highlight);
         }
     }
     int count = 0;
@@ -302,13 +334,13 @@ void UI::table() {
     if (!count && !spinning) {
         string line = str(j["log"][0]);
         if (j["rolling"] != 0)
-            line = cardName[j["rolling"].get<int>()] + "  ·  卡牌效果";
+            line = cardInfo(heroOf(j["roller"]), j["rolling"]).name + "  ·  卡牌效果";
         else if (phase == Declare || phase == Extra)
             line = "宣告技能   " + str(j["announcement"]);
         else if (n && (phase == Roll || phase == Defense)) {
             line = string(j["roller"] == me ? "我方" : "对方") + "骰子   ·   剩余 " + num(j["rolls"]) +
                    " 次投掷";
-            if (phase == Defense)
+            if (phase == Defense && heroOf(j["roller"]) == Panther)
                 line += "   ·   反击 " +
                         to_string(count_if(d.begin(), d.end(), [](int v) { return v <= 3; })) + " 点";
         }
@@ -337,24 +369,35 @@ void UI::table() {
     if (roll >= 0 && (!n || mask != (1 << n) - 1))
         command(roll, 886, true);
     else if (roll >= 0)
-        text("先解锁要重投的骰子", 886, 592, 17, gold);
+        text("先解锁要重投的骰子", 886, 592, 17, theme.highlight);
     else if (shield >= 0)
         command(shield, 886, true);
     else if (endEdit >= 0)
         command(endEdit, 886, true);
     command(pass, 1150, roll < 0 && shield < 0);
     if (phase == Discard && mine && pass < 0)
-        text("请先出售超出的手牌", 886, 590, 19, gold);
+        text("请先出售超出的手牌", 886, 590, 19, theme.highlight);
     if (!mine && !running)
         text("等待" + str(j["players"][actor]["name"]) + "操作…", 886, 593, 20, soft);
-    gradient(18, 660, 1404, 222, C(45, 33, 72), C(17, 15, 32));
-    box(18, 660, 1404, 222, C::Transparent, lineColor, 2);
+    gradient(18, 660, 1404, 222, mixColor(theme.panel, theme.glow, 0.12f), theme.bg);
+    box(18, 660, 1404, 222, C::Transparent, theme.edge, 2);
     auto hand = j["hand"].get<Cards>();
     handPage = min(handPage, max(0, (int(hand.size()) - 1) / 10));
+    if (heroOf(viewing()) == Doctor && button("维山帝之书", 341, 429, 172, 43))
+        info = 12;
+    bool abilities = false;
+    for (auto &m : moves)
+        if (m[0] == -6 || m[0] == -7)
+            abilities = true;
+    if (abilities && !spinning &&
+        button(j["question"] == "" ? "英雄行动" : "继续选择", 315, 491, 226, 51, true, 21)) {
+        info = 11;
+        page = 0;
+    }
     text("我的手牌", 40, 702, 22, ink, true);
-    text(to_string(hand.size()) + " / 6", 40, 747, 26, hand.size() > 6 ? rose : gold, true);
+    text(to_string(hand.size()) + " / 6", 40, 747, 26, hand.size() > 6 ? rose : theme.highlight, true);
     text("悬停看大图", 40, 782, 16, soft);
-    text("金边可打出", 40, 804, 16, gold);
+    text("金边可打出", 40, 804, 16, theme.highlight);
     if (hand.size() > 10) {
         if (button("<", 40, 820, 48, 38) && handPage)
             handPage--;
@@ -374,7 +417,7 @@ void UI::table() {
         int y = int(677 - 25 * hover[id] + (reduced ? 0 : 175 * (1 - easeOut((now - dealt[id]) / .38f))));
         box(x + 4, y + 6, 117, 189, C(4, 3, 10, 150));
         pic(card(id), x, y, 117, 189);
-        box(x, y, 117, 189, C::Transparent, hot ? ink : playable ? gold : lineColor, playable || hot ? 3 : 1);
+        box(x, y, 117, 189, C::Transparent, hot ? ink : playable ? theme.highlight : theme.edge, playable || hot ? 3 : 1);
         if (hot && clicked) {
             selected = id;
             page = 0;
@@ -426,17 +469,39 @@ void UI::modalContent() {
         }
         return;
     }
+    if (info == 11) {
+        decisions();
+        return;
+    }
+    if (info == 12) {
+        auto &book = j["players"][viewing()]["book"];
+        text("维山帝之书 · 已准备 " + to_string(book.size()), 720, 82, 29, theme.highlight, true, 0, true);
+        if (book.empty())
+            text("尚未准备法术", 720, 404, 27, ink, true, 0, true);
+        for (int k = 0; k < int(book.size()); k++) {
+            float x = 55 + (k % 5) * 265, y = 138 + (k / 5) * 355;
+            pic(card(book[k], viewing()), x, y, 206, 331);
+            if (over(x, y, 206, 331))
+                hoverCard = book[k];
+        }
+        if (hoverCard)
+            pic(card(hoverCard, viewing()), 503, 95, 434, 700);
+        return;
+    }
     if (selected) {
-        pic(card(selected), 148, 65, 476, 768);
-        text(cardName[selected], 680, 129, 34, ink, true);
-        text("费用  " + to_string(cost[selected]) + " CP", 680, 190, 21, gold, true);
+        int seat = info >= 3 && info <= 6 ? (info - 3) % 2 : j["me"].get<int>();
+        auto def = cardInfo(heroOf(seat), selected);
+        pic(card(selected, seat), 148, 65, 476, 768);
+        text(def.name, 680, 129, 34, ink, true);
+        text("费用  " + to_string(def.cp) + " CP", 680, 190, 21, theme.highlight, true);
+        if (info >= 3 && info <= 6)
+            return;
         auto &moves = j["moves"];
         vector<int> opts;
         for (int i = 0; i < int(moves.size()); i++)
             if (moves[i][0] == selected || (moves[i][0] == -4 && j["extra"] == selected))
                 opts.push_back(i);
-        bool picking = selected == 8 || selected == 11 || selected == 12 || selected == 13 ||
-                       selected == 14 || selected == 16 || selected == 18;
+        bool picking = editsDie(heroOf(), selected);
         if (picking && !opts.empty() && moves[opts[0]][2] != -1) {
             dicePicker(opts);
             if (j["extra"] != 0)
@@ -460,24 +525,30 @@ void UI::modalContent() {
     } else if (info == 10) {
         skillDetail(inspect, 0, true);
     } else if (info == 1) {
-        pic("main.png", 20, 22, 1400, 854);
-        text(opponent ? "对方面板" : "我的面板", 64, 92, 30, opponent ? gold : teal, true);
+        pic(board(), 20, 22, 1400, 854);
+        text(opponent ? "对方面板" : "我的面板", 64, 92, 30, opponent ? theme.highlight : teal, true);
         tiles(20, 22, 1400, 854, true);
     } else if (info == 2)
         guide();
     else if (info == 8 || info == 9)
         trayFull(info - 8);
     else if (info == 7) {
-        text("对局记录   /   滚轮翻阅", 170, 72, 26, gold, true);
+        text("对局记录   /   滚轮翻阅", 170, 72, 26, theme.highlight, true);
+        if (j.contains("intel")) {
+            string data = "侦察手牌  ";
+            for (int id : j["intel"].get<Cards>())
+                data += cardInfo(heroOf(1 - j["me"].get<int>()), id).name + "   ";
+            text(data, 172, 102, 18, teal, true, 1070);
+        }
         for (int k = scroll; k < min(int(j["log"].size()), scroll + 17); k++)
             text(str(j["log"][k]), 170, 138 + 42 * (k - scroll), 21, ink);
     } else if (info >= 3 && info <= 6) {
         auto &b = j["players"][(info - 3) % 2];
         auto ids = b[info <= 4 ? "up" : "used"].get<Cards>();
-        text(str(b["name"]) + (info <= 4 ? "的升级" : "的弃牌") + "   /   滚轮翻阅", 60, 65, 26, gold, true);
+        text(str(b["name"]) + (info <= 4 ? "的升级" : "的弃牌") + "   /   滚轮翻阅", 60, 65, 26, theme.highlight, true);
         for (int k = scroll * 5; k < min(int(ids.size()), scroll * 5 + 10); k++) {
             int x = 62 + k % 5 * 258, y = 124 + (k - scroll * 5) / 5 * 380;
-            pic(card(ids[k]), x, y, 226, 364);
+            pic(card(ids[k], (info - 3) % 2), x, y, 226, 364);
             if (over(x, y, 226, 364))
                 hoverCard = ids[k];
             if (clicked && over(x, y, 226, 364)) {
@@ -488,19 +559,31 @@ void UI::modalContent() {
     }
     if (!selected && info >= 3 && info <= 6 && hoverCard) {
         float x = mouse.x < 720 ? 864 : 142;
-        box(x - 6, 89, 446, 712, bg, gold, 2);
-        pic(card(hoverCard), x, 95, 434, 700);
+        box(x - 6, 89, 446, 712, theme.bg, theme.highlight, 2);
+        pic(card(hoverCard, (info - 3) % 2), x, 95, 434, 700);
     }
 }
 void UI::frame() { tick(timeline.getElapsedTime().asSeconds()); }
 void UI::tick(float time) {
     dt = clamp(time - now, 0.f, .08f);
     now = time;
-    screen.clear(bg);
+    theme = battleTheme(link.state.contains("heroes") ? heroOf(viewing()) : Panther);
+    screen.clear(theme.bg);
     atmosphere();
     action = -1;
     hovered = -1;
     hoverCard = variant = 0;
+    if (link.selecting()) {
+        focus = leaving = opponent = false;
+        info = selected = zoom = 0;
+        selection();
+        clicked = space = false;
+        return;
+    }
+    if (shown[0] != -1) {
+        portraits.clear();
+        shown[0] = shown[1] = -1;
+    }
     if (last != link.rev || prior.is_null() != link.state.is_null()) {
         observe();
         last = link.rev;
@@ -509,11 +592,25 @@ void UI::tick(float time) {
         chosenDie = preview = -1;
         if (!link.state.is_null()) {
             selected = link.state["extra"].get<int>();
+            if (info == 11)
+                info = 0;
+            if (link.state["question"] != "" && link.state["actor"] == link.state["me"] &&
+                link.state["spin"] == 0)
+                info = 11;
             if (running || spinBits)
                 mask = link.state["held"].get<int>();
         }
     }
     if (link.state.is_null()) {
+        if (!sheets.empty()) {
+            sheets.clear();
+            for (auto it = textures.begin(); it != textures.end();) {
+                if (it->first.find("marvel/") != string::npos || it->first.find("#die") != string::npos)
+                    it = textures.erase(it);
+                else
+                    ++it;
+            }
+        }
         selected = scroll = page = handPage = mask = 0;
         leaving = false;
         if (info == 2) {
@@ -527,6 +624,8 @@ void UI::tick(float time) {
             lobby();
         }
     } else {
+        if (info == 11 && (link.state["moves"].empty() || link.state["spin"] != 0))
+            info = 0;
         bool pop = selected || info || leaving;
         bool tap = clicked;
         bool busy = !running && !reduced && now < stopAt;
@@ -534,6 +633,11 @@ void UI::tick(float time) {
             clicked = false;
         table();
         feedbackLayer();
+        if (!pop && link.state["illusion"] != -1 && link.state["actor"] != link.state["me"]) {
+            int f = link.state["illusion"];
+            pic("../../marvel/loki/art/illusions.png", 594, 203, 252, 396,
+                {f % 2 * 707, f / 2 * 1110, 707, 1110});
+        }
         if (!pop && !selected && !info && !leaving && link.state["phase"] != Over)
             previews();
         clicked = tap && !busy;
@@ -548,11 +652,11 @@ void UI::tick(float time) {
             selected = info = 0;
             box(0, 0, 1440, 900, C(7, 5, 19, 220));
             float arrival = reduced ? 1 : easeOut((now - phaseAt) / .44f);
-            box(720 - 298 * arrival, 284, 596 * arrival, 2, gold);
-            box(720 - 298 * arrival, 422, 596 * arrival, 2, gold);
-            sparks(492, 351, now - phaseAt, gold, 2);
-            sparks(948, 351, now - phaseAt, gold, 2);
-            text(str(link.state["result"]), 720, 360, int(40 + 24 * arrival), gold, true, 0, true);
+            box(720 - 298 * arrival, 284, 596 * arrival, 2, theme.highlight);
+            box(720 - 298 * arrival, 422, 596 * arrival, 2, theme.highlight);
+            sparks(492, 351, now - phaseAt, theme.highlight, 2);
+            sparks(948, 351, now - phaseAt, theme.highlight, 2);
+            text(str(link.state["result"]), 720, 360, int(40 + 24 * arrival), theme.highlight, true, 0, true);
             text("第 " + num(link.state["turn"]) + " 回合", 720, 450, 24, ink, false, 0, true);
             if (button("返回大厅", 594, 535, 252, 60, true))
                 link.close();
@@ -563,6 +667,11 @@ void UI::tick(float time) {
     clicked = space = false;
 }
 void UI::key(sf::Event e) {
+    if (link.selecting()) {
+        if (e.type == sf::Event::KeyPressed)
+            selectionKey(e.key.code);
+        return;
+    }
     if (e.type == sf::Event::TextEntered && focus && !link.online && !link.waiting) {
         auto c = e.text.unicode;
         if (c == 8 && !addr.empty())
@@ -640,15 +749,15 @@ void UI::dicePicker(const vector<int> &opts) {
             chosenDie = d;
             preview = -1;
         }
-        pic("dice/" + to_string(faces[d]) + ".png", x, 310, 108, 108, {}, valid ? 255 : 70);
+        pic(die(faces[d], d), x, 310, 108, 108, {}, valid ? 255 : 70);
         if (valid)
             dieGlow(x, 310, 108, chosenDie == d, hot);
-        text("骰 " + to_string(d + 1), x + 54, 444, 17, chosenDie == d ? gold : soft, true, 0, true);
+        text("骰 " + to_string(d + 1), x + 54, 444, 17, chosenDie == d ? theme.highlight : soft, true, 0, true);
     }
     if (chosenDie >= 0 && chosenDie < int(faces.size())) {
         if (!reroll)
             text("骰 " + to_string(chosenDie + 1) + "    从 " + to_string(faces[chosenDie]) + " 改为", 680,
-                 522, 23, gold, true);
+                 522, 23, theme.highlight, true);
         int pos = 0;
         for (int i : opts) {
             if (moves[i][0] != selected || moves[i][2] != chosenDie)
@@ -659,7 +768,7 @@ void UI::dicePicker(const vector<int> &opts) {
             } else {
                 int x = 680 + pos++ * 126;
                 bool hot = over(x, 564, 108, 108);
-                pic("dice/" + num(moves[i][3]) + ".png", x, 564, 108, 108);
+                pic(die(moves[i][3], chosenDie), x, 564, 108, 108);
                 if (hot && clicked)
                     preview = i;
                 dieGlow(x, 564, 108, preview == i, hot);
@@ -668,7 +777,7 @@ void UI::dicePicker(const vector<int> &opts) {
         if (!reroll && preview >= 0) {
             text("骰 " + to_string(chosenDie + 1) + "    " + to_string(faces[chosenDie]) + "  →  " +
                      num(moves[preview][3]),
-                 680, 761, 24, gold, true);
+                 680, 761, 24, theme.highlight, true);
             if (button("确认修改", 1004, 730, 282, 62, true, 22))
                 action = preview;
         } else if (!reroll)

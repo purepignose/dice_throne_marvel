@@ -3,7 +3,7 @@
 #define assert(test)                                                                                         \
     do {                                                                                                     \
         if (!(test)) {                                                                                       \
-            std::cerr << "FAILED line " << __LINE__ << ": " << #test << std::endl;                           \
+            std::cerr << "FAILED " << __FILE__ << " line " << __LINE__ << ": " << #test << std::endl;                           \
             std::exit(1);                                                                                    \
         }                                                                                                    \
     } while (false)
@@ -54,6 +54,7 @@ void rules() {
     for (int id = 1; id <= 33; ++id) {
         Game t;
         t.actor = t.active = t.roller = 0;
+        t.pile[1].hand.clear();
         t.pile[0].hand = {id};
         if (id != 32)
             t.armor(0);
@@ -92,7 +93,7 @@ void rules() {
         if (id >= 19 && id <= 26)
             assert(t.pile[0].has(id));
         if (id == 10 || id == 31)
-            assert(t.exchange.incoming[0].amount == 1);
+            assert(t.exchange.incoming[0].total() == 1);
         if (id == 5 || id == 6)
             assert(t.pile[0].hand.size() == size_t(8 - id));
     }
@@ -130,6 +131,42 @@ void network() {
         assert(a.rev && a.rev == b.rev && !b.pending);
     };
     pump();
+    assert(a.selecting() && b.selecting() && !a.game);
+    for (int id = -1; id <= Link::rosterSize; ++id) {
+        if (playable(id))
+            continue;
+        b.move(Link::Browse, id);
+        pump();
+        if (id >= 0 && id < Link::rosterSize)
+            assert(a.cursor[1] == id);
+        else
+            assert(a.cursor[1] >= 0 && a.cursor[1] < Link::rosterSize);
+        b.move(Link::Lock, id);
+        pump();
+        assert(!a.locked[1] && !a.game);
+    }
+    b.move(Link::Browse, 0);
+    pump();
+    b.move(Link::Lock, Link::panther);
+    pump();
+    assert(!a.locked[1] && a.cursor[1] == 0);
+    b.move(Link::Browse, Link::panther);
+    pump();
+    a.move(Link::Lock, Link::panther);
+    pump();
+    assert(b.state["locked"][0] == true);
+    a.move(Link::Unlock);
+    pump();
+    assert(!a.locked[0]);
+    a.move(Link::Lock, Link::panther);
+    b.move(Link::Lock, Link::panther);
+    for (int k = 0; k < 500 && b.rev != a.rev; ++k) {
+        b.poll();
+        sf::sleep(sf::milliseconds(1));
+    }
+    assert(b.rev == a.rev && b.pending);
+    pump();
+    assert(a.game && !b.selecting());
     for (int i = 0; i < 1500; i++) {
         auto &g = *a.game;
         assert(b.state == g.view(1) && a.state == g.view(0));
@@ -162,7 +199,31 @@ void render() {
         rt.display();
         assert(rt.getTexture().copyToImage().saveToFile(name + ".png"));
     };
+    u.reduced = true;
+    for (int k = 0; k < Link::rosterSize; ++k) {
+        a.cursor = {k, Link::rosterSize - 1 - k};
+        a.state = a.view(k % 2);
+        u.frame();
+        assert(u.shown[0] == k && u.shown[1] == Link::rosterSize - 1 - k);
+    }
+    assert(u.portraits.size() == Link::rosterSize);
+    u.reduced = false;
+    a.cursor = {Link::panther, 0};
+    a.state = a.view(0);
+    u.frame();
+    u.pickedAt[0] = u.pickedAt[1] = -1;
+    capture("marvel-select");
+    a.cursor.fill(Link::panther);
+    a.locked[1] = true;
+    a.state = a.view(0);
+    capture("selection");
+    assert(u.shown[0] == Link::panther && u.ready[1]);
+    a.state = a.view(1);
+    u.frame();
+    assert(u.ready[1] && !u.ready[0]);
+    a.close();
     capture("lobby");
+    assert(u.portraits.empty());
     u.clicked = true;
     u.mouse = {134, 740};
     u.frame();
@@ -442,7 +503,8 @@ void render() {
     cout << "render passed" << endl;
 }
 // 以两个独立进程验证网络，不共享 Game 或随机数。
-int separate(bool host) {
+#include "accept.inc"
+int separate(bool host, int choice) {
     Link l;
     if (host)
         l.open();
@@ -456,6 +518,15 @@ int separate(bool host) {
         }
         if (!l.state.is_null() && !l.pending) {
             auto &j = l.state;
+            if (l.selecting()) {
+                int me = j["me"];
+                if (j["cursor"][me] != choice)
+                    l.move(Link::Browse, choice);
+                else if (!j["locked"][me].get<bool>())
+                    l.move(Link::Lock, choice);
+                sf::sleep(sf::milliseconds(2));
+                continue;
+            }
             if (j["phase"] == Over) {
                 cout << j["turn"] << " " << j["result"] << " " << j["players"][0]["hp"] << " "
                      << j["players"][1]["hp"] << endl;
@@ -479,11 +550,23 @@ int separate(bool host) {
     }
     return 3;
 }
+#include "seats.inc"
 int main(int argc, char **argv) {
+    if (argc == 6 && string(argv[1]) == "pair")
+        return seatSeries(stoi(argv[2]), stoi(argv[3]), stoi(argv[4]), stoi(argv[5]));
+    if(argc==3 && string(argv[1])=="seats") return seatSeries(stoi(argv[2]));
     if (argc > 1 && string(argv[1]) == "host")
-        return separate(true);
+        return separate(true, argc > 2 ? stoi(argv[2]) : Panther);
     if (argc > 1 && string(argv[1]) == "join")
-        return separate(false);
+        return separate(false, argc > 2 ? stoi(argv[2]) : Panther);
+    if (argc > 2 && string(argv[1]) == "accept") {
+        acceptHero(stoi(argv[2]));
+        return 0;
+    }
+    if (argc > 1 && string(argv[1]) == "matrix") {
+        matrix();
+        return 0;
+    }
     rules();
     network();
     if (argc > 1)

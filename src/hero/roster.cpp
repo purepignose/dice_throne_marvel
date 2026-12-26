@@ -1,0 +1,373 @@
+#include "../core/game.h"
+using namespace std;
+void Game::ask(int who, string title, vector<Option> options) {
+    if (options.empty())
+        return;
+    if (pending.empty())
+        restoreActor = actor;
+    pending.push_front({who, title, std::move(options)});
+    actor = who;
+}
+void Game::resume() {
+    // 防护、独立伤害和由此触发的动能爆发全部结束，才能继续原先的技能或维护。
+    while (phase != Over && !spinning && !protecting && bursts.empty()) {
+        if (!sideHits.empty()) {
+            auto [target, damage] = sideHits.front();
+            sideHits.pop_front();
+            protecting = true;
+            protectSideHit(target, damage);
+        } else if (!continuations.empty()) {
+            auto next = std::move(continuations.front());
+            continuations.pop_front();
+            next();
+        } else
+            break;
+    }
+    if (phase == Over) {
+        pending.clear();
+        replies.clear();
+        maintaining = false;
+        sideHits.clear();
+        continuations.clear();
+        protecting = false;
+        spinning = 0;
+        return;
+    }
+    if (!spinning && phase == Attack && flags[active]["overflowBeam"]) {
+        int a = active;
+        flags[a]["overflowBeam"] = 0;
+        if (!flags[a]["beam"] && countStatus(a, "beam") == 2 && exchange.incoming[1 - a].kind != Kind::Pure)
+            ask(a, "光束已满 · 先花费旧光束？", {{"保留现有光束", [] {}}, {"掷二选一并补充", [=] {
+                                                                               beam(a, false);
+                                                                               add(a, "beam");
+                                                                           }}});
+    }
+    if (!spinning && pending.empty() && continuations.empty() && !protecting) {
+        for (int i : {0, 1}) {
+            auto &cards = resolvingCards[i];
+            pile[i].discarded.insert(pile[i].discarded.end(), cards.begin(), cards.end());
+            cards.clear();
+        }
+    }
+    if (inReply())
+        actor = replies.back().seat;
+    if (!pending.empty())
+        actor = pending.front().who;
+    if (spinning) {
+        resumeActor = actor;
+        actor = roller;
+        stopped = 0;
+        for (int i = 0; i < int(faces.size()); i++)
+            if (spinning & (1 << i))
+                faces[i] = 0;
+    }
+}
+void Game::rollFor(int i, int count, function<void(Cards)> done) {
+    beforeRoll = {faces, roller, actor, passes};
+    faces.assign(count, 0);
+    roller = i;
+    spinning = (1 << count) - 1;
+    rollDone = std::move(done);
+}
+// 效果骰独立于进攻、防御骰。操控概率结算完才把结果交还给技能。
+void Game::completeRoll(bool allowChange) {
+    if (allowChange && countStatus(roller, "prob")) {
+        vector<Option> opts = {{"确认骰面", [=] { completeRoll(false); }}};
+        for (int k = 0; k < int(faces.size()); ++k) {
+            int old = faces[k];
+            if (old % 2)
+                continue;
+            for (int f : {old - 1, old + 1}) {
+                if (f < 1 || f > 6)
+                    continue;
+                opts.push_back(
+                    {"骰 " + to_string(k + 1) + " · " + to_string(old) + " 改为 " + to_string(f), [=] {
+                         p[roller].lostStatus("prob", 1);
+                         faces[k] = f;
+                         note("操控概率 · 效果骰 " + to_string(k + 1) + " 改为 " + to_string(f));
+                         completeRoll();
+                     }});
+            }
+        }
+        if (opts.size() > 1) {
+            ask(roller, "操控概率 · 效果骰", std::move(opts));
+            return;
+        }
+    }
+    auto done = std::move(rollDone);
+    rollDone = nullptr;
+    effectDice = faces;
+    effectRoller = roller;
+    faces = beforeRoll.faces;
+    roller = beforeRoll.roller;
+    actor = beforeRoll.actor;
+    passes = beforeRoll.passes;
+    done(effectDice);
+}
+void Game::afterDamage(Task done) {
+    if (!done || phase == Over)
+        return;
+    if (protecting || !sideHits.empty() || !bursts.empty())
+        continuations.push_back(std::move(done));
+    else
+        done();
+}
+void Game::independent(int target, int damage, Task done) {
+    if (damage > 0 && phase != Over) {
+        vector<Option> cards;
+        if (!ultimate)
+            protectCardOptions(target, damage, 0, 0, cards, [](int, int, int) {});
+        if (!ultimate && (!cards.empty() || countStatus(target, suit) || countStatus(target, "agile") ||
+                          protecting || !sideHits.empty() || !bursts.empty()))
+            sideHits.push_back({target, damage});
+        else
+            hitNow(target, damage);
+    }
+    afterDamage(std::move(done));
+}
+void Game::protectSideHit(int target, int damage, int halves) {
+    protectSideHitImpl(target, damage, halves, 0);
+}
+void Game::protectSideHitImpl(int target, int damage, int halves, int agileDie) {
+    int n = max(0, damage - halves * ((damage + 1) / 2));
+    if (n == 0) {
+        hitNow(target, damage, halves);
+        return;
+    }
+    vector<Option> opts = {{"承受 " + to_string(n) + " 点", [=] { hitNow(target, damage, halves); }}};
+    auto retry = [=] { protectSideHitImpl(target, damage, halves, agileDie); };
+    if (countStatus(target, suit))
+        opts.push_back({"振金战甲 · 防止 3 点", [=] {
+                            contestProtection(
+                                target, suit,
+                                [=] {
+                                    p[target].lostStatus(suit, 1);
+                                    protectSideHitImpl(target, max(0, damage - 3), halves, agileDie);
+                                },
+                                retry);
+                        }});
+    if (countStatus(target, "agile"))
+        opts.push_back({"敏捷 · 投骰尝试减半", [=] {
+                            contestProtection(
+                                target, "agile",
+                                [=] {
+                                    p[target].lostStatus("agile", 1);
+                                    rollFor(target, 1, [=](Cards result) {
+                                        protectSideHitImpl(target, damage, halves + (result[0] <= 3),
+                                                           result[0]);
+                                    });
+                                },
+                                retry);
+                        }});
+    protectCardOptions(target, damage, halves, agileDie, opts,
+                       [=](int d, int h, int die) { protectSideHitImpl(target, d, h, die); });
+    if (opts.size() == 1)
+        return hitNow(target, damage, halves);
+    ask(target, "独立伤害 · " + to_string(n) + " 点", opts);
+}
+void Game::hitNow(int target, int damage, int halves) {
+    protecting = false;
+    damage = max(0, damage - halves * ((damage + 1) / 2));
+    if (!damage || phase == Over)
+        return;
+    note(p[target].name + " 独立伤害 " + to_string(damage));
+    p[target].loseHP(damage);
+    if (!finished() && !ultimate && heroes[target] == Panther)
+        gain(target, 1);
+}
+void Game::add(int i, string id, int amount) {
+    if (amount <= 0)
+        return;
+    if (id == energy) {
+        gain(i, amount);
+        return;
+    }
+    if (id == "trick") {
+        trick(i, amount, i);
+        return;
+    }
+    if (id == "beam") {
+        if (countStatus(i, id) == 2 && active == i && !flags[i]["beam"] && !beamTurns[i].empty() &&
+            beamTurns[i].front() < turn && (phase == Declare || phase == Attack || phase == Final)) {
+            flags[i]["overflowBeam"] = 1;
+            return;
+        }
+        for (int k = 0; k < min(amount, 2 - countStatus(i, id)); ++k)
+            beamTurns[i].push_back(turn);
+    }
+    if (id == "bolt" && active == i && countStatus(i, id) == 4 && !flags[i]["charge"] &&
+        (phase == Main || phase == After)) {
+        ask(i, "驭电已满 · 获得新标记前抽牌？", {{"保持四枚", [] {}}, {"消耗四枚抽一张", [=] {
+                                                                           p[i].lostStatus("bolt", 4);
+                                                                           flags[i]["charge"] = 1;
+                                                                           draw(i, 1);
+                                                                           add(i, id, amount);
+                                                                       }}});
+        return;
+    }
+    p[i].gotStatus(id, amount);
+    if (tokens.count(id))
+        note(p[i].name + " 获得" + tokens.at(id).name + " ×" + to_string(amount));
+}
+int Game::straight() {
+    int run = 0, longest = 0;
+    for (int f = 1; f <= 6; f++) {
+        run = count(faces.begin(), faces.end(), f) ? run + 1 : 0;
+        longest = max(longest, run);
+    }
+    return longest;
+}
+void Game::counter(int i, int n) { exchange.incoming[1 - i] = {n, Kind::Normal, false}; }
+int Game::defenseCount(int i) {
+    if (heroes[i] == Witch)
+        return 5;
+    if (heroes[i] == Miles)
+        return defenseMode ? 2 : 3;
+    if (heroes[i] == Panther)
+        return 3 + up(i, 7);
+    return kits[heroes[i]].defense + up(i, 7);
+}
+void Game::cardOptions(int id, vector<Move> &out) {
+    int a = actor;
+    if (heroes[a] == Panther || id <= 18) {
+        cardMoves(out, id);
+        return;
+    }
+    if (rollingCard && !(rollingCard == 30 && editsDie(heroes[a], id)) && !isInstant(heroes[a], id))
+        return;
+    if (!bursts.empty() && !isInstant(heroes[a], id)) {
+        if (!maintaining && phase >= Roll && phase <= Final && a != bursts.front() && burstTotal() &&
+            id == 29 && p[a].cp >= cardInfo(heroes[a], id).cp &&
+            ((heroes[a] == Thor && countStatus(a, "bolt") >= 2) ||
+             (heroes[a] == Widow && flags[a]["burstAgile"] >= 5)))
+            out.push_back({id, "防止爆发伤害"});
+        return;
+    }
+    bool main =
+        !maintaining && bursts.empty() && !rollingCard && active == a && (phase == Main || phase == After);
+    if (main || (phase == Discard && a == active))
+        out.push_back({id, "出售  +1 CP", -1});
+    auto c = cardInfo(heroes[a], id);
+    if (p[a].cp < c.cp)
+        return;
+    if (c.slot >= 0) {
+        if ((main || (heroes[a] == Widow && phase >= Roll && phase <= Final)) &&
+            (!up(a, c.slot) || id > upgradeId(heroes[a], c.slot)))
+            out.push_back({id, "升级"});
+        return;
+    }
+    specialCard(a, id, true, out);
+}
+bool Game::canPlay(int i) { return !bound[i] || !countStatus(i, "bands"); }
+void Game::specialActions(int a) {
+    doctorActions(a);
+    lokiActions(a);
+    witchActions(a);
+    milesActions(a);
+    widowActions(a);
+    thorActions(a);
+    captainActions(a);
+}
+void Game::heroMoves(vector<Strings> &out) {
+    if (heroes[active] == Doctor)
+        return doctorMoves(out);
+    if (heroes[active] == Loki)
+        return lokiMoves(out);
+    if (heroes[active] == Witch)
+        return witchMoves(out);
+    if (heroes[active] == Miles)
+        return milesMoves(out);
+    if (heroes[active] == Widow)
+        return widowMoves(out);
+    if (heroes[active] == Thor)
+        return thorMoves(out);
+    if (heroes[active] == Captain)
+        return captainMoves(out);
+}
+void Game::heroSkill() {
+    if (heroes[active] == Doctor)
+        return doctorSkill();
+    if (heroes[active] == Loki)
+        return lokiSkill();
+    if (heroes[active] == Witch)
+        return witchSkill();
+    if (heroes[active] == Miles)
+        return milesSkill();
+    if (heroes[active] == Widow)
+        return widowSkill();
+    if (heroes[active] == Thor)
+        return thorSkill();
+    if (heroes[active] == Captain)
+        return captainSkill();
+}
+void Game::defend(int d) {
+    if (heroes[d] == Doctor)
+        return doctorDefense(d);
+    if (heroes[d] == Loki)
+        return lokiDefense(d);
+    if (heroes[d] == Witch)
+        return witchDefense(d);
+    if (heroes[d] == Miles)
+        return milesDefense(d);
+    if (heroes[d] == Widow)
+        return widowDefense(d);
+    if (heroes[d] == Thor)
+        return thorDefense(d);
+    if (heroes[d] == Captain)
+        return captainDefense(d);
+}
+void Game::specialCard(int a, int id, bool options, vector<Move> &out, Move m) {
+    if (heroes[a] == Doctor)
+        return doctorCard(a, id, options, out, m);
+    if (heroes[a] == Loki)
+        return lokiCard(a, id, options, out, m);
+    if (heroes[a] == Witch)
+        return witchCard(a, id, options, out, m);
+    if (heroes[a] == Miles)
+        return milesCard(a, id, options, out, m);
+    if (heroes[a] == Widow)
+        return widowCard(a, id, options, out, m);
+    if (heroes[a] == Thor)
+        return thorCard(a, id, options, out, m);
+    if (heroes[a] == Captain)
+        return captainCard(a, id, options, out, m);
+}
+
+void Game::beginDefense(int d) {
+    foreignDie = -1;
+    roller = d;
+    faces.clear();
+    defRolls = 1 + (heroes[d] == Widow && pile[d].upgrades.size() >= 4);
+    defenseMode = 0;
+    stage(Defense, d);
+    if (heroes[d] == Miles)
+        ask(d, "选择防御能力",
+            {{"反击 · 投三颗", [=] { defenseMode = 0; }}, {"蜘蛛感应 · 投两颗", [=] { defenseMode = 1; }}});
+}
+void Game::enterRoll() {
+    endBands();
+    beginBands(active);
+    foreignDie = -1;
+    if (countStatus(active, "twist")) {
+        foreignDie = 4;
+        p[active].lostStatus("twist", 1);
+        note("扭曲现实 · 第五颗使用绯红女巫骰面");
+    }
+    faces.clear();
+    skill.clear();
+    roller = active;
+    rolls = 3;
+    defenseMode = 0;
+    for (int i : {0, 1})
+        for (auto key : {"sense", "extraSense", "agileRoll", "webSense", "witchDef", "illusionDone",
+                         "torpedoBeam", "overflowBeam"})
+            flags[i].erase(key);
+    stage(Roll, active);
+}
+
+Cards Game::natural() const {
+    auto v = faces;
+    if (foreignDie >= 0 && foreignDie < int(v.size()) && heroes[active] != Witch)
+        v.erase(v.begin() + foreignDie);
+    return v;
+}

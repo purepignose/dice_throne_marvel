@@ -13,6 +13,8 @@ void Game::cardMoves(vector<Move> &out, int id) {
         return;
     bool action = id <= 4 || (id >= 19 && id <= 28) || id == 33;
     bool orange = (id >= 10 && id <= 18) || id == 29 || id == 30;
+    if (id == 10 && !bursts.empty() && (maintaining || phase < Roll || phase > Final))
+        return;
     if (action && !main)
         return;
     if (rollingCard && orange && !(rollingCard == 30 && id >= 11 && id <= 18 && id != 15 && id != 17))
@@ -26,8 +28,28 @@ void Game::cardMoves(vector<Move> &out, int id) {
     auto &b = p[a];
     if (id == 1 || id == 2 || id == 4 || id == 7) {
         for (int i = 0; i < 2; i++) {
+            int key = 2;
+            bool found = false;
+            for (auto &[name, t] : tokens) {
+                if (p[i].hasStatus(name) && t.removable) {
+                    found = true;
+                    if (name == "trick" && id != 2 && !trickOwners[i].empty()) {
+                        for (int src : set<int>(trickOwners[i].begin(), trickOwners[i].end()))
+                            add(p[i].name + " · 诡计多端 · 来源" + p[src].name, i, 2000 + src);
+                    } else if (name == "seal" && (id == 4 || id == 7)) {
+                        int index = 0;
+                        for (auto &[ability, label] : seals[i])
+                            add(p[i].name + " · 解封 " + label, i, 1000 + index++);
+                    } else if (id != 2 &&
+                               (id != 1 || (t.movable &&
+                                            ((name != "bomb1" && name != "bomb2") ||
+                                             countStatus(1 - i, "bomb1") + countStatus(1 - i, "bomb2") < 2))))
+                        add(p[i].name + " · " + t.name, i, key);
+                }
+                key++;
+            }
             if (id == 2) {
-                if (p[i].hasStatus(energy) || p[i].hasStatus(suit))
+                if (found || p[i].hasStatus(energy) || p[i].hasStatus(suit))
                     add(p[i].name + " · 全部", i);
                 continue;
             }
@@ -68,7 +90,7 @@ void Game::cardMoves(vector<Move> &out, int id) {
             return;
         if (!bursts.empty()) {
             int t = 1 - bursts.front();
-            if ((id == 10 || a == t) && burstDamage)
+            if ((id == 10 || a == t) && burstTotal())
                 add("保护" + p[t].name, t);
         } else if (defense) {
             for (int i = 0; i < 2; i++)
@@ -117,15 +139,39 @@ void Game::play(Move m) {
         return;
     }
     cards.hand.erase(find(cards.hand.begin(), cards.hand.end(), id));
+    lastPlayer = a;
+    CardDef def = cardInfo(heroes[a], id);
     if (x == -1) {
         cards.discarded.push_back(id);
         fireEvent(new GainCP(&b, 1));
-        note(b.name + "出售 " + cardName[id]);
+        note(b.name + "出售 " + def.name);
         return;
     }
-    fireEvent(new SpendCP(&b, cost[id]));
+    fireEvent(new SpendCP(&b, def.cp));
     played = id;
-    note(b.name + "打出 " + cardName[id]);
+    note(b.name + "打出 " + def.name);
+    if (!bursts.empty() && id == 29 && (heroes[a] == Thor || heroes[a] == Widow)) {
+        if (heroes[a] == Thor)
+            b.lostStatus("bolt", 2);
+        burstDamage = 0;
+        cards.discarded.push_back(id);
+        return;
+    }
+    if (heroes[a] != Panther && id >= 19) {
+        if (def.slot >= 0) {
+            int old = upgradeId(heroes[a], def.slot);
+            if (old != id && cards.upgrades.erase(old))
+                cards.discarded.push_back(old);
+            install(a, id, true);
+        } else {
+            // 执行完成后才进入弃牌堆，避免牌库打空时抽回正在使用的牌。
+            if (heroes[a] != Doctor || id > 27)
+                resolvingCards[a].push_back(id);
+            std::vector<Move> temp;
+            specialCard(a, id, false, temp, m);
+        }
+        return;
+    }
     if (id >= 19 && id <= 26) {
         cards.upgrades.insert(id);
         if (id == 25) {
@@ -144,12 +190,51 @@ void Game::play(Move m) {
         spinning = (1 << faces.size()) - 1;
         return;
     }
+    if ((id == 1 || id == 4 || id == 7) && m.y >= 2) {
+        if (m.y >= 2000) {
+            auto &owners = trickOwners[x];
+            owners.erase(find(owners.begin(), owners.end(), m.y - 2000));
+            p[x].lostStatus("trick", 1);
+            if (id == 1)
+                trick(1 - x, 1, m.y - 2000);
+            cards.discarded.push_back(id);
+            return;
+        }
+        if (m.y >= 1000) {
+            seals[x].erase(next(seals[x].begin(), m.y - 1000));
+            p[x].lostStatus("seal", 1);
+            cards.discarded.push_back(id);
+            return;
+        }
+        auto it = next(tokens.begin(), m.y - 2);
+        if (it->first == "seal" && !seals[x].empty())
+            seals[x].erase(seals[x].begin());
+        if (it->first == "trick" && !trickOwners[x].empty()) {
+            int src = trickOwners[x].front();
+            trickOwners[x].pop_front();
+            if (id == 1)
+                trick(1 - x, 1, src);
+        }
+        if (it->first == "bands")
+            bound[x] = false;
+        p[x].lostStatus(it->first, 1);
+        if (id == 1 && it->first != "trick")
+            add(1 - x, it->first);
+        cards.discarded.push_back(id);
+        return;
+    }
     switch (id) {
     case 1:
         p[x].lostStatus(energy, 1);
         gain(1 - x, 1);
         break;
     case 2:
+        bound[x] = false;
+        seals[x].clear();
+        trickOwners[x].clear();
+        for (auto &[key, t] : tokens)
+            if (t.removable)
+                p[x].setStatus(key, 0);
         p[x].setStatus(energy, 0);
         p[x].setStatus(suit, 0);
         break;
@@ -180,7 +265,7 @@ void Game::play(Move m) {
         if (id == 31)
             b.lostStatus(suit, 1);
         if (bursts.empty())
-            exchange.incoming[x].prevent(6);
+            exchange.incoming[x].blocked += 6;
         else
             burstDamage = 0;
         break;

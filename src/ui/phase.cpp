@@ -25,7 +25,13 @@ void UI::soundControl(float x, float y) {
 // 只使用客户端收到的公开信息和本人的合法操作，区分行动权与回合归属。
 string UI::prompt() {
     auto &j = link.state;
+    if (!running && j["question"] != "")
+        return j["actor"] == j["me"] ? str(j["question"]) : "等待对方完成选择";
     bool mine = j["actor"] == j["me"], active = j["active"] == j["me"];
+    if (j.contains("reply") && j["reply"] != "")
+        return string(mine ? (j["moves"].size() == 1 ? "点击允许结算 · " : "可先响应 · ")
+                           : "等待对方响应 · ") +
+               str(j["reply"]);
     int phase = j["phase"];
     auto has = [&](int group) {
         for (auto &move : j["moves"])
@@ -33,10 +39,12 @@ string UI::prompt() {
                 return true;
         return false;
     };
+    if (mine && j["players"][j["me"].get<int>()]["bound"] == true && !j["spin"].get<int>())
+        return "深红系带生效 · 禁止出牌，仍可使用能力或状态";
     bool canEdit = false;
     for (auto &opt : j["moves"]) {
         int id = opt[0];
-        if ((id == 8 || id == 11 || id == 12 || id == 13 || id == 14 || id == 16 || id == 18) && opt[2] != -1)
+        if (editsDie(heroOf(), id) && opt[2] != -1)
             canEdit = true;
     }
     bool cardReady = false;
@@ -75,11 +83,15 @@ string UI::prompt() {
             return "等待对方将手牌出售至 6 张。";
         }
     }
+    if (has(-6) && !running && !j["burst"].get<bool>())
+        return "点击面板上的「英雄行动」查看可用效果，或继续当前阶段。";
     if (j["extra"] != 0)
         return "这张牌还没结算完，点击「继续选择骰子」。";
     if (phase == Final && !j["burst"].get<bool>() &&
         (j["players"][0]["kind"] == "终极" || j["players"][1]["kind"] == "终极"))
         return "终极伤害不能防止，确认后立即结算。";
+    if (j["burst"] && has(-6))
+        return "可点击「英雄行动」用敏捷减免爆发伤害，或直接确认。";
     if (j["burst"] || phase == Final) {
         if (has(-3))
             return "可消耗战甲减伤 3 点，或保留战甲并确认。";
@@ -113,10 +125,10 @@ string UI::prompt() {
         return "可使用攻击修正，确认后继续防御或结算。";
     case Defense:
         if (empty)
-            return "点击「投掷防御骰」，每个爪击反击 1 点。";
+            return "点击「投掷防御骰」，按英雄防御能力结算。";
         if (has(-1))
             return "可锁定并重投防御骰，或确认反击。";
-        return "核对防御骰，每个爪击反击 1 点。";
+        return "核对防御骰，可调整后确认。";
     case After:
         return "最后一次出牌、升级或卖牌，完成后结束回合。";
     case Discard: {
@@ -135,18 +147,24 @@ void UI::phaseHeader() {
     const char *labels[] = {"主要 I", "进攻", "响应", "防御", "结算", "主要 II", "弃牌"};
     const int stepFor[] = {0, 1, 2, 2, 2, 3, 4, 5, 6, 7};
     int step = stepFor[phase];
-    C accent = can ? teal : gold;
+    C accent = can ? teal : theme.highlight;
     for (int i = 0; i < 7; i++) {
         int x = 881 + i * 75;
         if (i == step)
             box(x, 143, 73, 33, accent);
         else
-            box(x, 174, 73, 2, i < step ? violet : lineColor);
-        text(labels[i], x + 36, 159, 16, i == step ? bg : i < step ? violet : soft, i == step, 70, true);
+            box(x, 174, 73, 2, i < step ? theme.glow : theme.edge);
+        text(labels[i], x + 36, 159, 16, i == step ? theme.bg : i < step ? theme.glow : soft, i == step, 70, true);
     }
     string name = phaseName[phase];
-    if (j["burst"])
+    if (j.contains("reply") && j["reply"] != "")
+        name = "优先响应";
+    else if (j["burst"])
         name = "动能爆发";
+    else if (j.value("upkeep", false))
+        name = "维持阶段";
+    else if (j["effectRolling"] == true)
+        name = "效果投骰";
     else if (j["rolling"] != 0)
         name = "卡牌投骰";
     text(name, 885, 205, 26, ink, true, 175);
@@ -159,13 +177,13 @@ void UI::phaseTip() {
     static const char *help[] = {"主要阶段 I   ·   先手首回合跳过收入。可以升级、出牌或出售手牌。",
                                  "进攻   ·   投五颗骰子，点骰保留。通常可投三次，选择一个技能。",
                                  "响应   ·   双方可以出牌。骰面被改后，可重选技能或使用剩余投掷。",
-                                 "防御   ·   普通攻击才投防御骰。每颗爪击造成一点反击伤害。",
+                                 "防御   ·   普通攻击才投防御骰。按英雄防御能力结算。",
                                  "结算   ·   可使用战甲或减伤牌。确认后双方同时扣血。",
                                  "主要阶段 II   ·   再次出牌、升级或出售卡牌，之后结束回合。",
                                  "弃牌   ·   超过六张时需卖牌，每张换一点 CP。符合上限自动跳过。"};
     for (int i = 0; i < 7; i++)
         if (over(881 + 75 * i, 143, 73, 33)) {
-            box(868, 178, 552, 57, bg, gold, 1);
+            box(868, 178, 552, 57, theme.bg, theme.highlight, 1);
             text(help[i], 881, 206, 17, ink, false, 526);
         }
 }

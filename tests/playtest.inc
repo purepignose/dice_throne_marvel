@@ -1,0 +1,184 @@
+#include "strategy.inc"
+// Two independent SFML windows. Drive only UI inputs, never Game::act or Link::move.
+using namespace std;
+int main(int argc, char **argv) try {
+    if (argc != 4)
+        return 2;
+    int seat = stoi(argv[1]), hero = stoi(argv[2]);
+    string key = string("check-live-") + argv[3] + "-" + argv[1];
+    ofstream log(key + ".log"), trace(key + ".jsonl");
+    sf::RenderWindow win(sf::VideoMode(800, 500), seat ? "Panther / Guest" : "Panther / Host",
+                         sf::Style::Titlebar | sf::Style::Close);
+    win.setPosition({seat ? 820 : 0, 70});
+    win.setView(sf::View(sf::FloatRect(0, 0, 1440, 900)));
+    Link l;
+    UI u(win, l);
+    sf::Clock timer, idle;
+    auto frame = [&](int x = -1, int y = -1) {
+        u.clicked = x >= 0;
+        u.mouse = {float(x), float(y)};
+        u.frame();
+        win.display();
+    };
+    auto shot = [&](string name) {
+        sf::Texture t;
+        t.create(800, 500);
+        t.update(win);
+        t.copyToImage().saveToFile(key + "-" + name + ".png");
+    };
+    frame();
+    if (seat)
+        frame(460, 593);
+    else
+        frame(311, 432);
+    int last = -1, clicks = 0, seen = 0, attempts = 0, lastReply = -1;
+    set<string> images;
+    while (idle.getElapsedTime().asSeconds() < 30 && timer.getElapsedTime().asSeconds() < 540) {
+        sf::Event e;
+        while (win.pollEvent(e))
+            if (e.type == sf::Event::Closed)
+                return 3;
+        l.poll();
+        if (!l.error.empty()) {
+            log << l.error << endl;
+            return 4;
+        }
+        auto &j = l.state;
+        if (j.is_null() || l.pending) {
+            sf::sleep(sf::milliseconds(3));
+            continue;
+        }
+        if (int(l.rev) != last) {
+            idle.restart();
+            last = l.rev;
+            attempts = 0;
+            frame();
+            if (!l.selecting()) {
+                json pub = j;
+                for (auto field : {"hand", "moves", "me", "intel", "extra"})
+                    pub.erase(field);
+                trace << last << " " << pub.dump() << endl;
+                ++seen;
+                if (j["reply"] != "" && lastReply != last) {
+                    log << last << " priority " << j["reply"] << " actor=" << j["actor"] << endl;
+                    lastReply = last;
+                    if (images.insert("reply").second)
+                        shot("reply");
+                }
+                if (j["illusion"] != -1 && images.insert("illusion").second)
+                    shot("illusion");
+                if (j["phase"] == Over) {
+                    shot("end");
+                    log << "END " << j["turn"] << " " << j["result"] << " " << j["players"][0]["hp"] << " "
+                        << j["players"][1]["hp"] << " snapshots=" << seen << " clicks=" << clicks << endl;
+                    sf::sleep(sf::milliseconds(700));
+                    return 0;
+                }
+            }
+        }
+        if (l.selecting()) {
+            if (!j["locked"][seat].get<bool>()) {
+                if (j["cursor"][seat] != hero)
+                    frame(148 + 160 * hero, 650);
+                else
+                    frame(720, 840);
+            } else
+                sf::sleep(sf::milliseconds(5));
+            continue;
+        }
+        if (j["actor"] != seat) {
+            sf::sleep(sf::milliseconds(4));
+            continue;
+        }
+        if (u.timeline.getElapsedTime().asSeconds() < u.stopAt) {
+            frame();
+            continue;
+        }
+        auto &m = j["moves"];
+        int best=choosePlay(j,hero);
+        if (best < 0) {
+            log << "empty" << endl;
+            break;
+        }
+        auto &choice = m[best];
+        int g = choice[0], x = 0, y = 0, k = 0;
+        for (int i = 0; i < best; i++)
+            if (m[i][0] == g)
+                k++;
+        string title = j["question"];
+        if (g == -5) {
+            x = 1100;
+            y = 580;
+        } else if (g == 0) {
+            x = 1270;
+            y = 594;
+        } else if (g == -4) {
+            x = 810;
+            y = 752;
+        } else if (g == -1 || g == -3) {
+            x = 990;
+            y = 594;
+        } else if (g == -2) {
+            x = 952 + 173 * (k % 3);
+            y = 436 + 45 * (k / 3);
+        } else if (g == -6 || g == -7) {
+            if (u.info != 11) {
+                x = 425;
+                y = 515;
+            } else if (title.find("幻象 · 从左") == 0) {
+                x = 400 + 466 * (k % 2);
+                y = 505 + 79 * (k / 2);
+            } else if (title.find("选择幻象") == 0) {
+                x = k == 3 ? 720 : 420 + 293 * k;
+                y = k == 3 ? 744 : 680;
+            } else if (j["illusion"] != -1) {
+                x = 720;
+                y = 690;
+            } else {
+                x = 400 + 466 * (k % 2);
+                y = 260 + 74 * (k / 2);
+            }
+        } else {
+            if (!u.selected) {
+                auto hand = j["hand"].get<Cards>();
+                int pos = find(hand.begin(), hand.end(), g) - hand.begin();
+                if (pos / 10 != u.handPage) {
+                    x = pos / 10 > u.handPage ? 116 : 62;
+                    y = 837;
+                } else {
+                    x = 230 + (pos % 10) * 124;
+                    y = 760;
+                }
+            } else if (editsDie(hero, g) && choice[2] != -1) {
+                if (u.chosenDie < 0) {
+                    x = 730 + 126 * choice[2].get<int>();
+                    y = 360;
+                } else if (g == 12 || g == 16) {
+                    x = 825;
+                    y = 587;
+                } else if (u.preview < 0) {
+                    x = 726;
+                    y = 610;
+                } else {
+                    x = 1100;
+                    y = 758;
+                }
+            } else {
+                x = 775 + 260 * (k % 2);
+                y = 265 + (k / 2) * 70;
+            }
+        }
+        log << last << " " << j["turn"] << " " << j["phase"] << " " << title << " " << choice << " " << x
+            << "," << y << " info=" << u.info << endl;
+        if (++attempts > 8)
+            break;
+        ++clicks;
+        frame(x, y);
+    }
+    shot("blocked");
+    log << "BLOCKED " << last << " " << l.state.dump() << endl;
+    return 5;
+} catch (const exception &ex) {
+    cerr << ex.what() << endl;
+    return 6;
+}

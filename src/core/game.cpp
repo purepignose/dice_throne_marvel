@@ -3,7 +3,7 @@
 #include <map>
 using namespace std;
 
-Game::Game() {
+Game::Game(int left, int right) : heroes{left, right} {
     initListeners();
     loadHeroData("assets/heroes/black_panther.json", hero);
     for (int i = 0; i < 2; i++) {
@@ -14,8 +14,20 @@ Game::Game() {
         b.cp = hero.b.cp;
         b.cp_max = hero.b.cp_max;
         b.limits = hero.se.status_effect;
-        for (int id = 1; id <= 33; id++)
-            pile[i].deck.push_back(id);
+        for (auto &[key, def] : tokens)
+            b.limits[key] = def.cap;
+        if (heroes[i] != Panther)
+            b.name += " · " + heroName[heroes[i]];
+        if (heroes[i] == Widow)
+            b.setStatus("covert", 3);
+        if (heroes[i] == Thor)
+            b.setStatus("hammer", 1);
+        int total = heroes[i] == Panther ? 33 : 18 + int(kits[heroes[i]].cards.size());
+        for (int id = 1; id <= total; id++)
+            if (heroes[i] == Doctor && id == 19)
+                book[i].push_back(id);
+            else
+                pile[i].deck.push_back(id);
         shuffle(pile[i].deck.begin(), pile[i].deck.end(), rng);
         draw(i, 4);
     }
@@ -62,6 +74,12 @@ void Game::gain(int i, int n) {
     passes = 0;
 }
 void Game::stage(Phase next, int who) {
+    if (phase == Over)
+        return;
+    if (next == After && (phase == Declare || phase == Roll || phase == Extra || phase == Attack))
+        clearSeal(active);
+    if (next == After || next == Main)
+        endBands();
     phase = next;
     actor = bursts.empty() ? who : bursts.front();
     passes = 0;
@@ -74,9 +92,25 @@ void Game::nextTurn() {
     ultimate = false;
     skill.clear();
     stage(Main, active);
+    revealedTo = -1;
+    flags[0].clear();
+    flags[1].clear();
+    maintain(active);
+}
+void Game::finalise() {
+    if (phase == Over)
+        return;
     fireEvent(new GainCP(&p[active], 1));
-    draw(active, 1);
-    note(p[active].name + "收入  +1 CP  抽 1 张");
+    int a = active;
+    if (countStatus(a, "foresight")) {
+        vector<Option> opts = {{"正常抽牌", [=] { draw(a, 1); }},
+                               {"花费 1 枚 · 抽二还一", [=] { foresight(a, 1); }}};
+        if (countStatus(a, "foresight") == 3)
+            opts.push_back({"花费 3 枚 · 抽三还一", [=] { foresight(a, 3); }});
+        ask(a, "收入 · 是否花费预感？", opts);
+    } else
+        draw(a, 1);
+    note(p[a].name + "收入  +1 CP");
 }
 bool Game::finished() {
     if (p[0].hp && p[1].hp)
@@ -91,17 +125,21 @@ void Game::resolve() {
     if (!bursts.empty()) {
         int target = 1 - bursts.front();
         bursts.pop_front();
-        int damage = burstDamage;
+        int damage = burstTotal();
         burstDamage = 5;
+        burstHalves = 0;
+        flags[target].erase("burstAgile");
         fireEvent(new DealDamage(nullptr, &p[target], damage, "不可防御"));
         note(p[target].name + "受到爆发伤害 " + to_string(damage));
         if (finished())
             return;
-        if (damage)
+        if (damage && heroes[target] == Panther)
             gain(target, 1);
         stage(phase, phase == Defense ? 1 - active : active);
         return;
     }
+    for (auto &h : exchange.incoming)
+        h.settle();
     exchange.apply(p);
     note("房主损失 " + to_string(exchange.incoming[0].amount) + "   挑战者损失 " +
          to_string(exchange.incoming[1].amount));
@@ -109,12 +147,17 @@ void Game::resolve() {
         return;
     for (int i : {active, 1 - active}) {
         auto hit = exchange.incoming[i];
-        if (hit.amount && hit.kind != Kind::Ultimate)
+        if (heroes[i] == Panther && hit.amount && hit.kind != Kind::Ultimate)
             gain(i, 1);
     }
     exchange = {};
+    endBands();
     ultimate = false;
-    stage(After, active);
+    if (flags[active]["comboNow"]) {
+        flags[active]["comboNow"] = 0;
+        enterRoll();
+    } else
+        stage(After, active);
 }
 void Game::advance() {
     if (rollingCard && bursts.empty()) {
@@ -128,11 +171,11 @@ void Game::advance() {
     int d = 1 - active;
     switch (phase) {
     case Main:
-        stage(Roll, active);
-        roller = active;
-        rolls = 3;
+        enterRoll();
         break;
     case Roll:
+        endBands();
+        clearSeal(active);
         stage(After, active);
         break;
     case Declare:
@@ -160,15 +203,26 @@ void Game::advance() {
         break;
     }
     case Attack:
-        if (exchange.incoming[d].canDefend()) {
-            roller = d;
-            faces.clear();
-            defRolls = 1;
-            stage(Defense, d);
+        clearSeal(active);
+        beginBands(d);
+        if (exchange.incoming[d].canDefend())
+            beginDefense(d);
+        else if (!ultimate && exchange.incoming[d].attack && exchange.incoming[d].amount > 0 &&
+                 countStatus(d, "stealth")) {
+            ask(d, "隐形 · 是否发动防御能力？",
+                {{"保留隐形", [=] { stage(Final, active); }}, {"消耗隐形防御", [=] {
+                                                                   p[d].lostStatus("stealth", 1);
+                                                                   beginDefense(d);
+                                                               }}});
         } else
             stage(Final, active);
         break;
     case Defense: {
+        if (heroes[d] != Panther) {
+            stage(Final, active);
+            defend(d);
+            break;
+        }
         int counter = count_if(faces.begin(), faces.end(), [](int n) { return n <= 3; });
         exchange.incoming[active] = {counter, Kind::Normal, false};
         note("巴申卡的荣耀  反击 " + to_string(counter));
@@ -200,16 +254,51 @@ vector<Move> Game::moves() {
         out.push_back({-5, "停骰", spinning});
         return out;
     }
+    if (!pending.empty()) {
+        int k = 0;
+        for (auto &o : pending.front().options)
+            out.push_back({-7, o.first, k++});
+        return out;
+    }
+    if (inReply())
+        return interrupts();
     if (extraCard) {
         cardMoves(out, extraCard);
         if (extraCard == 12)
             out.push_back({-4, "结束重投"});
         return out;
     }
-    for (int id : pile[actor].hand)
-        cardMoves(out, id);
+    if (canPlay(actor))
+        for (int id : pile[actor].hand)
+            cardOptions(id, out);
+    actions.clear();
+    if (rollingCard && bursts.empty())
+        witchActions(actor);
+    if (!rollingCard && phase != Discard && bursts.empty()) {
+        if (!ultimate)
+            specialActions(actor);
+        else if (actor == active && (phase == Attack || phase == Final)) {
+            // 已激活的终极只能由进攻方加强，不接受对手响应。
+            captainActions(actor);
+            witchActions(actor);
+        }
+    }
+    if (!bursts.empty() && actor != bursts.front() && burstTotal() && countStatus(actor, "agile")) {
+        int a = actor;
+        offer("敏捷 · 掷 1–3 防止一半爆发伤害", [=] {
+            p[a].lostStatus("agile", 1);
+            rollFor(a, 1, [=](Cards v) {
+                flags[a]["burstAgile"] = v[0];
+                if (v[0] <= 3)
+                    ++burstHalves;
+            });
+        });
+    }
+    int ai = 0;
+    for (auto &action : actions)
+        out.push_back({-6, action.first, ai++});
     if (!bursts.empty()) {
-        if (actor != bursts.front() && p[actor].hasStatus(suit) && burstDamage)
+        if (actor != bursts.front() && p[actor].hasStatus(suit) && burstTotal())
             out.push_back({-3, "战甲抵挡 3 点"});
     } else {
         if (!rollingCard && phase == Roll && actor == active && !passes) {
@@ -218,7 +307,7 @@ vector<Move> Game::moves() {
             if (!faces.empty()) {
                 int k = 0;
                 for (auto &match : matches()) {
-                    string name = "豹之反应";
+                    string name = heroes[active] == Panther ? "豹之反应" : match.at(2);
                     for (auto &sk : hero.sd)
                         if (sk.id == match[0])
                             name = sk.name;
@@ -282,31 +371,53 @@ bool Game::act(int who, int index, int mask) {
             line += to_string(f) + " ";
         note(line);
         actor = resumeActor;
+        if (rollDone)
+            completeRoll();
+        resume();
         return true;
     }
     if (!perform(who, index, mask))
         return false;
     stopped = 0;
-    if (spinning) {
-        resumeActor = actor;
-        actor = roller;
-        for (int i = 0; i < int(faces.size()); i++)
-            if (spinning & (1 << i))
-                faces[i] = 0;
-    }
+    resume();
     return true;
 }
 
-bool Game::perform(int who, int index, int mask) {
+bool Game::perform(int who, int index, int mask, bool confirmed) {
     if (who != actor)
         return false;
     auto options = moves();
     if (index < 0 || index >= int(options.size()))
         return false;
     auto m = options[index];
+    effectDice.clear();
+    illusionResult = illusionIndex = -1;
     activated = false;
     spinning = played = held = 0;
     declared.clear();
+    if (m.group == 0 && inReply()) {
+        finishReply();
+        return true;
+    }
+    if (!confirmed && !extraCard && (m.group == -3 || m.group == -6 || (m.group > 0 && m.x != -1)) &&
+        offerReply(m))
+        return true;
+    if (m.group == -7) {
+        auto cb = pending.front().options.at(m.x).second;
+        pending.pop_front();
+        if (pending.empty() && restoreActor >= 0) {
+            actor = restoreActor;
+            restoreActor = -1;
+        }
+        cb();
+        return true;
+    }
+    if (m.group == -6) {
+        auto cb = actions.at(m.x).second;
+        passes = 0;
+        cb();
+        return true;
+    }
     if (m.group == 0) {
         if (phase == Discard && bursts.empty()) {
             advance();
@@ -320,8 +431,8 @@ bool Game::perform(int who, int index, int mask) {
         return true;
     }
     if (m.group == -1) {
-        int size = phase == Roll ? hero.b.dicenum : 3 + pile[roller].has(26);
-        if (mask < 0 || mask >= (1 << size) - 1 || (faces.empty() && mask))
+        int size = phase == Roll ? hero.b.dicenum : defenseCount(roller);
+        if (mask < 0 || mask >= (1 << size) - 1 || mask >= (1 << int(faces.size())))
             return false;
         if (phase == Roll)
             --rolls;
@@ -346,7 +457,7 @@ bool Game::perform(int who, int index, int mask) {
     if (m.group == -3) {
         fireEvent(new LoseStatus(&p[actor], suit, 1));
         if (bursts.empty())
-            exchange.incoming[actor].prevent(3);
+            exchange.incoming[actor].blocked += 3;
         else
             burstDamage = max(0, burstDamage - 3);
         note(p[actor].name + "消耗振金战甲");
@@ -365,7 +476,21 @@ bool Game::perform(int who, int index, int mask) {
 }
 
 json Game::view(int who) {
-    json j = {{"me", who},
+    json j = {{"effectDice", effectDice},
+              {"effectRoller", effectRoller},
+              {"effectRolling", bool(rollDone)},
+              {"upkeep", maintaining},
+              {"reply", inReply() ? replies.back().name : std::string()},
+              {"foreign", !rollDone && !rollingCard && !spinning && roller == active &&
+                                  (phase == Roll || phase == Declare)
+                              ? foreignDie
+                              : (spinning && !rollDone && !rollingCard && phase == Roll ? foreignDie : -1)},
+              {"illusion", illusionResult},
+              {"position", illusionIndex},
+              {"heroes", heroes},
+              {"by", lastPlayer},
+              {"question", pending.empty() ? std::string() : pending.front().title},
+              {"me", who},
               {"actor", actor},
               {"active", active},
               {"turn", turn},
@@ -394,7 +519,7 @@ json Game::view(int who) {
         auto &b = p[i];
         auto &c = pile[i];
         auto hit = exchange.incoming[i];
-        int amount = bursts.empty() ? hit.amount : (i == bursts.front() ? 0 : burstDamage);
+        int amount = bursts.empty() ? hit.total() : (i == bursts.front() ? 0 : burstTotal());
         json tray = json::array();
         std::map<std::string, int> ordered(b.statuses.begin(), b.statuses.end());
         for (const auto &[id, count] : ordered)
@@ -402,7 +527,10 @@ json Game::view(int who) {
                 tray.push_back(
                     {{"id", id}, {"count", count}, {"max", b.limits.count(id) ? b.limits.at(id) : 0}});
         j["players"].push_back({{"name", b.name},
+                                {"book", book[i]},
+                                {"bound", bound[i]},
                                 {"tray", tray},
+                                {"seals", seals[i]},
                                 {"hp", b.hp},
                                 {"cp", b.cp},
                                 {"energy", b.getStatus(energy)},
@@ -416,9 +544,12 @@ json Game::view(int who) {
                                 {"kind", !bursts.empty()                  ? "爆发"
                                          : hit.kind == Kind::Ultimate     ? "终极"
                                          : hit.kind == Kind::Undefendable ? "不可防御"
+                                         : hit.kind == Kind::Pure         ? "真实"
                                          : hit.attack                     ? "攻击"
                                                                           : "反击"}});
     }
+    if (revealedTo == who)
+        j["intel"] = revealedHand;
     if (actor == who) {
         vector<Strings> ready;
         for (auto &m : moves()) {

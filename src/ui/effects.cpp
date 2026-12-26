@@ -32,13 +32,13 @@ void UI::sparks(float x, float y, float t, C tint, float power) {
     }
 }
 void UI::atmosphere() {
-    gradient(0, 0, 1440, 900, C(35, 22, 63), C(9, 9, 21));
+    gradient(0, 0, 1440, 900, mixColor(theme.bg, theme.glow, 0.17f), theme.bg);
     if (reduced)
         return;
     for (int i = 0; i < 54; i++) {
         float y = 900 - fmod(i * 127.f + now * (9 + i % 14), 910.f);
         float x = fmod(47.f + i * 293, 1440.f) + 10 * sin(now * .74f + i);
-        box(x, y, 2 + i % 2, 2 + i % 2, fade(i % 4 ? violet : gold, .36f + .26f * sin(i + now * 1.7f)));
+        box(x, y, 2 + i % 2, 2 + i % 2, fade(i % 4 ? theme.glow : theme.highlight, .36f + .26f * sin(i + now * 1.7f)));
     }
 }
 // 对局快照是唯一的结算依据。视觉时钟只控制表现，不消耗游戏随机数。
@@ -88,6 +88,7 @@ void UI::observe() {
         }
         if (j["played"] != 0) {
             featured = j["played"];
+            featuredBy = j["by"];
             playedAt = now;
         }
         auto old = prior["hand"].get<Cards>();
@@ -100,7 +101,7 @@ void UI::observe() {
     }
     if (!prior.is_null() && !running && j["spin"] != 0)
         rollAt = now;
-    spinBits = j["stopped"];
+    spinBits = j["effectDice"].empty() ? j["stopped"].get<int>() : 0;
     running = j["spin"];
     for (int i = 0; i < int(j["dice"].size()); i++)
         if (spinBits & (1 << i)) {
@@ -108,9 +109,9 @@ void UI::observe() {
             float delta = fmod(12.f - phase - (j["dice"][i].get<int>() - 1), 6.f);
             reelOffset[i] = delta < 1.5f ? delta + 6 : delta;
         }
-    if (j["played"] >= 19 && j["played"] <= 26 && j["active"] == j["me"]) {
+    if (j["played"] >= 19 && cardInfo(heroOf(j["by"]), j["played"]).slot >= 0 && j["by"] == j["me"]) {
         upgradeAt = now;
-        upgradeSlot = j["played"].get<int>() - 19;
+        upgradeSlot = cardInfo(heroOf(j["by"]), j["played"]).slot;
     }
     spinStart = now;
     stopAt = now;
@@ -123,18 +124,18 @@ void UI::reel(int index, int face, float x) {
     float t = now - spinStart, duration = .24f;
     bool moving = running & (1 << index);
     if (moving && reduced) {
-        box(x, 269, 92, 92, panel, violet, 2);
-        text("?", x + 46, 315, 44, gold, true, 0, true);
+        box(x, 269, 92, 92, theme.panel, theme.glow, 2);
+        text("?", x + 46, 315, 44, theme.highlight, true, 0, true);
         return;
     }
-    const string path = "dice/" + to_string(face) + ".png";
+    const string path = die(face, index);
     if (!moving && (reduced || !(spinBits & (1 << index)) || t >= duration)) {
         pic(path, x, 269, 92, 92);
         if (!reduced && (spinBits & (1 << index)) && t >= duration && t < duration + .32f) {
             float p = (t - duration) / .32f;
-            box(x, 269, 92, 92, fade(gold, .4f * (1 - p) * (1 - p)), fade(gold, 1 - p), 4);
-            sparks(x + 46, 359, t - duration, gold, .42f);
-            shock(x + 46, 315, t - duration, 73, gold);
+            box(x, 269, 92, 92, fade(theme.highlight, .4f * (1 - p) * (1 - p)), fade(theme.highlight, 1 - p), 4);
+            sparks(x + 46, 359, t - duration, theme.highlight, .42f);
+            shock(x + 46, 315, t - duration, 73, theme.highlight);
         }
         return;
     }
@@ -150,14 +151,14 @@ void UI::reel(int index, int face, float x) {
     auto strip = [&](int n, int top, int bottom) {
         int y = top * 341 / 92, end = bottom * 341 / 92;
         if (end > y)
-            pic("dice/" + to_string(n) + ".png", x, 269 + top - (n == a ? shift : shift - 92), 92,
-                bottom - top, {0, y, 341, end - y});
+            pic(die(n, index), x, 269 + top - (n == a ? shift : shift - 92), 92, bottom - top,
+                {0, y, 341, end - y});
     };
     strip(a, shift, 92);
     strip(b, 0, shift);
-    gradient(x, 269, 92, 21, fade(bg, .84f), fade(bg, 0));
-    gradient(x, 340, 92, 21, fade(bg, 0), fade(bg, .84f));
-    box(x, 269, 92, 92, C::Transparent, violet, 2);
+    gradient(x, 269, 92, 21, fade(theme.bg, .84f), fade(theme.bg, 0));
+    gradient(x, 340, 92, 21, fade(theme.bg, 0), fade(theme.bg, .84f));
+    box(x, 269, 92, 92, C::Transparent, theme.glow, 2);
 }
 
 void UI::feedbackLayer() {
@@ -177,13 +178,23 @@ void UI::feedbackLayer() {
         float cp = now - f.cpAt;
         if (cp < .9f)
             text((f.cp > 0 ? "+" : "") + to_string(f.cp) + " CP", x + 220, 132 - 32 * cp, 21,
-                 fade(gold, 1 - cp / .9f), true);
-        sparks(x + 384, 78, now - f.statusAt, violet, .6f);
+                 fade(theme.highlight, 1 - cp / .9f), true);
+        sparks(x + 384, 78, now - f.statusAt, theme.glow, .6f);
+    }
+    auto &result = link.state["effectDice"];
+    if (!running && !result.empty() && now - spinStart < 1.7f) {
+        int n = result.size();
+        float x = 431 - 34 * n;
+        box(x - 8, 253, 68 * n + 12, 99, theme.bg, theme.highlight, 2);
+        text("效果骰", 431, 269, 15, theme.highlight, true, 0, true);
+        for (int i = 0; i < n; i++)
+            pic(die(result[i], -2), x + 68 * i, 282, 62, 62);
     }
     float time = now - playedAt;
     if (time < .85f && now - upgradeAt >= .85f) {
         float p = easeOut(time / .2f), end = unit((time - .55f) / .3f);
-        pic(card(featured), 365, 283 + 92 * (1 - p) - 130 * end, 137, 221, {}, int(255 * (1 - end)));
+        pic(card(featured, featuredBy), 365, 283 + 92 * (1 - p) - 130 * end, 137, 221, {},
+            int(255 * (1 - end)));
     }
     bool burst = now - burstAt < 1.1f;
     float t = now - max({turnAt, skillAt, burstAt});
@@ -202,15 +213,15 @@ void UI::feedbackLayer() {
                 slash.setPoint(1, {200 + 500 * s, y - 70 * s});
                 slash.setPoint(2, {200 + 495 * s, y - 70 * s + 5});
                 slash.setPoint(3, {320, y + 59});
-                slash.setFillColor(fade(burst ? teal : violet, 1 - t / .62f));
+                slash.setFillColor(fade(burst ? teal : theme.glow, 1 - t / .62f));
                 screen.draw(slash);
             }
         }
-        box(x - 172, 387, 344, 68, fade(bg, .94f * a));
-        box(x - 172, 387, 344, 2, fade(gold, a));
-        box(x - 172, 453, 344, 2, fade(gold, a));
-        text(title, x, 420, 29, fade(gold, a), true, 320, true);
-        sparks(435, 420, t, burst ? teal : gold, 1.7f);
+        box(x - 172, 387, 344, 68, fade(theme.bg, .94f * a));
+        box(x - 172, 387, 344, 2, fade(theme.highlight, a));
+        box(x - 172, 453, 344, 2, fade(theme.highlight, a));
+        text(title, x, 420, 29, fade(theme.highlight, a), true, 320, true);
+        sparks(435, 420, t, burst ? teal : theme.highlight, 1.7f);
     }
 }
 
@@ -221,20 +232,20 @@ void UI::token(const json &s, float x, float y, float size) {
     else {
         sf::CircleShape gem(size * .46f, 6);
         gem.setPosition(x, y);
-        gem.setFillColor(violet);
+        gem.setFillColor(theme.glow);
         screen.draw(gem);
-        text("◆", x + size * .46f, y + size * .46f, int(size * .44f), bg, true, 0, true);
+        text("◆", x + size * .46f, y + size * .46f, int(size * .44f), theme.bg, true, 0, true);
     }
 }
 void UI::tray(int i, float x) {
     auto &list = link.state["players"][i]["tray"];
     int count = list.size();
     bool hot = over(x, 27, 184, 80);
-    gradient(x, 27, 184, 80, C(12, 10, 27), C(39, 28, 62));
-    box(x, 27, 184, 80, C::Transparent, hot ? gold : lineColor, 1);
-    box(x + 4, 103, 176, 3, hot ? gold : violet);
-    text("状态托盘", x + 12, 45, 15, hot ? gold : soft, true);
-    text("展开  ›", x + 124, 45, 14, hot ? gold : soft);
+    gradient(x, 27, 184, 80, theme.bg, mixColor(theme.panel, theme.glow, 0.08f));
+    box(x, 27, 184, 80, C::Transparent, hot ? theme.highlight : theme.edge, 1);
+    box(x + 4, 103, 176, 3, hot ? theme.highlight : theme.glow);
+    text("状态托盘", x + 12, 45, 15, hot ? theme.highlight : soft, true);
+    text("展开  ›", x + 124, 45, 14, hot ? theme.highlight : soft);
     int visible = count > 3 ? 2 : count;
     for (int k = 0; k < visible; k++) {
         float left = x + 8 + 55 * k;
@@ -242,7 +253,7 @@ void UI::tray(int i, float x) {
         text(num(list[k]["count"]), left + 36, 85, 16, ink, true, 22);
     }
     if (count > 3)
-        text("+" + to_string(count - visible), x + 126, 80, 20, gold, true, 52);
+        text("+" + to_string(count - visible), x + 126, 80, 20, theme.highlight, true, 52);
     if (hot && clicked) {
         info = 8 + i;
         scroll = 0;
@@ -251,9 +262,9 @@ void UI::tray(int i, float x) {
 void UI::trayFull(int i) {
     auto &b = link.state["players"][i];
     auto &list = b["tray"];
-    gradient(242, 70, 956, 760, C(43, 31, 73), bg);
-    box(242, 70, 956, 760, C::Transparent, lineColor, 2);
-    text(str(b["name"]) + "  /  状态托盘", 292, 133, 32, gold, true);
+    gradient(242, 70, 956, 760, mixColor(theme.panel, theme.glow, 0.13f), theme.bg);
+    box(242, 70, 956, 760, C::Transparent, theme.edge, 2);
+    text(str(b["name"]) + "  /  状态托盘", 292, 133, 32, theme.highlight, true);
     text(to_string(list.size()) + " 项", 1060, 133, 21, soft);
     if (list.empty())
         text("当前没有生效的状态", 720, 420, 24, soft, false, 0, true);
@@ -264,7 +275,7 @@ void UI::trayFull(int i) {
         string id = str(s["id"]);
         json def = catalog.contains(id) ? catalog[id] : json::object();
         int y = 190 + (k - scroll) * 142;
-        box(283, y, 874, 124, panel);
+        box(283, y, 874, 124, theme.panel);
         token(s, 303, y + 21, 79);
         text(def.value("name", id), 408, y + 28, 23, ink, true, 500);
         text(num(s["count"]) + (s["max"] > 0 ? " / " + num(s["max"]) : "") + " 层", 1005, y + 28, 20, teal,
@@ -286,26 +297,26 @@ void UI::trayFull(int i) {
 }
 void UI::guide() {
     if (!zoom) {
-        text(link.state.is_null() ? "角色介绍    /    黑豹"
-             : opponent           ? "对方面板    /    黑豹"
-                                  : "我的面板    /    黑豹",
-             148, 62, 28, gold, true);
+        text((link.state.is_null() ? "角色介绍    /    "
+              : opponent           ? "对方面板    /    "
+                                   : "我的面板    /    ") +
+                 heroName[heroOf(link.state.is_null() ? 0 : viewing())],
+             148, 62, 28, theme.highlight, true);
         for (int i = 0; i < 2; i++) {
             int x = i ? 771 : 243;
             bool hot = over(x, 104, 386, 745);
-            pic(i ? "skills/skills.png" : "skills/introduce.png", x, 104, 386, 745);
-            box(x, 104, 386, 745, C::Transparent, hot ? gold : lineColor, hot ? 3 : 1);
+            pic(guidePath(i), x, 104, 386, 745);
+            box(x, 104, 386, 745, C::Transparent, hot ? theme.highlight : theme.edge, hot ? 3 : 1);
             text(i ? "状态与骰面   ·   点击放大" : "人物与常见问题   ·   点击放大", x + 193, 872, 17,
-                 hot ? gold : soft, true, 0, true);
+                 hot ? theme.highlight : soft, true, 0, true);
             if (hot && clicked) {
                 zoom = i + 1;
                 cardScroll = 0;
             }
         }
     } else {
-        pic(zoom == 1 ? "skills/introduce.png" : "skills/skills.png", 297, 0, 846, 900,
-            {0, cardScroll, 1481, 1575});
-        text("角色介绍", 55, 96, 26, gold, true);
+        pic(guidePath(zoom != 1), 297, 0, 846, 900, {0, cardScroll, 1481, 1575});
+        text("角色介绍", 55, 96, 26, theme.highlight, true);
         if (button("人物与常见问题", 46, 166, 209, 52, zoom == 1)) {
             zoom = 1;
             cardScroll = 0;
@@ -321,7 +332,7 @@ void UI::guide() {
             cardScroll = max(0, cardScroll - 600);
         if (button("向下", 1206, 530, 172, 48))
             cardScroll = min(1278, cardScroll + 600);
-        box(1154, 0, 4, 900, lineColor);
-        box(1154, cardScroll * 900.f / 2853, 4, 496, gold);
+        box(1154, 0, 4, 900, theme.edge);
+        box(1154, cardScroll * 900.f / 2853, 4, 496, theme.highlight);
     }
 }

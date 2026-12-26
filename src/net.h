@@ -1,32 +1,58 @@
 #pragma once
 #include "core/game.h"
 #include <SFML/Network.hpp>
+#include <array>
 #include <memory>
 #include <string>
 #include <chrono>
 
 struct Link {
 #ifdef PANTHER_TEST
-    static constexpr unsigned short port = 47827;
+    unsigned short port = 47827;
 #else
     static constexpr unsigned short port = 47826;
 #endif
-    static constexpr sf::Uint32 protocol = 0x42503106;
+    static constexpr sf::Uint32 protocol = 0x4250310C;
+    enum Pick { Browse = -10, Lock = -11, Unlock = -12 };
+    static constexpr int panther = 4, rosterSize = 8;
+    std::array<int, 2> cursor{panther, panther};
+    std::array<bool, 2> locked{};
+    bool selecting() const { return state.is_object() && state.value("selecting", false); }
+    json view(int seat) const {
+        if (game)
+            return game->view(seat);
+        return {{"selecting", true}, {"me", seat}, {"cursor", cursor}, {"locked", locked}};
+    }
+    void pick(int seat, int command, int id) {
+        if (command == Unlock)
+            locked[seat] = false;
+        else if (!locked[seat] && command == Browse && id >= 0 && id < rosterSize)
+            cursor[seat] = id;
+        else if (command == Lock && cursor[seat] == id && playable(id)) {
+            locked[seat] = true;
+            if (locked[0] && locked[1])
+                game = std::make_unique<Game>(cursor[0], cursor[1]);
+        }
+    }
     sf::TcpListener listener;
     sf::TcpSocket peer;
     std::unique_ptr<Game> game;
     json state;
     sf::Uint32 rev = 0;
+    // TCP 按序传输。房主主动同步的选人变化不能解除客端正在等待的操作。
+    sf::Uint32 requests = 0;
     bool host = false, waiting = false, online = false, pending = false;
     std::string error, ip;
     void close(std::string why = "") {
         peer.disconnect();
         listener.close();
         game.reset();
+        cursor.fill(panther);
+        locked.fill(false);
         state = nullptr;
         online = waiting = pending = host = false;
         error = why;
-        rev = 0;
+        rev = requests = 0;
     }
     void open() {
         close();
@@ -64,20 +90,24 @@ struct Link {
         return false;
     }
     void sync() {
-        state = game->view(0);
+        state = view(0);
         sf::Packet packet;
-        packet << protocol << ++rev << game->view(1).dump();
+        packet << protocol << ++rev << requests << view(1).dump();
         send(packet);
     }
     void move(int index, int mask = 0) {
         if (!online || pending)
             return;
         if (host) {
-            if (game->act(0, index, mask))
+            if (!game) {
+                pick(0, index, mask);
+                sync();
+            } else if (index >= 0 && game->act(0, index, mask))
                 sync();
         } else {
             sf::Packet packet;
             packet << protocol << rev << sf::Int32(index) << sf::Int32(mask);
+            ++requests;
             pending = send(packet);
         }
     }
@@ -87,7 +117,6 @@ struct Link {
             waiting = false;
             online = true;
             peer.setBlocking(false);
-            game = std::make_unique<Game>();
             sync();
         }
         if (!online)
@@ -116,18 +145,34 @@ struct Link {
                 close("操作包无效");
                 return;
             }
-            if (n == rev)
+            ++requests;
+            // 双方在选人阶段独立移动，允许另一端同时更新。
+            if (!game)
+                pick(1, index, mask);
+            else if (n == rev && index >= 0)
                 game->act(1, index, mask);
             sync();
         } else {
             std::string body;
-            if (!(packet >> body) || body.size() > 65536) {
+            sf::Uint32 acknowledged;
+            if (!(packet >> acknowledged >> body) || body.size() > 65536) {
                 close("局面包无效");
                 return;
             }
-            state = json::parse(body);
+            auto next = json::parse(body, nullptr, false);
+            if (!next.is_object() || !next.contains("me") || next["me"] != 1 ||
+                (next.contains("selecting")
+                     ? (next["selecting"] != true || !next.contains("cursor") || next["cursor"].size() != 2 ||
+                        !next.contains("locked") || next["locked"].size() != 2)
+                     : (!next.contains("heroes") || next["heroes"].size() != 2 || !next.contains("players") ||
+                        next["players"].size() != 2 || !next.contains("moves") ||
+                        !next["moves"].is_array()))) {
+                close("局面包无效");
+                return;
+            }
+            state = std::move(next);
             rev = n;
-            pending = false;
+            pending = acknowledged != requests;
         }
     }
 };

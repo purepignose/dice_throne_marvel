@@ -32,27 +32,51 @@ std::vector<Strings> skillmatch(const Strings &numbers, const Strings &symbols,
 
 #include "../core/game.h"
 using namespace std;
-vector<Strings> Game::matches() {
-    auto symbols = dice_id(faces, hero.d.diceface);
+vector<Strings> Game::rawMatches() {
+    if (heroes[active] != Panther) {
+        vector<Strings> out;
+        heroMoves(out);
+        return out;
+    }
+    const auto own = natural();
+    auto symbols = dice_id(own, hero.d.diceface);
+    // 借来的女巫骰可满足通配格，不能提供黑豹符号。
+    symbols.resize(faces.size(), "foreign");
     auto result = skillmatch(dice_textures(faces), symbols, hero.sd);
-    if (pile[active].has(24) && count(faces.begin(), faces.end(), 6) >= 3)
+    if (pile[active].has(24) && count(own.begin(), own.end(), 6) >= 3)
         result.push_back({"reflex", "1"});
     return result;
 }
 void Game::startAttack(int amount, Kind kind) {
+    if (phase == Over)
+        return;
+    // 黑豹在技能激活时达到动能上限，先单独结算爆发。被爆发击败的目标不再受攻击。
+    if (heroes[active] == Panther && !bursts.empty()) {
+        afterDamage([=] { startAttack(amount, kind); });
+        return;
+    }
+    if (heroes[active] == Widow && pile[active].upgrades.size() >= 5 && kind != Kind::Pure)
+        amount++;
+    if (kind == Kind::Normal && countStatus(1 - active, "web")) {
+        p[1 - active].lostStatus("web", 1);
+        kind = Kind::Undefendable;
+    }
     auto &hit = exchange.incoming[1 - active];
     hit = {amount, kind, true};
     DealDamage event(&p[active], &p[1 - active], amount, kindName[int(kind)]);
     event.preview = true;
     fireEvent(&event, false);
     hit.amount = event.cancelled ? 0 : event.amount;
-    note("攻击伤害 " + to_string(hit.amount) +
-         (kind == Kind::Normal ? "  可防御"
-          : ultimate           ? "  终极"
-                               : "  不可防御"));
+    note("攻击伤害 " + to_string(hit.amount) + "  " +
+         (kind == Kind::Normal ? "可防御" : kindName[int(kind)]));
     stage(Attack, active);
 }
 void Game::selectskill() {
+    if (heroes[active] != Panther) {
+        heroSkill();
+        return;
+    }
+    auto symbolsForPower = natural();
     auto &upgrades = pile[active];
     if (skill == "claw_strike") {
         if (upgrades.has(19))
@@ -68,11 +92,19 @@ void Game::selectskill() {
         gain(active, sub);
         startAttack(4 + 2 * sub + upgrades.has(22));
     } else if (skill == "heart_shaped_herb") {
-        armor(active);
-        gain(active, upgrades.has(20)
-                         ? count_if(faces.begin(), faces.end(), [](int f) { return f == 4 || f == 5; })
-                         : 3);
-        stage(After, active);
+        if (upgrades.has(20)) {
+            int n = count_if(symbolsForPower.begin(), symbolsForPower.end(),
+                             [](int f) { return f == 4 || f == 5; });
+            gain(active, n);
+            afterDamage([=] {
+                armor(active);
+                stage(After, active);
+            });
+        } else {
+            armor(active);
+            gain(active, 3);
+            stage(After, active);
+        }
     } else if (skill == "ancestral_power") {
         armor(active);
         gain(active, 2);

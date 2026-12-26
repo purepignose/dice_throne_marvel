@@ -1,4 +1,4 @@
-﻿# 编译产物
+# 编译产物
 *.exe
 *.o
 *.obj
@@ -30,3 +30,12 @@
 /opponent.png
 /defending.png
 /other-skill.png
+/selection.png
+/marvel-select.png
+/check-*.png
+
+/check-live-*.log
+/check-live-*.jsonl
+
+# Python cache
+__pycache__/

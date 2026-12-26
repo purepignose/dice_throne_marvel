@@ -7,7 +7,9 @@
 #endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#ifdef PANTHER_TEST
+#if defined(PANTHER_PLAYTEST)
+#include "../tests/playtest.inc"
+#elif defined(PANTHER_TEST)
 #include "../tests/check.cpp"
 #else
 int main() try {
