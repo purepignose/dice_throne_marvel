@@ -2,7 +2,7 @@
 using namespace std;
 
 // 依据卡框区分瞬时牌与其他行动。瞬时牌一旦开始结算就不再被打断。
-bool Game::isInstant(int h, int id) const {
+bool Game::isInstant(int h, int id) {
     if (id <= 18)
         return id >= 5 && id <= 9;
     switch (h) {

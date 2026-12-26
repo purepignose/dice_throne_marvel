@@ -48,6 +48,8 @@ void acceptHero(int h) {
         assert(!g.countStatus(0, "flare") && g.countStatus(0, "beam") == 1);
     }
     if (h == Thor) {
+        // Force a protection window on the second throw instead of depending on random draws.
+        g.pile[1].deck = {10, 3};
         g.gain(1, 7);
         g.hammer(0);
         assert(g.away[0] && g.p[1].hp == 49 && g.bursts.size() == 1 && g.countStatus(1, "hammer") == 1);
@@ -64,6 +66,10 @@ void acceptHero(int h) {
         g.skill = "slot0";
         g.sub = 5;
         g.heroSkill();
+        g.resume();
+        assert(g.actor == 1 && countMoves(-7) == 2);
+        assert(g.moves()[1].text.find("下次一定") != string::npos);
+        go(-7, 0);
         assert(g.exchange.incoming[1].amount == 8);
         g.skill = "slot1";
         g.sub = 0;
@@ -239,7 +245,7 @@ void acceptHero(int h) {
     for (int i = 0; i < 2; ++i) {
         Game b(h, i ? h : Panther);
         b.independent(0, 2);
-        assert(!b.p[0].getStatus(energy));
+        assert(b.p[0].getStatus(energy) == (h == Panther ? 1 : 0));
         for (int k = 0; k < 2400 && b.phase != Over; ++k) {
             int mv = autoMove(b);
             assert(mv >= 0 && b.act(b.actor, mv));
@@ -261,9 +267,13 @@ void acceptHero(int h) {
     rt.display();
     assert(rt.getTexture().copyToImage().saveToFile("check-" + folder[h] + ".png"));
     for (int slot = 0; slot < 9; ++slot) {
-        for (int level : {1, 2, 3}) {
-            auto help = abilityHelp(h, slot, level);
-            assert(!help.need.empty() && !help.effects.empty() && help.effects.size() <= 4);
+        if (h == Panther) {
+            assert(tilesBP[slot].need[0] && !tilesBP[slot].base.empty());
+        } else {
+            for (int level : {1, 2, 3}) {
+                auto help = abilityHelp(h, slot, level);
+                assert(!help.need.empty() && !help.effects.empty() && help.effects.size() <= 4);
+            }
         }
         u.skillDetail(slot, 0, true);
         u.skillDetail(slot, 1, false);
@@ -277,8 +287,9 @@ void acceptHero(int h) {
         assert(rt.getTexture().copyToImage().saveToFile("check-detail-" + folder[h] + ".png"));
         l.state = match.view(0);
     }
-    for (int id = 19; id < 19 + int(kits[h].cards.size()); id++) {
-        assert(u.textures[u.card(id)].getSize().x > 0);
+    int lastCard = h == Panther ? 33 : 18 + int(kits[h].cards.size());
+    for (int id = 19; id <= lastCard; id++) {
+        assert(u.texture(u.card(id)).getSize().x > 0);
         Game test(h, h);
         test.pile[1].hand.clear();
         test.pile[0].hand = {id};

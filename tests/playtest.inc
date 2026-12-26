@@ -55,7 +55,7 @@ int main(int argc, char **argv) try {
             frame();
             if (!l.selecting()) {
                 json pub = j;
-                for (auto field : {"hand", "moves", "me", "intel", "extra"})
+                for (auto field : {"hand", "moves", "me", "intel", "extra", "cardBlocks"})
                     pub.erase(field);
                 trace << last << " " << pub.dump() << endl;
                 ++seen;
@@ -110,8 +110,8 @@ int main(int argc, char **argv) try {
             x = 1100;
             y = 580;
         } else if (g == 0) {
-            x = 1270;
-            y = 594;
+            x = u.info == 13 ? 865 : 1270;
+            y = u.info == 13 ? 522 : 594;
         } else if (g == -4) {
             x = 810;
             y = 752;
@@ -126,8 +126,25 @@ int main(int argc, char **argv) try {
                 x = 425;
                 y = 515;
             } else if (title.find("幻象 · 从左") == 0) {
-                x = 400 + 466 * (k % 2);
-                y = 505 + 79 * (k / 2);
+                int order[] = {0, 1, 2};
+                for (int i = 0; i < k; i++)
+                    next_permutation(order, order + 3);
+                for (int i = 0; i < 2; i++) {
+                    if (u.illusionOrder[i] == order[i])
+                        continue;
+                    int target = find(u.illusionOrder, u.illusionOrder + 3, order[i]) - u.illusionOrder;
+                    frame(428 + 292 * i, 400);
+                    u.drop = {428.f + 292 * target, 400};
+                    u.released = true;
+                    frame();
+                }
+                x = 720;
+                y = 730;
+            } else if (title.find("幻象 · 是否推荐") == 0) {
+                if (k)
+                    frame(428 + 292 * (k - 1), 400);
+                x = 720;
+                y = 730;
             } else if (title.find("选择幻象") == 0) {
                 x = k == 3 ? 720 : 420 + 293 * k;
                 y = k == 3 ? 744 : 680;
@@ -143,7 +160,7 @@ int main(int argc, char **argv) try {
                 auto hand = j["hand"].get<Cards>();
                 int pos = find(hand.begin(), hand.end(), g) - hand.begin();
                 if (pos / 10 != u.handPage) {
-                    x = pos / 10 > u.handPage ? 116 : 62;
+                    x = pos / 10 > u.handPage ? 138 : 50;
                     y = 837;
                 } else {
                     x = 230 + (pos % 10) * 124;
@@ -164,8 +181,18 @@ int main(int argc, char **argv) try {
                     y = 758;
                 }
             } else {
-                x = 775 + 260 * (k % 2);
-                y = 265 + (k / 2) * 70;
+                bool split = j["phase"] != Discard || any_of(m.begin(), m.end(), [&](const json &opt) {
+                    return opt[0] == g && opt[2] != -1;
+                });
+                if (choice[2] == -1 && split) {
+                    x = 1060;
+                    y = 792;
+                } else {
+                    if (split && k && m[best - k][2] == -1)
+                        --k;
+                    x = 775 + 260 * (k % 2);
+                    y = 265 + (k / 2) * 70;
+                }
             }
         }
         log << last << " " << j["turn"] << " " << j["phase"] << " " << title << " " << choice << " " << x

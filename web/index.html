@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="assets/charactors/black_panther/dice/6.webp"><title>漫威骰斗 · Dice Throne</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="lobby">
+  <div class="art" aria-hidden="true"><div></div><div></div><div></div></div>
+  <section class="menu">
+    <header><b>MARVEL</b> DICE THRONE</header>
+    <h1>漫威骰斗</h1>
+    <p class="subtitle">八位英雄　/　双人对战</p>
+    <fieldset id="modes" disabled>
+      <button id="create" class="primary">创建房间 <span>＋</span></button>
+      <button id="join">加入房间 <span>↗</span></button>
+      <div class="row"><button id="local">同机双窗口</button><button id="solo">单人练习</button></div>
+    </fieldset>
+    <p id="status" role="status">正在载入游戏引擎…</p>
+  </section>
+</main>
+<dialog id="dialog">
+ <button id="cancel" aria-label="关闭">×</button>
+ <h2 id="title"></h2><p id="hint"></p>
+ <div id="rooms" hidden>
+   <input id="code" type="text" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="8 位房间号" aria-label="房间号">
+   <div class="row" id="share"><button id="copyCode">复制房间号</button><button id="copyLink">复制邀请链接</button></div>
+   <p id="roomMessage" role="status"></p>
+   <button id="connect" class="primary">加入房间</button>
+   <button id="manual">无法连接？改用手动交换连接码</button>
+ </div>
+ <div id="classic">
+ <p id="network"><label><input type="checkbox" id="stun" checked> 使用 Google STUN 获取公网地址</label></p>
+ <div id="bots" hidden><label>练习对手 <select id="bot"></select></label></div>
+ <div id="outbox" hidden><textarea readonly id="outgoing" aria-label="发给朋友的连接码"></textarea>
+ <button id="copy">复制连接码</button></div>
+ <textarea id="incoming" hidden spellcheck="false" placeholder="在这里粘贴朋友发来的连接码" aria-label="对方的连接码"></textarea>
+ <p id="note" role="status"></p>
+ <button class="primary" id="next">继续</button>
+ </div>
+</dialog>
+<section id="game" hidden>
+ <canvas width="1440" height="900" tabindex="0" aria-label="漫威骰斗游戏画面"></canvas>
+ <div id="controls"><button id="full">全屏</button><button id="exit">退出</button></div>
+</section>
+<script src="render.js"></script><script src="vendor/peerjs.min.js"></script><script src="rooms.js?v=2"></script><script src="app.js?v=6"></script>
+</body></html>

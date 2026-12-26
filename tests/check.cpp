@@ -27,7 +27,85 @@ int autoMove(Game &g) {
         k = option(g, 0);
     return k < 0 ? 0 : k;
 }
+void cardGuidanceChecks() {
+    int checked = 0;
+    for (int h = 0; h < 8; ++h) {
+        Game g(h, Panther);
+        g.active = g.actor = g.roller = 0;
+        g.pile[0].hand.clear();
+        g.p[0].cp = 9;
+        g.faces = {2, 2, 2, 2, 2};
+        int last = h == Panther ? 33 : 18 + int(kits[h].cards.size());
+        for (int id = 1; id <= last; ++id) {
+            auto guide = cardGuide(h, id);
+            assert(!guide.timing.empty() && !guide.detail.empty());
+            g.pile[0].hand.push_back(id);
+            ++checked;
+        }
+        for (auto phase : {Main, Roll, Declare, Extra, Attack, Defense, Final, After, Discard}) {
+            g.stage(phase, 0);
+            auto j = g.view(0);
+            assert(!g.view(1).contains("cardBlocks"));
+            for (int id : g.pile[0].hand) {
+                bool play = false;
+                for (auto &m : j["moves"])
+                    if (m[0] == id && m[2] != -1)
+                        play = true;
+                assert(play != j["cardBlocks"].contains(to_string(id)));
+                if (!play)
+                    assert(!str(j["cardBlocks"][to_string(id)]).empty());
+            }
+            if (phase == Roll)
+                assert(str(j["cardBlocks"]["14"]).find("点数不同") != string::npos);
+        }
+        g.stage(Main, 0);
+        if (h == Captain) {
+            g.p[0].cp = 0;
+            assert(g.view(0)["cardBlocks"]["27"] == "费用不足，还差 1 CP。");
+        }
+        if (h == Doctor) {
+            g.flags[0]["prepared"] = 1;
+            assert(str(g.view(0)["cardBlocks"]["19"]).find("已准备") != string::npos);
+        }
+        if (h == Thor) {
+            g.pile[0].upgrades.insert(20);
+            assert(str(g.view(0)["cardBlocks"]["19"]).find("更高等级") != string::npos);
+        }
+    }
+    assert(checked == 265);
+    cout << checked << " card guides and 9 phase checks passed" << endl;
+}
 void rules() {
+    cardGuidanceChecks();
+    for (int defender : {0, 1}) {
+        Game t;
+        int attacker = 1 - defender;
+        t.active = t.roller = attacker;
+        t.pile[attacker].hand.clear();
+        t.pile[defender].hand = {13, 10};
+        t.p[defender].cp = 3;
+        t.faces = {1, 2, 3, 4, 5};
+        t.stage(Roll, attacker);
+        assert(t.act(attacker, option(t, -2)) && t.phase == Declare && t.actor == defender);
+        assert(option(t, 10) < 0 && option(t, 13, 0) >= 0);
+        assert(t.act(defender, option(t, 13, 0)));
+        assert(t.changed && t.faces[0] != 1 && t.p[defender].cp == 1);
+        t.stage(Defense, defender);
+        t.exchange.incoming[defender] = {8, Kind::Normal, true};
+        t.faces = {4, 4, 4};
+        assert(option(t, 10) < 0);
+        auto pass = [&] { assert(t.act(t.actor, option(t, 0))); };
+        pass();
+        pass();
+        assert(t.phase == Final && t.actor == attacker);
+        pass();
+        assert(t.actor == defender && option(t, 10, defender) >= 0);
+        assert(t.act(defender, option(t, 10, defender)));
+        assert(t.p[defender].cp == 0 && t.exchange.incoming[defender].total() == 2);
+        pass();
+        pass();
+        assert(t.p[defender].hp == 48);
+    }
     Game g;
     g.faces = {1, 4, 4, 4, 6};
     assert(g.matches().size() == 1 && g.matches()[0][0] == "heart_shaped_herb");

@@ -83,6 +83,13 @@ string UI::prompt() {
             return "等待对方将手牌出售至 6 张。";
         }
     }
+    if (mine && j["extra"] == 0 && !j["burst"] && j["rolling"] == 0) {
+        if (has(13) && (phase == Declare || phase == Defense || phase == Roll || phase == Extra))
+            return j["roller"] == j["me"] ? "可点「惊不惊喜」改一颗骰子，再继续操作。"
+                                           : "确认前可点「惊不惊喜」修改对方的一颗骰子。";
+        if (has(10) && phase == Final)
+            return "扣血前可点「下次一定」选择玩家，防止最多 6 点伤害。";
+    }
     if (has(-6) && !running && !j["burst"].get<bool>())
         return "点击面板上的「英雄行动」查看可用效果，或继续当前阶段。";
     if (j["extra"] != 0)
@@ -144,7 +151,7 @@ void UI::phaseHeader() {
     auto &j = link.state;
     int phase = j["phase"], me = j["me"];
     bool own = j["active"] == me, can = j["actor"] == me;
-    const char *labels[] = {"主要 I", "进攻", "响应", "防御", "结算", "主要 II", "弃牌"};
+    const char *labels[] = {"主要 I", "进攻投掷", "响应", "防御投掷", "伤害结算", "主要 II", "弃牌"};
     const int stepFor[] = {0, 1, 2, 2, 2, 3, 4, 5, 6, 7};
     int step = stepFor[phase];
     C accent = can ? teal : theme.highlight;
@@ -167,18 +174,22 @@ void UI::phaseHeader() {
         name = "效果投骰";
     else if (j["rolling"] != 0)
         name = "卡牌投骰";
+    else if (phase >= Roll && phase <= Final) {
+        const char *windows[] = {"进攻", "技能响应", "额外骰", "攻击修正", "防御", "伤害结算"};
+        name = string("投掷阶段 · ") + windows[phase - Roll];
+    }
     text(name, 885, 205, 26, ink, true, 175);
-    text("第 " + num(j["turn"]) + " 回合 · " + (own ? "我方" : "对方"), 1063, 205, 17, soft, true, 176);
+    text("第 " + num(j["turn"]) + " 回合 · " + (own ? "我方" : "对方"), 1084, 205, 17, soft, true, 148);
     text(can ? "轮到你操作" : "等待对方", 1320, 205, 20, accent, true, 154, true);
-    text(prompt(), 886, 244, 19, can ? ink : soft, false, 513);
+    text(prompt(), 886, 244, 19, can ? ink : soft, can, 513);
 }
 
 void UI::phaseTip() {
     static const char *help[] = {"主要阶段 I   ·   先手首回合跳过收入。可以升级、出牌或出售手牌。",
-                                 "进攻   ·   投五颗骰子，点骰保留。通常可投三次，选择一个技能。",
-                                 "响应   ·   双方可以出牌。骰面被改后，可重选技能或使用剩余投掷。",
-                                 "防御   ·   普通攻击才投防御骰。按英雄防御能力结算。",
-                                 "结算   ·   可使用战甲或减伤牌。确认后双方同时扣血。",
+                                 "进攻投掷   ·   停骰后可用改骰牌，再选技能。",
+                                 "技能响应   ·   确认技能前还能改进攻骰。攻击修正时不能再改。",
+                                 "防御投掷   ·   确认防御前可改骰，减伤牌留到伤害结算。",
+                                 "伤害结算   ·   仍属投掷阶段。先用减伤牌，再确认扣血。",
                                  "主要阶段 II   ·   再次出牌、升级或出售卡牌，之后结束回合。",
                                  "弃牌   ·   超过六张时需卖牌，每张换一点 CP。符合上限自动跳过。"};
     for (int i = 0; i < 7; i++)

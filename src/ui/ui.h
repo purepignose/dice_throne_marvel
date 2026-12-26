@@ -17,6 +17,11 @@ struct UI {
     sf::Texture &texture(const std::string &path);
     sf::Vector2f mouse{-1, -1};
     bool clicked = false, focus = false, leaving = false;
+    bool released = false;
+    sf::Vector2f drop, grab;
+    int drag = -1, swapFrom = -1, suggestion = -1, previewSeat = -1;
+    int illusionOrder[3] = {0, 1, 2};
+    void arrangeIllusions(bool recommend);
     int chosenDie = -1, preview = -1;
     void dieGlow(float x, float y, int size, bool chosen, bool hover);
     int mask = 0, selected = 0, page = 0, scroll = 0, info = 0, action = -1, handPage = 0;
@@ -43,6 +48,7 @@ struct UI {
     void shock(float x, float y, float age, float radius, sf::Color tint);
     int slotFor(const std::string &id);
     bool upgraded(int slot, bool ownOnly = false);
+    bool upgradedFor(int slot, int seat);
     GameAudio audio;
     bool opponent = false;
     float switchedAt = -10;
