@@ -42,3 +42,12 @@ canvas{width:min(100vw,160dvh);height:auto;aspect-ratio:8/5;touch-action:none;ou
 @media(max-height:560px){.menu{margin:10px 0 10px 5vw;width:34vw}fieldset{margin-top:15px;gap:6px}fieldset button,fieldset>button{padding:7px 12px}h1{margin:6px 0}#status{margin:5px 0}}
 
 #network{font-size:14px;color:#ccc5db;margin:12px 0}
+
+#code{display:block;width:100%;margin:20px 0 14px;background:#0c0c16;border:1px solid #625b79;border-radius:5px;padding:15px 0;text-align:center;color:var(--gold);font:800 clamp(25px,6vw,40px) monospace;letter-spacing:.13em}
+#code::placeholder{font:500 19px system-ui;letter-spacing:.1em}
+#code:focus{outline:2px solid var(--gold)}
+#share button{font-size:16px;padding:12px 5px}
+#roomMessage{margin:18px 0;font-size:15px;color:#ffdf8c;line-height:1.65;overflow-wrap:anywhere}
+#connect,#manual{width:100%;font-size:17px}
+#manual{margin-top:10px;border:0;background:transparent;font-size:14px;color:#cbc6dc}
+#manual:hover{color:var(--gold);background:#222032}

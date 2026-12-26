@@ -10,7 +10,9 @@ tmp = web / ".build"
 out.mkdir(exist_ok=True)
 tmp.mkdir(exist_ok=True)
 shutil.copy2("NOTICE.txt",out/"NOTICE.txt")
-for name in ("index.html","app.js","render.js","style.css"):
+shutil.copytree(web/"vendor", out/"vendor", dirs_exist_ok=True)
+(out/".nojekyll").touch()
+for name in ("index.html","rooms.js","app.js","render.js","style.css"):
     shutil.copy2(web/name,out/name)
 
 def images():

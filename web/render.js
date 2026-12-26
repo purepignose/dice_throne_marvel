@@ -24,7 +24,7 @@ const Arena={
         this.art=await r.json();
         // Pixel access is synchronous only for the small dice sheets.
         await Promise.all(Object.keys(this.art).filter(k=>/\/art\/dice\./.test(k))
-            .map(k=>this.items[this.asset(k)].img.decode()));
+            .map(k=>this.items[this.asset(k)].ready));
     },
     asset(path){
         const parts=[];
@@ -33,9 +33,22 @@ const Arena={
         if(this.keys.has(key))return this.keys.get(key);
         if(!this.art[key]){console.error('Missing texture',key);return 0;}
         const [w,h,file]=this.art[key],img=new Image();
-        img.onerror=()=>this.fail('无法加载 '+file);
-        img.src=file;
-        const id=this.items.push({w,h,img})-1;
+        const ready=new Promise((resolve,reject)=>{
+            let retries=0;
+            img.onload=resolve;
+            img.onerror=()=>{
+                if(++retries<=3){
+                    setTimeout(()=>{img.src=file+'?retry='+retries;},300*retries);
+                }else{
+                    reject(Error('无法加载 '+file));
+                    if(playing)console.warn('资源暂不可用',file);
+                }
+            };
+            img.src=file;
+        });
+        // Non-dice textures stream in after the connection is up. Never end a match on image failure.
+        ready.catch(()=>{});
+        const id=this.items.push({w,h,img,ready})-1;
         this.keys.set(key,id);
         return id;
     },

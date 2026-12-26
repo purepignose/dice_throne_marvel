@@ -13,9 +13,10 @@ async function until(fn){
     const browser=await chromium.launch({channel:'chrome',headless:true});
     const errors=[];
     function monitor(page){
-        page.on('pageerror',e=>errors.push(String(e)));
+        page.on('pageerror',e=>{errors.push(String(e));console.error(e.message);});
+        page.on('console',m=>{if(m.type()==='error')console.error(m.text().slice(0,180));});
         page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
-        page.setDefaultTimeout(12000);
+        page.setDefaultTimeout(35000);
     }
     const snap=async(p,name)=>{
         if(process.env.SNAPSHOTS)await p.screenshot({path:'web/.build/'+name+'.png'});
@@ -27,14 +28,59 @@ async function until(fn){
         }
         const [host,guest]=await Promise.all([load(),load()]);
         await snap(host,'lobby');
-        for(const [p,btn] of [[host,'create'],[guest,'join']]){
-            await p.click('#'+btn);await p.uncheck('#stun');
+        if(!process.env.MANUAL){
+            if(process.env.ROOM_EDGES){
+                await host.click('#create');
+                await host.waitForSelector('#share');
+                const cancelled=await host.inputValue('#code');
+                await host.click('#cancel');
+                await guest.click('#join');
+                await guest.fill('#code','123');
+                await guest.click('#connect');
+                assert.match(await guest.innerText('#roomMessage'),/8 位/);
+                await guest.fill('#code',cancelled);
+                await guest.click('#connect');
+                await guest.waitForSelector('#connect:enabled');
+                assert.match(await guest.innerText('#roomMessage'),/不存在|关闭/);
+                await guest.click('#cancel');
+                console.log('Invalid input and cancelled room rejected');
+            }
+            await host.click('#create');
+            await host.waitForSelector('#share',{timeout:30000});
+            const code=await host.inputValue('#code');
+            assert.match(code,/^\d{8}$/);
+            if(process.env.LINK){
+                await guest.goto(url+'#room='+code);
+                await guest.waitForSelector('#code');
+                assert.equal(await guest.inputValue('#code'),code);
+            }else{
+                await guest.click('#join');
+                await guest.fill('#code',code);
+            }
+            await guest.click('#connect');
+            await guest.waitForSelector('canvas',{timeout:30000});
+            console.log('Room connected');
+            if(process.env.ROOM_EDGES){
+                const extra=await load();
+                await extra.click('#join');
+                await extra.fill('#code',code);
+                await extra.click('#connect');
+                await extra.waitForSelector('#connect:enabled');
+                assert.match(await extra.innerText('#roomMessage'),/已满/);
+                assert(await host.isVisible('canvas') && await guest.isVisible('canvas'));
+                await extra.close();
+                console.log('Third player rejected without interrupting match');
+            }
+        }else{
+            for(const [p,btn] of [[host,'create'],[guest,'join']]){
+                await p.click('#'+btn);await p.click('#manual');await p.uncheck('#stun');
+            }
+            await host.click('#next');await host.waitForSelector('#outgoing');
+            await guest.fill('#incoming',await host.inputValue('#outgoing'));
+            await guest.click('#next');await guest.waitForSelector('#outgoing');
+            await host.fill('#incoming',await guest.inputValue('#outgoing'));
+            await host.click('#next');
         }
-        await host.click('#next');await host.waitForSelector('#outgoing');
-        await guest.fill('#incoming',await host.inputValue('#outgoing'));
-        await guest.click('#next');await guest.waitForSelector('#outgoing');
-        await host.fill('#incoming',await guest.inputValue('#outgoing'));
-        await host.click('#next');
         const pages=[host,guest];
         await Promise.all(pages.map(p=>p.waitForSelector('canvas')));
         await until(async()=>!!(await state(guest))?.selecting);

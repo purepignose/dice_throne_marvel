@@ -11,6 +11,7 @@ function teardown(){
     generation++;
     const old=transport;
     transport=null;
+    closeRoom();
     old?.close();peer?.close();peer=null;
 }
 Arena.leave=()=>{
@@ -152,6 +153,7 @@ function decode(type){
 }
 function openDialog(mode){
     teardown();Arena.unlock();role=mode;
+    $('rooms').hidden=true;$('classic').hidden=false;
     const bot=mode==='solo',host=mode==='create';
     $('title').textContent=bot?'单人练习':host?'创建对战':'加入对战';
     $('hint').textContent=bot?'选择对手，再进入选人界面。':host?'先生成邀请码，再和朋友交换连接码。只发给信任的玩家，连接码可能包含网络地址。':'粘贴房主的邀请码，生成回执码后发回给房主。只与信任的玩家交换。';
@@ -161,9 +163,11 @@ function openDialog(mode){
     $('outbox').hidden=true;$('copy').textContent='复制连接码';
     $('next').hidden=$('next').disabled=false;
     $('next').textContent=bot?'进入选人':host?'生成邀请码':'生成回执码';
-    dialog.showModal();
+    if(!dialog.open)dialog.showModal();
 }
-for(const mode of ['solo','create','join'])$(mode).onclick=()=>openDialog(mode);
+$('solo').onclick=()=>openDialog('solo');
+$('create').onclick=()=>openRoom(true);
+$('join').onclick=()=>openRoom(false);
 $('next').onclick=async()=>{
     if(role==='solo'){play(2);return;}
     $('next').disabled=true;
@@ -210,8 +214,16 @@ const engine=new Promise((resolve,reject)=>{
     const script=document.createElement('script');script.src='game.js';script.onerror=reject;
     document.body.append(script);
 });
+function followInvite(){
+    if(playing || $('modes').disabled || !/^#room=\d{8}$/.test(location.hash))return;
+    const code=location.hash.slice(6);
+    history.replaceState(null,'',location.pathname+location.search);
+    openRoom(false,code);
+}
+window.addEventListener('hashchange',followInvite);
 Promise.all([engine,Arena.prepare()]).then(()=>{
     $('status').textContent='局域网与互联网直连　·　建议横屏游玩';
     $('modes').disabled=false;
+    followInvite();
     if(/^#local=[a-f0-9-]{36}$/.test(location.hash))localRoom(location.hash.slice(7),false);
 }).catch(err=>{console.error(err);$('status').textContent='加载失败，请通过 HTTP 服务打开游戏并刷新。';});
