@@ -109,6 +109,8 @@ struct Game {
         Task second;
         int previewSeat = -1;
         std::string skill;
+        std::string spend;
+        int quantity = 0, card = 0, damage = -1, halves = 0, prevent = 0;
     };
     struct Decision {
         int who;
@@ -116,7 +118,7 @@ struct Game {
         std::vector<Option> options;
     };
     std::deque<Decision> pending;
-    std::vector<std::pair<std::string, Task>> actions;
+    std::vector<Option> actions;
     std::array<int, 2> heroes;
     int lastPlayer = 0;
     std::map<std::string, int> flags[2];
@@ -150,7 +152,12 @@ struct Game {
     int straight();
     void counter(int i, int n);
     void finalise();
-    void offer(std::string name, Task run) { actions.emplace_back(name, run); }
+    void offer(std::string name, Task run) { actions.push_back({name, run}); }
+    void offerCost(std::string key, int n, std::string name, Task run) {
+        offer(name, run);
+        actions.back().spend = key;
+        actions.back().quantity = n;
+    }
     void cardOptions(int id, std::vector<Move> &out);
     bool canPlay(int i);
     std::function<void(Cards)> rollDone;
@@ -228,6 +235,8 @@ struct Game {
     Cards book[2];
     bool bound[2]{};
     int upkeepDelta[2]{};
+    int sideBase = 0;
+    Hit maintenanceHit[2];
     bool maintaining = false;
     Cards upkeepEffects;
     void continueMaintenance(int i);
@@ -288,6 +297,11 @@ struct Game {
     Exchange exchange;
     std::deque<int> bursts;
     std::deque<std::string> log;
+    std::deque<json> history;
+    int eventNumber = 0;
+    int sold = 0;
+    json forecast(const Move &m);
+    void reportHit(int seat, int hp, const Hit &hit, int healing, std::string type);
     Game(int left = Panther, int right = Panther);
     // Pending callbacks refer to their owning match.
     Game(const Game &) = delete;

@@ -46,6 +46,9 @@ void UI::observe() {
     auto &j = link.state;
     audio.sync(prior, j);
     if (j.is_null()) {
+        pinned = -1;
+        flights.clear();
+        castAt = saleAt = -10;
         opponent = false;
         prior = nullptr;
         spinBits = running = 0;
@@ -59,6 +62,7 @@ void UI::observe() {
         return;
     }
     if (!prior.is_null()) {
+        trackChanges();
         for (int i = 0; i < 2; i++) {
             auto &player = j["players"][i];
             auto &prev = prior["players"][i];
@@ -181,6 +185,8 @@ void UI::feedbackLayer() {
                  fade(theme.highlight, 1 - cp / .9f), true);
         sparks(x + 384, 78, now - f.statusAt, theme.glow, .6f);
     }
+    signature();
+    motion();
     auto &result = link.state["effectDice"];
     if (!running && !result.empty() && now - spinStart < 1.7f) {
         int n = result.size();
@@ -192,13 +198,14 @@ void UI::feedbackLayer() {
     }
     float time = now - playedAt;
     if (time < .85f && now - upgradeAt >= .85f) {
-        float p = easeOut(time / .2f), end = unit((time - .55f) / .3f);
-        pic(card(featured, featuredBy), 365, 283 + 92 * (1 - p) - 130 * end, 137, 221, {},
+        float p = easeOut(time / .34f), end = unit((time - .55f) / .3f);
+        pic(card(featured, featuredBy), playX + (365 - playX)*p, playY + (283-playY)*p - 130 * end,
+            117 + 20*p, 189 + 32*p, {},
             int(255 * (1 - end)));
     }
     bool burst = now - burstAt < 1.1f;
     float t = now - max({turnAt, skillAt, burstAt});
-    if (t < 1.1f) {
+    if (t < 1.1f && now - castAt >= 1.1f) {
         string title = burst                                      ? "动能爆发"
                        : skillAt > turnAt                         ? announced
                        : link.state["active"] == link.state["me"] ? "你的回合"
@@ -344,3 +351,5 @@ void UI::guide() {
         box(1154, cardScroll * 900.f / 2853, 4, 496, theme.highlight);
     }
 }
+
+#include "motion.inc"

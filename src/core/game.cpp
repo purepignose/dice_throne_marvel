@@ -41,8 +41,22 @@ Game::Game(int left, int right) : heroes{left, right} {
 }
 void Game::note(string line) {
     log.push_front(line);
-    if (log.size() > 50)
+    ++eventNumber;
+    history.push_front(json::array({turn, maintaining ? -1 : int(phase), active}));
+    if (log.size() > 120) {
         log.pop_back();
+        history.pop_back();
+    }
+}
+void Game::reportHit(int seat, int hp, const Hit &hit, int healing, string type) {
+    // The survivor pointer now references post-hit HP. Use the saved value
+    // so a lethal hit stopped at 1 HP still shows the damage actually dealt.
+    int damage = hit.total(hp);
+    note(p[seat].name + "  " + type + "   " + to_string(damage) + " 点");
+    auto detail = hit.breakdown(hp);
+    if (healing) detail += "   同时治疗 +" + to_string(healing);
+    history.front().push_back({{"seat", seat}, {"before", hp}, {"after", p[seat].hp},
+                               {"absorbed", max(0, hit.amount - damage)}, {"detail", detail}});
 }
 void Game::draw(int i, int n) {
     auto &a = pile[i];
@@ -126,11 +140,15 @@ void Game::resolve() {
         int target = 1 - bursts.front();
         bursts.pop_front();
         int damage = burstTotal();
+        Hit burst{5, Kind::Undefendable, false};
+        burst.block(5 - burstDamage, "抵挡");
+        burst.halves = burstHalves;
+        int hp = p[target].hp;
         burstDamage = 5;
         burstHalves = 0;
         flags[target].erase("burstAgile");
         fireEvent(new DealDamage(nullptr, &p[target], damage, "不可防御"));
-        note(p[target].name + "受到爆发伤害 " + to_string(damage));
+        reportHit(target, hp, burst, 0, "爆发伤害");
         if (finished())
             return;
         if (damage && heroes[target] == Panther)
@@ -138,11 +156,16 @@ void Game::resolve() {
         stage(phase, phase == Defense ? 1 - active : active);
         return;
     }
+    auto original = exchange;
+    int hp[] = {p[0].hp, p[1].hp};
     for (auto &h : exchange.incoming)
         h.settle();
     exchange.apply(p);
-    note("房主损失 " + to_string(exchange.incoming[0].amount) + "   挑战者损失 " +
-         to_string(exchange.incoming[1].amount));
+    for (int i : {active, 1 - active}) {
+        const auto &hit = original.incoming[i];
+        if (hit.amount || hit.base > 0 || original.healing[i])
+            reportHit(i, hp[i], hit, original.healing[i], hit.attack ? kindName[int(hit.kind)] + "伤害" : "反击伤害");
+    }
     if (finished())
         return;
     for (int i : {active, 1 - active}) {
@@ -285,7 +308,7 @@ vector<Move> Game::moves() {
     }
     if (!bursts.empty() && actor != bursts.front() && burstTotal() && countStatus(actor, "agile")) {
         int a = actor;
-        offer("敏捷 · 掷 1–3 防止一半爆发伤害", [=] {
+        offerCost("agile", 1, "敏捷 · 掷 1–3 防止一半爆发伤害", [=] {
             p[a].lostStatus("agile", 1);
             rollFor(a, 1, [=](Cards v) {
                 flags[a]["burstAgile"] = v[0];
@@ -354,7 +377,7 @@ bool Game::act(int who, int index, int mask) {
             return false;
         activated = false;
         stopped = spinning;
-        played = 0;
+        played = sold = 0;
         declared.clear();
         int count = 0;
         for (int bits = stopped; bits; bits &= bits - 1)
@@ -393,7 +416,7 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
     effectDice.clear();
     illusionResult = illusionIndex = -1;
     activated = false;
-    spinning = played = held = 0;
+    spinning = played = sold = held = 0;
     declared.clear();
     if (m.group == 0 && inReply()) {
         finishReply();
@@ -457,7 +480,7 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
     if (m.group == -3) {
         fireEvent(new LoseStatus(&p[actor], suit, 1));
         if (bursts.empty())
-            exchange.incoming[actor].blocked += 3;
+            exchange.incoming[actor].block(3, "振金战甲");
         else
             burstDamage = max(0, burstDamage - 3);
         note(p[actor].name + "消耗振金战甲");
@@ -476,6 +499,7 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
 }
 
 #include "card_block.inc"
+#include "forecast.inc"
 
 json Game::view(int who) {
     json j = {{"effectDice", effectDice},
@@ -509,6 +533,10 @@ json Game::view(int who) {
               {"passes", passes},
               {"rolls", phase == Defense ? defRolls : rolls},
               {"log", log},
+              {"history", history},
+              {"eventNumber", eventNumber},
+              {"sold", sold},
+              {"ultimate", ultimate},
               {"result", result},
               {"hand", pile[who].hand},
               {"rolling", rollingCard},
@@ -574,6 +602,11 @@ json Game::view(int who) {
                 const auto &list = seals[m.x];
                 if (m.y - 1000 < int(list.size()))
                     option.push_back({{"seat", m.x}, {"skill", next(list.begin(), m.y - 1000)->first}});
+            }
+            auto preview = forecast(m);
+            if (!preview.empty()) {
+                if (option.size() == 4) option.push_back(json::object());
+                option[4]["forecast"] = preview;
             }
             j["moves"].push_back(option);
         }

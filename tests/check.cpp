@@ -77,6 +77,26 @@ void cardGuidanceChecks() {
 }
 void rules() {
     cardGuidanceChecks();
+    {
+        Game test(Thor, Loki);
+        test.active = 0;
+        test.p[1].hp = 7;
+        auto &hit = test.exchange.incoming[1];
+        hit = {15, Kind::Normal, true};
+        hit.survivor = &test.p[1];
+        test.resolve();
+        assert(test.p[1].hp == 1 && test.history.front()[3]["absorbed"] == 9);
+        test.p[0].cp = 3;
+        test.p[1].setStatus("illusion", 0);
+        test.actor = 1;
+        test.p[1].cp = 3;
+        assert(test.forecast({28, "", 2}) == json::array({{1, "cp", 3, 0}, {1, "illusion", 0, 2}}));
+        test.actor = 0;
+        test.p[0].setStatus(energy, 2);
+        auto transfer = test.forecast({1, "", 0, 0});
+        assert(transfer.back() == json::array({1, energy, 0, 1}));
+        assert(test.p[0].getStatus(energy) == 2 && test.p[1].getStatus(energy) == 0);
+    }
     for (int defender : {0, 1}) {
         Game t;
         int attacker = 1 - defender;
@@ -100,11 +120,22 @@ void rules() {
         assert(t.phase == Final && t.actor == attacker);
         pass();
         assert(t.actor == defender && option(t, 10, defender) >= 0);
+        auto before = t.view(defender);
+        auto preview = before["moves"][option(t, 10, defender)][4]["forecast"];
+        assert(preview == json::array({{defender, "cp", 1, 0}, {defender, "hit", 8, 2}}));
+        assert(t.view(attacker)["moves"].empty());
         assert(t.act(defender, option(t, 10, defender)));
         assert(t.p[defender].cp == 0 && t.exchange.incoming[defender].total() == 2);
         pass();
         pass();
         assert(t.p[defender].hp == 48);
+        assert(t.history.front()[3]["absorbed"] == 6 && t.history.front()[3]["after"] == 48);
+        assert(t.history.front()[3]["detail"].get<string>().find("下次一定") != string::npos);
+        t.exchange.incoming[defender] = {9, Kind::Normal, true, 1, 2};
+        t.actor = defender;
+        t.armor(defender);
+        assert(t.forecast({-3, ""})[0] == json::array({defender, "hit", 3, 2}));
+        assert(t.exchange.incoming[defender].blocked == 2 && t.p[defender].hasStatus(suit));
     }
     Game g;
     g.faces = {1, 4, 4, 4, 6};

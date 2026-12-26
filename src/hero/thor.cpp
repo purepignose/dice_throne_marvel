@@ -71,13 +71,13 @@ void Game::thorActions(int a) {
     if (a != active)
         return;
     if (countStatus(a, "bolt") == 4 && !flags[a]["charge"] && (phase == Main || phase == After))
-        offer("花费 4 驭电抽 1 张", [=] {
+        offerCost("bolt", 4, "花费 4 驭电抽 1 张", [=] {
             flags[a]["charge"] = 1;
             p[a].lostStatus("bolt", 4);
             draw(a, 1);
         });
     if (phase == Attack && exchange.incoming[1 - a].canDefend() && countStatus(a, "break"))
-        offer("破防 · 掷出 4 或 5", [=] {
+        offerCost("break", 1, "破防 · 掷出 4 或 5", [=] {
             p[a].lostStatus("break", 1);
             rollFor(a, 1, [=](Cards d) {
                 if (d[0] == 4 || d[0] == 5)
@@ -232,7 +232,7 @@ void Game::thorDefense(int d) {
         n += f <= 3;
         r += f == 4 || f == 5;
     }
-    exchange.incoming[d].blocked += 2 * r;
+    exchange.incoming[d].block(2 * r, "防御骰");
     add(d, "bolt", up(d, 7) ? int(faces.size()) - n - r : int(n + r < int(faces.size())));
     if (n >= 2)
         hammer(d);
@@ -259,7 +259,7 @@ void Game::thorCard(int a, int id, bool options, vector<Move> &out, Move m) {
         edit(id, m.x, m.y);
     if (id == 29) {
         p[a].lostStatus("bolt", 2);
-        hit.all = true;
+        hit.cancel(cardInfo(heroes[a], id).name);
     }
     if (id == 30)
         rollFor(a, 1, [=](Cards v) {

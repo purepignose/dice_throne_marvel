@@ -37,14 +37,14 @@ void Game::milesActions(int a) {
         return;
     if (phase == Final && a == active && countStatus(a, "combo") && !flags[a]["comboUsed"] &&
         exchange.incoming[1 - a].attack) {
-        offer("连击 · 追加进攻投掷", [=] {
+        offerCost("combo", 1, "连击 · 追加进攻投掷", [=] {
             p[a].lostStatus("combo", 1);
             flags[a]["comboUsed"] = flags[a]["comboNow"] = 1;
         });
     }
     if (phase == Defense && roller == a && heroes[a] == Miles && defenseMode && countStatus(a, "stealth") &&
         !faces.empty() && !flags[a]["extraSense"])
-        offer("隐形 · 额外投掷一次", [=] {
+        offerCost("stealth", 1, "隐形 · 额外投掷一次", [=] {
             p[a].lostStatus("stealth", 1);
             defRolls++;
             flags[a]["extraSense"] = 1;
@@ -151,7 +151,7 @@ void Game::milesDefense(int d) {
     else if (evade) {
         auto &hit = exchange.incoming[d];
         int before = hit.total();
-        hit.halves++;
+        hit.halve("蜘蛛感应");
         flags[d]["sense"] = hit.total() < before;
     }
 }
@@ -191,13 +191,13 @@ void Game::milesCard(int a, int id, bool options, vector<Move> &out, Move) {
         flags[a]["webSense"] = 1;
     if (id == 28) {
         p[a].lostStatus("stealth", 1);
-        exchange.incoming[1 - a].modify(3);
+        exchange.incoming[1 - a].modify(3, cardInfo(heroes[a], id).name);
     }
     if (id == 29)
         exchange.incoming[1 - a] = {3, Kind::Undefendable, false};
     if (id == 30) {
         p[a].lostStatus("stealth", 1);
-        h.blocked += 3;
+        h.block(3, cardInfo(heroes[a], id).name);
     }
     if (id == 31)
         add(a, "stealth");

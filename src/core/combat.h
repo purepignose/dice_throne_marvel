@@ -13,10 +13,35 @@ struct Hit {
     bool all = false;
     // 不屈的意志只保护本次攻击。独立伤害仍可能在结算前改变受击者的生命值。
     const BattleState *survivor = nullptr;
-    int total() const {
+    // Record sources before settle() folds the hit into its final amount.
+    int base = -1;
+    std::string modifiers, shields, halfSources, fullSource;
+    void halve(const std::string &source) {
+        ++halves;
+        halfSources += "   " + source + "减半";
+    }
+    void cancel(const std::string &source) {
+        all = true;
+        fullSource = source;
+    }
+    void block(int n, const std::string &source) {
+        blocked += n;
+        if (n > 0) shields += "   " + source + " −" + std::to_string(n);
+    }
+    std::string breakdown(int hpBefore) const {
+        std::string line = "基础 " + std::to_string(base < 0 ? amount : base);
+        line += modifiers + shields;
+        if (blocked && shields.empty()) line += "   抵挡 −" + std::to_string(blocked);
+        if (all) line += "   " + fullSource + "全部抵挡";
+        else if (!halfSources.empty()) line += halfSources;
+        else if (halves) line += "   减半 ×" + std::to_string(halves);
+        if (survivor) line += "   不屈的意志";
+        return line + "   →   " + std::to_string(total(hpBefore)) + " 点";
+    }
+    int total(int hpBefore = -1) const {
         int sub = std::max(0, amount - blocked);
         int damage = all ? 0 : std::max(0, sub - halves * ((sub + 1) / 2));
-        return survivor ? std::min(damage, std::max(0, survivor->hp - 1)) : damage;
+        return survivor ? std::min(damage, std::max(0, (hpBefore < 0 ? survivor->hp : hpBefore) - 1)) : damage;
     }
     void settle() {
         amount = total();
@@ -26,7 +51,7 @@ struct Hit {
     }
     bool canDefend() const { return attack && amount > 0 && kind == Kind::Normal; }
     bool preventable() const { return amount > 0 && kind != Kind::Ultimate; }
-    void modify(int delta);
+    void modify(int delta, const std::string &source = "攻击修正");
     void prevent(int points);
 };
 struct Exchange {

@@ -55,6 +55,7 @@ void Game::startAttack(int amount, Kind kind) {
         afterDamage([=] { startAttack(amount, kind); });
         return;
     }
+    int base = amount;
     if (heroes[active] == Widow && pile[active].upgrades.size() >= 5 && kind != Kind::Pure)
         amount++;
     if (kind == Kind::Normal && countStatus(1 - active, "web")) {
@@ -67,6 +68,10 @@ void Game::startAttack(int amount, Kind kind) {
     event.preview = true;
     fireEvent(&event, false);
     hit.amount = event.cancelled ? 0 : event.amount;
+    hit.base = base;
+    if (amount != base) hit.modifiers = "   升级奖励 +1";
+    if (amount != hit.amount)
+        hit.modifiers += hit.amount > amount ? "   动能 +" + to_string(hit.amount - amount) : "   取消";
     note("攻击伤害 " + to_string(hit.amount) + "  " +
          (kind == Kind::Normal ? "可防御" : kindName[int(kind)]));
     stage(Attack, active);

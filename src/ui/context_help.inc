@@ -81,12 +81,29 @@ void UI::statusHint() {
             if (item["id"] == hotStatus)
                 counts += string(seat == me ? "我方 " : "对方 ") + num(item["count"]) +
                           (item["max"] > 0 ? " / " + num(item["max"]) : "") + "    ";
+    if (selected == 1 || selected == 2 || selected == 4 || selected == 7) {
+        int k = 0;
+        for (auto &m : j["moves"]) {
+            if (m[0] != selected || m[2] == -1) continue;
+            int pos = k++;
+            if (pos / 12 != page || !over(680 + pos % 2 * 330, 240 + pos % 12 / 2 * 70, 316, 59) ||
+                m.size() < 5 || !m[4].contains("forecast")) continue;
+            string summary;
+            for (auto &r : m[4]["forecast"])
+                if (r[1] == hotStatus || r[1] == "cp")
+                    summary += string(r[0] == me ? "我方 " : "对方 ") + (r[1] == "cp" ? "CP " : "") +
+                               num(r[2]) + " → " + num(r[3]) + "    ";
+            if (!summary.empty()) counts = summary;
+        }
+    }
     auto desc = str(def["description"]);
     auto u = sf::String::fromUtf8(desc.begin(), desc.end());
     int rows = (int(u.getSize()) + 23) / 24;
     float height = 116 + rows * 28;
     float x = clamp(mouse.x - 240, 22.f, 914.f);
     float y = mouse.y + height + 54 < 900 ? mouse.y + 35 : mouse.y - height - 35;
+    if (selected && !editsDie(heroOf(),selected) && mouse.y >= 230 && mouse.y <= 380)
+        y = min(470.f, 735.f - height);
     if (selected == 1 || selected == 2 || selected == 4 || selected == 7) {
         int targets = 0;
         for (const auto &m : j["moves"])
@@ -196,7 +213,7 @@ bool UI::hasChoicePanel() const {
     for (const auto &move : j["moves"]) {
         if (move[0] != -7 && move[0] != -6) continue;
         if (j["question"] == "封印 · 选择敌方进攻能力")
-            return move.size() > 4 && move[4].is_object();
+            return move.size() > 4 && move[4].contains("skill");
         if (namedCard(str(move[1]))) return true;
     }
     return false;
@@ -206,7 +223,7 @@ void UI::choicePreview(const json &move) {
     int seat = link.state["me"];
     string title = str(move[1]);
     int slot = -1, id = 0;
-    if (move.size() > 4 && move[4].is_object()) {
+    if (move.size() > 4 && move[4].contains("skill")) {
         seat = move[4]["seat"];
         slot = slotFor(str(move[4]["skill"]));
     } else {

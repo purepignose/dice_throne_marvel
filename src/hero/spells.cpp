@@ -173,7 +173,7 @@ void Game::cast(int a, int id, bool discarded, Task done) {
     auto &hit = exchange.incoming[1 - a];
     switch (id) {
     case 19:
-        hit.modify(1);
+        hit.modify(1, cardInfo(Doctor, id).name);
         break;
     case 20:
         chooseSpell(a, 1, 2, {}, finish);
@@ -198,10 +198,10 @@ void Game::cast(int a, int id, bool discarded, Task done) {
             hit.kind = Kind::Undefendable;
         break;
     case 26:
-        hit.modify(3);
+        hit.modify(3, cardInfo(Doctor, id).name);
         break;
     case 27:
-        hit.modify(min(4, int(pile[a].hand.size())));
+        hit.modify(min(4, int(pile[a].hand.size())), cardInfo(Doctor, id).name);
         break;
     }
     finish();

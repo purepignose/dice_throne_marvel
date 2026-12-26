@@ -144,6 +144,7 @@ void Game::play(Move m) {
     if (x == -1) {
         cards.discarded.push_back(id);
         fireEvent(new GainCP(&b, 1));
+        sold = id;
         note(b.name + "出售 " + def.name);
         return;
     }
@@ -265,7 +266,7 @@ void Game::play(Move m) {
         if (id == 31)
             b.lostStatus(suit, 1);
         if (bursts.empty())
-            exchange.incoming[x].blocked += 6;
+            exchange.incoming[x].block(6, def.name);
         else
             burstDamage = 0;
         break;
@@ -306,7 +307,7 @@ void Game::finishCardRoll() {
     }
     if (id == 30) {
         int bonus = count_if(faces.begin(), faces.end(), [](int f) { return f <= 3; });
-        exchange.incoming[1 - a].modify(bonus);
+        exchange.incoming[1 - a].modify(bonus, cardName[id]);
         note("坚定不移  伤害 +" + to_string(bonus));
     } else
         note(cardName[id] + " 掷出 " + to_string(faces[0]));

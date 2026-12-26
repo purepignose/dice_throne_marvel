@@ -29,7 +29,7 @@ void Game::lokiActions(int a) {
     if (a != active && bursts.empty() && (phase == Attack || phase == Defense || phase == Final) &&
         countStatus(a, "illusion") && !flags[a]["illusionDone"] && exchange.incoming[a].attack &&
         exchange.incoming[a].preventable())
-        offer("幻象 · 布置三张牌", [=] { illusion(a); });
+        offerCost("illusion", 1, "幻象 · 布置三张牌", [=] { illusion(a); });
 }
 void Game::lokiMoves(vector<Strings> &out) {
     int a = active, h = 0, r = 0, b = 0, s = 0;
@@ -199,7 +199,7 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
                 b |= f == 5;
                 s |= f == 6;
             }
-            exchange.incoming[1 - a].modify(n);
+            exchange.incoming[1 - a].modify(n, cardInfo(heroes[a], id).name);
             if (b)
                 trick(1 - a, 1, a);
             if (s)
@@ -207,7 +207,7 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
         });
     }
     if (id == 30)
-        exchange.incoming[1 - a].modify(flags[a]["lie"] ? 4 : 2);
+        exchange.incoming[1 - a].modify(flags[a]["lie"] ? 4 : 2, cardInfo(heroes[a], id).name);
     if (id == 31) {
         int i = m.x;
         auto spend = [=](int owner) {

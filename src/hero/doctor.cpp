@@ -29,7 +29,7 @@ const bool initDoctor = [] {
 } // namespace
 void Game::doctorActions(int a) {
     if (active == a && (phase == Roll || phase == Declare) && countStatus(a, "again") && bursts.empty())
-        offer("即视感 · 重新开始进攻投掷", [=] {
+        offerCost("again", 1, "即视感 · 重新开始进攻投掷", [=] {
             p[a].lostStatus("again", 1);
             clearSeal(a);
             changed = false;
@@ -135,7 +135,7 @@ void Game::doctorDefense(int d) {
     if (b)
         add(d, "foresight");
     if (c)
-        exchange.incoming[d].blocked += 2;
+        exchange.incoming[d].block(2, "防御骰");
     counter(d, r + 3 * s);
 }
 void Game::doctorCard(int a, int id, bool options, vector<Move> &out, Move) {
@@ -181,7 +181,7 @@ void Game::doctorCard(int a, int id, bool options, vector<Move> &out, Move) {
                 s |= f == 6;
             }
             if (id == 29) {
-                exchange.incoming[1 - a].modify(r + 2 * c);
+                exchange.incoming[1 - a].modify(r + 2 * c, cardInfo(heroes[a], id).name);
                 auto finish = [=] {
                     if (s)
                         add(1 - a, "bands");
@@ -191,7 +191,7 @@ void Game::doctorCard(int a, int id, bool options, vector<Move> &out, Move) {
                 else
                     finish();
             } else {
-                exchange.incoming[a].blocked += r + 2 * b + 3 * c;
+                exchange.incoming[a].block(r + 2 * b + 3 * c, cardInfo(heroes[a], id).name);
                 if (s)
                     add(a, "foresight");
             }

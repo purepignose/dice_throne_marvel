@@ -47,7 +47,7 @@ void Game::witchActions(int a) {
                 bool normal = faces[k] % 2 == 0 && abs(n - faces[k]) == 1;
                 if (!normal && (!any || n == faces[k]))
                     continue;
-                offer("操控概率 · 骰 " + to_string(k + 1) + " 改为 " + to_string(n), [=] {
+                offerCost("prob", 1, "操控概率 · 骰 " + to_string(k + 1) + " 改为 " + to_string(n), [=] {
                     if (!normal)
                         flags[a]["witchDef"] = 1;
                     p[a].lostStatus("prob", 1);
@@ -62,12 +62,12 @@ void Game::witchActions(int a) {
             flags[a]["magic"] = 1;
             p[a].lostStatus("magic", 1);
         };
-        offer("终极魔法 · 施加扭曲现实", [=] {
+        offerCost("magic", 1, "终极魔法 · 施加扭曲现实", [=] {
             pay();
             add(1 - a, "twist");
         });
         auto choose = [=](string key, string name) {
-            offer("终极魔法 · 获得" + name, [=] {
+            offerCost("magic", 1, "终极魔法 · 获得" + name, [=] {
                 pay();
                 int d = 1 - a;
                 auto grant = [=] {
@@ -107,10 +107,10 @@ void Game::witchActions(int a) {
             if (positive(key) || negative(key) || key == "seal")
                 n += num;
         n = min(3, n);
-        offer("爆裂 · 攻击 +" + to_string(n), [=] {
+        offerCost("blast", 1, "爆裂 · 攻击 +" + to_string(n), [=] {
             p[a].lostStatus("blast", 1);
             flags[a]["blast"]++;
-            exchange.incoming[1 - a].modify(n);
+            exchange.incoming[1 - a].modify(n, "爆裂");
         });
     }
 }
@@ -290,8 +290,8 @@ void Game::witchCard(int a, int id, bool options, vector<Move> &out, Move m) {
             if (id == 27)
                 add(a, "blast", 1 + d[0] % 2);
             if (id == 29) {
-                for (int f : d)
-                    exchange.incoming[a].blocked += f <= 3;
+                int prevented = count_if(d.begin(), d.end(), [](int f){ return f <= 3; });
+                exchange.incoming[a].block(prevented, cardInfo(heroes[a], id).name);
                 if (count(d.begin(), d.end(), 6) >= 2)
                     add(1 - a, "twist");
             }

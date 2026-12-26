@@ -82,11 +82,11 @@ void Game::illusion(int a) {
                                   illusionResult = order[k];
                                   illusionIndex = k;
                                   if (illusionResult == 0)
-                                      hit.halves++;
+                                      hit.halve("幻象");
                                   if (illusionResult == 1)
                                       trick(1 - a, 1, a);
                                   if (illusionResult == 2) {
-                                      hit.all = true;
+                                      hit.cancel("幻象");
                                       flags[a]["illusionDone"] = 1;
                                   }
                                   note("幻象揭晓 · " + string(illusionResult == 0   ? "防止一半"

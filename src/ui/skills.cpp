@@ -191,7 +191,7 @@ void UI::tiles(float x, float y, float w, float h, bool interactive) {
         auto r = areaFor(upgradeSlot, x, y, w, h);
         float p = easeOut((now - upgradeAt) / .44f), arc = sin(p * 3.14159f);
         float sw = 212 + (r.width - 212) * p, sh = 342 + (r.height - 342) * p;
-        float px = 329 + (r.left - 329) * p, py = 455 + (r.top - 455) * p - 118 * arc;
+        float px = playX + (r.left - playX) * p, py = playY + (r.top - playY) * p - 118 * arc;
         box(px - 4, py - 4, sw + 8, sh + 8, theme.bg, theme.highlight, 3);
         skillImage(upgradeSlot, px, py, sw, sh, true);
         sparks(px + sw / 2, py + sh, now - upgradeAt, theme.glow, .8f);

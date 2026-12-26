@@ -138,7 +138,7 @@ void Game::captainDefense(int d) {
     int stars = count(faces.begin(), faces.end(), 6),
         bolts = count(faces.begin(), faces.end(), 4) + count(faces.begin(), faces.end(), 5);
     counter(d, stars);
-    exchange.incoming[d].blocked += stars;
+    exchange.incoming[d].block(stars, "防御骰");
     add(d, "flare", bolts / 2);
 }
 void Game::beam(int a, bool fresh) {
@@ -155,7 +155,7 @@ void Game::beam(int a, bool fresh) {
         vector<Option> opts;
         for (int f : v)
             opts.push_back(
-                {"攻击伤害 +" + to_string(f), [this, f, a] { exchange.incoming[1 - a].modify(f); }});
+                {"攻击伤害 +" + to_string(f), [this, f, a] { exchange.incoming[1 - a].modify(f, "宇宙光束"); }});
         ask(a, "宇宙光束 · 选择一颗骰子", opts);
     });
 }
@@ -163,7 +163,7 @@ void Game::captainActions(int a) {
     if (phase == Defense && a == roller && countStatus(a, "light") && bursts.empty()) {
         for (int i = 0; i < int(faces.size()); i++)
             if (faces[i] != 6)
-                offer("光辉 · 骰 " + to_string(i + 1) + " 改为 6", [this, i, a] {
+                offerCost("light", 1, "光辉 · 骰 " + to_string(i + 1) + " 改为 6", [this, i, a] {
                     faces[i] = 6;
                     p[a].lostStatus("light", 1);
                 });
@@ -174,7 +174,7 @@ void Game::captainActions(int a) {
         hit.attack && hit.amount > 0 && hit.kind != Kind::Pure && hit.kind != Kind::Collateral &&
         !flags[a]["beam"] && !q.empty() && (q.front() < turn || flags[a]["torpedoBeam"])) {
         bool fresh = q.front() == turn;
-        offer("宇宙光束 · 掷二选一", [this, a, fresh] { beam(a, fresh); });
+        offerCost("beam", 1, "宇宙光束 · 掷二选一", [this, a, fresh] { beam(a, fresh); });
     }
 }
 void Game::captainCard(int a, int id, bool options, vector<Move> &out, Move m) {
@@ -211,7 +211,7 @@ void Game::captainCard(int a, int id, bool options, vector<Move> &out, Move m) {
     else if (id == 31) {
         p[a].lostStatus("light", m.x);
         if (bursts.empty())
-            exchange.incoming[a].blocked += 3 * m.x;
+            exchange.incoming[a].block(3 * m.x, cardInfo(heroes[a], id).name);
         else
             burstDamage = max(0, burstDamage - 3 * m.x);
     } else if (id == 32)
@@ -227,7 +227,7 @@ void Game::captainCard(int a, int id, bool options, vector<Move> &out, Move m) {
                     draw(a, 1);
             } else if (id == 30) {
                 if (f <= 3)
-                    exchange.incoming[a].blocked += 2;
+                    exchange.incoming[a].block(2, cardInfo(heroes[a], id).name);
                 else
                     add(a, f == 6 ? "beam" : "flare");
             } else {

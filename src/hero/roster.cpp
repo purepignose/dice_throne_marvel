@@ -126,6 +126,7 @@ void Game::independent(int target, int damage, Task done) {
     afterDamage(std::move(done));
 }
 void Game::protectSideHit(int target, int damage, int halves) {
+    sideBase = damage;
     protectSideHitImpl(target, damage, halves, 0);
 }
 void Game::protectSideHitImpl(int target, int damage, int halves, int agileDie) {
@@ -159,6 +160,15 @@ void Game::protectSideHitImpl(int target, int damage, int halves, int agileDie) 
                                 },
                                 retry);
                         }});
+    for (size_t k = 1; k < opts.size(); ++k) {
+        auto &choice = opts[k];
+        bool armor = k == 1 && countStatus(target, suit);
+        choice.spend = armor ? suit : "agile";
+        choice.quantity = 1;
+        choice.prevent = armor ? 3 : 0;
+        choice.damage = damage;
+        choice.halves = halves;
+    }
     protectCardOptions(target, damage, halves, agileDie, opts,
                        [=](int d, int h, int die) { protectSideHitImpl(target, d, h, die); });
     if (opts.size() == 1)
@@ -166,12 +176,16 @@ void Game::protectSideHitImpl(int target, int damage, int halves, int agileDie) 
     ask(target, "独立伤害 · " + to_string(n) + " 点", opts);
 }
 void Game::hitNow(int target, int damage, int halves) {
+    Hit direct{max(sideBase, damage), Kind::Collateral, false};
+    direct.block(direct.amount - damage, "抵挡");
+    sideBase = 0;
     protecting = false;
-    damage = max(0, damage - halves * ((damage + 1) / 2));
-    if (!damage || phase == Over)
-        return;
-    note(p[target].name + " 独立伤害 " + to_string(damage));
-    p[target].loseHP(damage);
+    direct.halves = halves;
+    if (phase == Over) return;
+    int hp = p[target].hp;
+    p[target].loseHP(direct.total());
+    reportHit(target, hp, direct, 0, "独立伤害");
+    if (!direct.total()) return;
     if (!finished() && !ultimate && heroes[target] == Panther)
         gain(target, 1);
 }

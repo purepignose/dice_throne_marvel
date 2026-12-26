@@ -167,13 +167,13 @@ void Game::widowActions(int a) {
             flags[a]["intel"] = 1;
             p[a].lostStatus("covert", 1);
         };
-        offer("隐蔽行动 · 查看顶三张", [=] {
+        offerCost("covert", 1, "隐蔽行动 · 查看顶三张", [=] {
             pay();
             intel(a, true);
         });
         for (int id : pile[a].hand)
             if (cardInfo(heroes[a], id).slot >= 0)
-                offer("隐蔽行动 · 放置 " + cardInfo(heroes[a], id).name, [=] {
+                offerCost("covert", 1, "隐蔽行动 · 放置 " + cardInfo(heroes[a], id).name, [=] {
                     pay();
                     auto &b = pile[a];
                     b.hand.erase(find(b.hand.begin(), b.hand.end(), id));
@@ -181,12 +181,12 @@ void Game::widowActions(int a) {
                 });
     }
     if (phase == Final && countStatus(a, "agile") && exchange.incoming[a].preventable())
-        offer("敏捷 · 1–3 防止一半", [=] {
+        offerCost("agile", 1, "敏捷 · 1–3 防止一半", [=] {
             p[a].lostStatus("agile", 1);
             rollFor(a, 1, [=](Cards v) {
                 flags[a]["agileRoll"] = v[0];
                 if (v[0] <= 3)
-                    exchange.incoming[a].halves++;
+                    exchange.incoming[a].halve("敏捷");
             });
         });
 }
@@ -308,7 +308,7 @@ void Game::widowDefense(int d) {
         s += f == 6;
     }
     counter(d, int(faces.size()) - s - e);
-    exchange.incoming[d].blocked += e;
+    exchange.incoming[d].block(e, "防御骰");
     if (s >= 2)
         bomb(d);
 }
@@ -330,15 +330,15 @@ void Game::widowCard(int a, int id, bool options, vector<Move> &out, Move) {
             add(a, "agile");
     }
     if (id == 29)
-        exchange.incoming[a].all = true;
+        exchange.incoming[a].cancel(cardInfo(heroes[a], id).name);
     if (id == 30)
-        exchange.incoming[1 - a].modify(2 + flags[a]["upgrades"]);
+        exchange.incoming[1 - a].modify(2 + flags[a]["upgrades"], cardInfo(heroes[a], id).name);
     if (id == 31)
         rollFor(a, 2, [=](Cards v) {
             if (v[0] <= 2 || v[1] <= 2)
                 p[a].addCP(1);
             if (v[0] == 6 || v[1] == 6)
-                exchange.incoming[a].halves++;
+                exchange.incoming[a].halve(cardInfo(Widow, id).name);
         });
     if (id == 32)
         add(a, "agile", 2);

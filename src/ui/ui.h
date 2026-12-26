@@ -32,7 +32,8 @@ struct UI {
     float hover[64]{}, dealt[64]{};
     struct Feedback {
         float hpAt = -10, cpAt = -10, statusAt = -10;
-        int hp = 0, cp = 0;
+        int hp = 0, cp = 0, absorbed = 0;
+        float guardAt = -10;
     } feedback[2];
     json prior, catalog;
     bool reduced = false, space = false;
@@ -66,6 +67,18 @@ struct UI {
     void sparks(float x, float y, float t, sf::Color tint, float power = 1);
     void atmosphere();
     void feedbackLayer();
+    void impactPreview(const json &m, float x, float y, float width);
+    void journal();
+    void signature();
+    void motion();
+    void trackChanges();
+    float castAt = -10, saleAt = -10, playX = 0, playY = 0, saleX = 0, saleY = 0;
+    int castHero = 0, saleSeat = 0, saleId = 0;
+    bool finale = false;
+    std::string castName;
+    struct Flight { std::string key; float start, from, to, y1, y2; int delta; };
+    std::vector<Flight> flights;
+    int pinned = -1;
     void reel(int index, int face, float x);
     void tray(int i, float x);
     void trayFull(int i);

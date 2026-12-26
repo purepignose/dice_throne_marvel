@@ -157,6 +157,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await close();
         Object.assign(j,{phase:2,active:0,roller:0,dice:[1,2,3,4,5],skill:'slot0',announcement:'预兆'});
         await show('',0,[[0,'确认技能',0,0],[13,'骰 1 改为 6',0,6]]);
+        await p.waitForTimeout(560);
         assert(await seen('投掷阶段 · 技能响应') && await seen('改骰 · 2 CP'));
         await snap('window13');
         await touch(230,750);await touch(730,360);await touch(730,620);await touch(1120,760);
@@ -164,20 +165,26 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         assert.equal((await packets()).at(-1),1);
         Object.assign(j,{phase:6,hand:[10],dice:[],passes:1});
         j.players[1].hit=8;j.players[1].cp=1;
-        await show('',0,[[0,'结束响应',0,0],[10,'保护洛基',1,0]]);
+        await show('',0,[[0,'结束响应',0,0],[10,'保护洛基',1,0,{forecast:[[1,'cp',1,0],[1,'hit',8,2]]}]]);
+        await p.waitForTimeout(560);
         assert(await seen('投掷阶段 · 伤害结算') && await seen('减伤 · 1 CP'));
         await snap('window10');
         await touch(230,750);
         assert(await seen('保护自己 · 将受 8 点'));
+        assert(await seen('8  →  2') && await seen('1  →  0'));
+        await snap('guard-preview');
         await touch(775,265);
         assert.equal((await packets()).length,25);
         assert.equal((await packets()).at(-1),1);
         console.log('Roll card timing, opponent die edit and damage prevention passed');
         Object.assign(j,{phase:0,active:1,passes:0,hand:[28,14],cardBlocks:{14:'需要两颗点数不同的己方骰子。'}});
         j.players[1].cp=3;
-        await show('',0,[[28,'出售  +1 CP',-1,0],[28,'打出',0,0],[28,'额外 2 CP',2,0]]);
+        await show('',0,[[28,'出售  +1 CP',-1,0],[28,'打出',0,0],[28,'额外 2 CP',2,0,{forecast:[[1,'cp',3,0],[1,'illusion',0,2]]}]]);
         await touch(230,750);
         assert(await seen('3 CP · 获得两枚幻象'));
+        await p.mouse.move(840,212);await frames();
+        assert(await seen('3  →  0') && await seen('0  →  2'));
+        await snap('illusion-cost');
         await snap('costs');await close();
         Object.assign(j,{phase:1,dice:[2,2,2,2,2],roller:1});
         await show('',0,[[0,'放弃进攻',0,0]]);
@@ -212,7 +219,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
                                    tray:[mark('foresight',2,3),mark('again',1,1),mark('trick',1,2)]});
         Object.assign(j.players[1],{name:'挑战者 · 洛基',hit:0,cp:4,cards:4,up:[],used:[],book:[],
                                    tray:[mark('illusion',2,2),mark('bands',1,1)]});
-        await show('',0,[[4,'出售  +1 CP',-1,0],[4,'房主 · 即视感',0,2],[4,'房主 · 预感',0,14],
+        await show('',0,[[4,'出售  +1 CP',-1,0],[4,'房主 · 即视感',0,2],[4,'房主 · 预感',0,14,{forecast:[[1,'cp',4,3],[0,'foresight',2,1]]}],
                          [4,'房主 · 诡计多端',0,2001],[4,'挑战者 · 深红系带',1,4],
                          [27,'打出',0,0],[0,'进入投掷',0,0]]);
         await tap(219,543);
@@ -227,6 +234,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await tap(230,750);
         await hover(1110,270);
         assert(await seen('预感'));
+        assert(await seen('我方 CP 4 → 3    对方 2 → 1    '));
         await snap('status-remove');
         await hover(799,335);
         assert(await seen('诡计多端'));
@@ -266,6 +274,34 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         }
         assert.equal((await packets()).length,28);
         console.log('25 status textures, tray, removal, base and upgraded seal targets and card previews passed');
+        Object.assign(j,{heroes:[2,7],phase:6,active:0,actor:1,hand:[10,7,28],dice:[],passes:1,
+            log:[j.players[1].name+'  普通伤害   2 点',j.players[1].name+'打出 下次一定',
+                 '攻击伤害 8  可防御',j.players[0].name+'宣告 秘术雷击','进攻投掷   4  4  4  5  6',
+                 j.players[0].name+'收入  +1 CP',j.players[0].name+' 获得预感 ×1',
+                 j.players[1].name+'出售 乾坤大挪移',j.players[0].name+'  反击伤害   1 点',
+                 j.players[1].name+'  普通伤害   3 点',j.players[0].name+'打出 下次一定','攻击伤害 9  可防御']});
+        j.history=[6,6,4,2,1,0,0,7,6,6,6,4].map((phase,i)=>[i<7?4:3,phase,i<7?0:1]);
+        j.history[0].push({seat:1,before:25,after:23,absorbed:6,detail:'基础 8   下次一定 −6   →   2 点'});
+        j.history[8].push({seat:0,before:36,after:35,absorbed:0,detail:'基础 1   →   1 点'});
+        j.history[9].push({seat:1,before:28,after:25,absorbed:6,detail:'基础 9   下次一定 −6   →   3 点'});
+        Object.assign(j.players[1],{hp:23,cards:3,tray:[]});
+        await show('',0);await tap(644,164);await hover(676,143);
+        assert(await seen('HP   25 → 23'));
+        await snap('journal');await tap(640,535);await hover(420,790);
+        assert(await seen('基础 1   →   1 点'));
+        await close();await hover(30,620);
+        const ultimates=['为了阿斯加德','寡妇之怒','全知之眼','毒液冲击波','瓦坎达万岁！','汝命休矣','双星冲击','崇高使命'];
+        for(let h=0;h<8;h++){
+            j.heroes[0]=h;j.announcement=ultimates[h];j.activated=false;
+            j.phase=4;j.players[1].cards=3;j.players[1].hp=23;
+            j.players[0].name='房主 · '+['雷神','黑寡妇','奇异博士','蜘蛛侠','黑豹','绯红女巫','惊奇队长','洛基'][h];
+            await show('',0);j.activated=true;j.ultimate=true;
+            await show('',0);await p.waitForTimeout(380);
+            await snap('ultimate-'+h);
+        }
+        j.phase=9;j.result='本局结束';j.activated=false;
+        await show('',0,[]);await tap(720,640);await hover(620,140);
+        assert(await seen('伤害明细'));
         assert.deepEqual(errors,[]);
         console.log('Drag, tap swap, cancel, recommendation, reveal and skill response passed');
     } finally {await browser.close();}

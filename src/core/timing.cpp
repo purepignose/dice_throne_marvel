@@ -99,6 +99,7 @@ void Game::finishReply() {
 void Game::maintain(int i) {
     maintaining = true;
     upkeepDelta[0] = upkeepDelta[1] = 0;
+    maintenanceHit[0] = maintenanceHit[1] = {};
     upkeepEffects.clear();
     if (countStatus(i, "flare"))
         upkeepEffects.push_back(0);
@@ -141,11 +142,14 @@ void Game::finishMaintenance(int i) {
     // 独立来源已逐次结算。其余伤害与治疗在本阶段末同时生效，再判断胜负、被动和收入。
     auto apply = [=] {
         for (int t : {i, 1 - i}) {
+            int hp = p[t].hp;
             if (upkeepDelta[t] < 0)
                 p[t].loseHP(-upkeepDelta[t]);
             if (upkeepDelta[t] > 0)
                 p[t].healHP(upkeepDelta[t]);
-            if (upkeepDelta[t])
+            if (maintenanceHit[t].amount)
+                reportHit(t, hp, maintenanceHit[t], 0, "维持伤害");
+            else if (upkeepDelta[t])
                 note(p[t].name + " 维持阶段生命变化 " + to_string(upkeepDelta[t]));
         }
         if (finished())
@@ -164,8 +168,13 @@ void Game::finishMaintenance(int i) {
 void Game::protectUpkeep(int who, int damage, int halves, Task next) {
     int n = max(0, damage - halves * ((damage + 1) / 2));
     auto accept = [=] {
-        if (upkeepDelta[who] < 0)
+        if (upkeepDelta[who] < 0) {
+            Hit hit{-upkeepDelta[who], Kind::Collateral, false};
+            hit.block(max(0, hit.amount - max(0, damage)), "抵挡");
+            hit.halves = halves;
+            maintenanceHit[who] = hit;
             upkeepDelta[who] = -n;
+        }
         next();
     };
     if (!n)
@@ -193,6 +202,15 @@ void Game::protectUpkeep(int who, int damage, int halves, Task next) {
                                    },
                                    [=] { protectUpkeep(who, damage, halves, next); });
                            }});
+    for (size_t k = 1; k < options.size(); ++k) {
+        auto &choice = options[k];
+        bool armor = k == 1 && countStatus(who, suit);
+        choice.spend = armor ? suit : "agile";
+        choice.quantity = 1;
+        choice.prevent = armor ? 3 : 0;
+        choice.damage = damage;
+        choice.halves = halves;
+    }
     protectCardOptions(who, damage, halves, 0, options,
                        [=](int d, int h, int) { protectUpkeep(who, d, h, next); });
     if (options.size() == 1)
@@ -241,6 +259,13 @@ void Game::protectCardOptions(int t, int damage, int halves, int die, vector<Opt
                                     p[t].lostStatus(key, amount);
                                 again(max(0, damage - n), halves, die);
                             }});
+            auto &o = opts.back();
+            o.card = id;
+            o.damage = damage;
+            o.halves = halves;
+            o.prevent = n;
+            o.spend = key;
+            o.quantity = amount;
         };
         if (id == 10 && orange)
             prevent(6);
@@ -267,6 +292,7 @@ void Game::protectCardOptions(int t, int damage, int halves, int die, vector<Opt
                                     add(t, "light");
                                 again(damage, halves, die);
                             }});
+            opts.back().card = id;
         }
     }
 }

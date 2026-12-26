@@ -216,7 +216,10 @@ void UI::decisions() {
         }
     }
     if (peek >= 0 && !clicked)
+    {
         choicePreview(moves[peek]);
+        impactPreview(moves[peek], 385, 673, 670);
+    }
     if (page && button("上一页", 270, 700, 160, 54))
         --page;
     if ((page + 1) * 12 < int(ids.size()) && button("下一页", 1010, 700, 160, 54))
