@@ -35,8 +35,10 @@ void Game::tickBombs(int i) {
     int n = countStatus(i, "bomb1");
     p[i].setStatus("bomb1", countStatus(i, "bomb2"));
     p[i].setStatus("bomb2", 0);
-    while (n-- && phase != Over)
+    while (n-- && phase != Over) {
+        ++detonations[i];
         independent(i, 4);
+    }
 }
 void Game::defuse(int i, int one, int two) {
     if (phase == Over)
@@ -52,6 +54,7 @@ void Game::defuse(int i, int one, int two) {
                   auto nextBomb = [=] { defuse(i, max(0, one - 1), two - !one); };
                   if (v[0] != 6) {
                       if (one) {
+                          ++detonations[i];
                           independent(i, 4, nextBomb);
                           return;
                       }

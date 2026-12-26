@@ -1,6 +1,7 @@
 void UI::trackChanges() {
     auto &j = link.state;
     int me = j["me"], seat = j["by"];
+    if (j["illusion"] != -1 && prior["illusion"] == -1) revealAt=now;
     if (j.value("activated", false) || (j["burst"] && !prior["burst"].get<bool>())) {
         castAt = now;
         castHero = j["burst"] ? Panther : heroOf(j["active"]);
@@ -32,22 +33,54 @@ void UI::trackChanges() {
             if (item["id"] == key) break;
             ++col;
         }
-        return float((i == me ? 316 : 1030) + 55 * min(2, col));
+        return float((i == me ? 318 : 1032) + 53 * min(2, col));
     };
     for (int i : {0, 1}) {
         for (auto &item : prior["players"][i]["tray"]) changes[str(item["id"])][i] -= item["count"].get<int>();
         for (auto &item : j["players"][i]["tray"]) changes[str(item["id"])][i] += item["count"].get<int>();
     }
+    for(int i:{0,1}) {
+        if(j.contains("detonations") && prior.contains("detonations") &&
+           j["detonations"][i]>prior["detonations"][i]) bombAt[i]=now;
+        if(j.contains("spellCount") && prior.contains("spellCount") &&
+           j["spellCount"][i]>prior["spellCount"][i]) spellAt[i]=now;
+        if(changes["prob"][i]<0 && prior["dice"].size()==j["dice"].size())
+            for(int k=0;k<min(5,int(j["dice"].size()));k++)
+                if(prior["dice"][k]!=j["dice"][k]) warpAt[k]=now;
+    }
+    // A defence can move the hammer twice before the next network snapshot.
+    // Each Thor has a separate counter, including in mirror matches.
+    if (j.contains("hammerMoves") && prior.contains("hammerMoves")) {
+        changes.erase("hammer");
+        for (int owner : {0,1}) {
+            int old=prior["hammerMoves"][owner], end=j["hammerMoves"][owner];
+            if (reduced || old>=end) continue;
+            float start=now;
+            for (const auto &path:hammers) start=max(start,path.time+.49f);
+            for (int k=max(old,end-4); k<end; ++k) {
+                bool recall=k%2;
+                int from=recall?1-owner:owner;
+                hammers.push_back({start,trayX(prior,from,"hammer"),trayX(j,1-from,"hammer"),recall});
+                start+=.49f;
+            }
+        }
+    }
     for (auto &[key, delta] : changes) {
         if (!catalog.contains(key)) continue;
         if (delta[0] && delta[0] == -delta[1]) {
             int i = delta[0] < 0 ? 0 : 1;
-            flights.push_back({key, now, trayX(prior,i,key), trayX(j,1-i,key), 78, 78, abs(delta[i])});
+            flights.push_back({key, now, trayX(prior,i,key), trayX(j,1-i,key), 66, 66, abs(delta[i])});
         } else for (int i : {0,1}) if (delta[i]) {
             bool gain = delta[i] > 0;
             float target = trayX(gain ? j : prior, i, key);
-            flights.push_back({key, now, gain ? 435.f : target, gain ? target : target + 45,
-                               gain ? 400.f : 78.f, gain ? 78.f : 206.f, delta[i]});
+            // Web and reality distortion travel from the opposing player.
+            bool aimed=gain && (key=="web" || key=="twist" || key=="bands" || key=="seal");
+            float origin=aimed ? (i==me?1032.f:318.f) : 435.f;
+            float start=now;
+            if(key=="bolt" && gain && !hammers.empty() && hammers.back().recall)
+                start=max(start,hammers.back().time+.39f);
+            flights.push_back({key,start,gain?origin:target,gain?target:target+45,
+                               gain && !aimed?364.f:66.f,gain?66.f:206.f,delta[i]});
         }
     }
     if (j.contains("history") && prior.contains("history") && j["history"] != prior["history"]) {
@@ -77,9 +110,10 @@ void UI::motion() {
     }
     for (auto &f : flights) {
         float p = unit((now-f.start)/.72f);
-        if (p >= 1) continue;
+        if (p >= 1 || now<f.start) continue;
         float q = p*p*(3-2*p), a = sin(3.14159f*p);
         float x = f.from + (f.to-f.from)*q, y = f.y1 + (f.y2-f.y1)*q + 118*a;
+        tokenFx(f,x,y,p);
         float r = 18 + 16*a;
         pic(str(catalog[f.key]["icon"]), x-r, y-r, 2*r, 2*r, {}, int(255*(1-unit((p-.78f)/.22f))));
         rawText((f.delta > 0 ? "+" : "") + to_string(f.delta), x+r, y, 24, fade(f.delta>0 ? teal : rose, a), true);
@@ -203,4 +237,170 @@ void UI::signature() {
     box(cx-199,cy+11,398,78,fade(theme.bg,.96f*alpha),fade(c,alpha),2);
     rawText(heroName[castHero] + (finale ? "   /   终极技能" : "   /   技能发动"),cx,cy+31,16,fade(c,alpha),true,360,true);
     rawText(castName,cx,cy+65,28,fade(ink,alpha),true,380,true);
+}
+
+void UI::flipIllusion(int face,float x,float y,float w,float h) {
+    float t=(face==3 || reduced)?1.f:unit((now-revealAt)/.48f);
+    float width=w*max(.012f,abs(cos(3.141593f*t)));
+    int frame=t<.5f?3:face;
+    pic("../../marvel/loki/art/illusions.png",x+(w-width)*.5f,y,width,h,
+        {frame%2*707,frame/2*1110,707,1110});
+    if (t<1) {
+        C green(90,255,159);
+        box(x+(w-width)*.5f,y,width,h,C::Transparent,fade(green,sin(3.141593f*t)),4);
+        for(int side:{-1,1}) sparks(x+w*.5f+side*width*.5f,y+h*.5f,now-revealAt-.24f,green,.8f);
+    }
+}
+
+void UI::emblem(string key,float x,float y,float size,float angle,float alpha) {
+    sf::Sprite sprite(texture(str(catalog.at(key)["icon"])));
+    auto r=sprite.getLocalBounds();
+    sprite.setOrigin(r.width*.5f,r.height*.5f);
+    sprite.setScale(size/r.width,size/r.height);
+    sprite.setRotation(angle);
+    sprite.setPosition(x,y);
+    sprite.setColor(fade(ink,alpha));
+    screen.draw(sprite);
+}
+void UI::hammerLayer(bool compact) {
+    hammers.erase(remove_if(hammers.begin(),hammers.end(),[&](const auto &f){return now-f.time>.83f;}),hammers.end());
+    for (auto &f:hammers) {
+        float t=now-f.time;
+        if(t<0) continue;
+        float dir=f.to>f.from?1:-1;
+        C blue=f.recall?C(98,255,235):C(105,191,255);
+        auto point=[&](float u){
+            u=unit(u);
+            float q=u*u*(3-2*u);
+            float arc=compact?-23.f:f.recall?77.f:149.f;
+            return sf::Vector2f(f.from+(f.to-f.from)*q,66+arc*sin(3.141593f*q));
+        };
+        float p=unit(t/.49f);
+        for(int k=1;k<=14;k++) {
+            float u=t/.49f-k*.015f;
+            if(u<0 || u>1) continue;
+            auto a=point(u),b=point(u+.016f);
+            float light=1-k/15.f;
+            line(a.x,a.y,b.x,b.y,26*light,fade(blue,.27f*light));
+            float off=sin(39*k+floor(t*35))*12;
+            float next=sin(39*(k-1)+floor(t*35))*12;
+            line(a.x,a.y+off,b.x,b.y+next,3,fade(blue,light));
+            line(a.x,a.y,b.x,b.y,3,fade(ink,light*.86f));
+        }
+        if(t<.49f) {
+            auto pt=point(p);
+            float angle=dir*720*p, size=42+(compact?22:52)*sin(3.141593f*p);
+            emblem("hammer",pt.x,pt.y,size,angle,1);
+        }
+        shock(f.to,66,t-.49f,68,blue);
+        sparks(f.to,66,t-.49f,blue,.62f);
+    }
+}
+
+// Distinct, short cues anchored to the token that actually changed.
+void UI::tokenFx(const Flight &f,float x,float y,float p) {
+    const auto &id=f.key;
+    float a=sin(3.141593f*p), t=p*.72f;
+    auto ring=[&](int n,float r,float offset,C color,float width){
+        for(int k=0;k<n;k++) {
+            float u=offset+6.283185f*k/n,v=u+6.283185f/n;
+            line(x+r*cos(u),y+r*sin(u),x+r*cos(v),y+r*sin(v),width,fade(color,a));
+        }
+    };
+    if (id=="bomb1" || id=="bomb2" || id=="covert") {
+        C red(255,63,60);
+        ring(32,56-18*p,0,red,2);
+        for(int s:{-1,1}){
+            line(x+s*31,y,x+s*63,y,2,fade(red,a));
+            line(x,y+s*31,x,y+s*63,2,fade(red,a));
+        }
+        float scan=y+42*sin(12*p);
+        line(x-66,scan,x+66,scan,4,fade(red,a));
+    } else if (id=="foresight" || id=="again" || id=="bands") {
+        C gold(255,170,65);
+        ring(36,49,0,gold,2);
+        for(float s:{0.f,.7854f}) ring(4,45,p*4+s,gold,2);
+        sparks(x,y,t-.2f,gold,.45f);
+    } else if (id=="web" || id=="combo" || id=="stealth") {
+        C silk(181,230,255);
+        if(id=="web" && f.delta>0) {
+            line(f.from,f.y1,x,y,2,fade(silk,a));
+            line(f.from+8,f.y1,x,y+9,1,fade(silk,a));
+        }
+        for(int k=0;k<8;k++){
+            float u=k*.7854f+.23f;
+            line(x,y,x+77*a*cos(u),y+77*a*sin(u),2,fade(silk,a));
+        }
+        for(int k=0;k<3;k++) ring(8,26+16*k*a,.23f,silk,1.6f);
+    } else if (id==energy || id==suit) {
+        C violet(197,126,255);
+        for(int k=0;k<3;k++) ring(6,34+k*13*a,.52f,violet,2);
+        if(f.delta<0) shock(x,y,t,84,violet);
+    } else if (id=="prob" || id=="magic" || id=="twist" || id=="blast") {
+        C red(255,44,115);
+        for(int k=0;k<22;k++){
+            float u=k*2.4f+7*p,r=25+42*a*(1-k/25.f);
+            float px=x+cos(u)*r,py=y+sin(u)*r;
+            line(px,py,px-10*sin(u),py+10*cos(u),3,fade(red,a));
+            box(px-4,py-4,8,8,fade(red,.34f*a));
+        }
+    } else if (id=="beam" || id=="light" || id=="flare") {
+        C gold(255,213,75);
+        if(id=="beam" && f.delta<0) {
+            float dir=x<720?1:-1;
+            for(int i=0;i<3;i++)
+                line(x,y,x+dir*680*easeOut(p*2),y,(3-i)*7,fade(i==2?ink:gold,a*(.2f+.28f*i)));
+        }
+        for(int k=0;k<12;k++){
+            float u=k*.5236f+p,r=(k%3?64:102)*a;
+            line(x,y,x+r*cos(u),y+r*sin(u),k%3?2:5,fade(gold,a));
+        }
+        line(x-116*a,y,x+116*a,y,3,fade(ink,a));
+    } else if (id=="illusion" || id=="trick" || id=="seal") {
+        C green(86,255,159);
+        for(int s:{-1,1}) emblem(id,x+s*53*a,y-9*a,48,s*17*a,.6f*a);
+        sparks(x,y,t,green,.57f);
+    } else if (id=="bolt" || id=="break") {
+        for(int k=-4;k<4;k++) {
+            float h=floor(p*14);
+            line(x+18*k,y+12*sin(k*17+h),x+18*(k+1),y+12*sin((k+1)*17+h),3,fade(C(86,202,255),a));
+        }
+    }
+}
+
+void UI::abilityFx(bool compact) {
+    for(int i:{0,1}) {
+        float x=link.state["me"]==i?355:1069;
+        float t=now-bombAt[i];
+        if(t>=0 && t<.68f) {
+            C red(255,69,46), gold(255,203,75);
+            shock(x,68,t,105,red);
+            shock(x,68,t-.09f,73,gold);
+            sparks(x,68,t,red,.95f);
+            sparks(x,68,t-.06f,gold,.58f);
+        }
+        t=now-spellAt[i];
+        if (t<0 || t>=.86f || !link.state.contains("lastSpell")) continue;
+        int id=link.state["lastSpell"][i];
+        if (id<19 || id>27) continue;
+        float p=t/.86f, a=sin(3.141593f*p);
+        float y=compact?55.f:171.f, w=(compact?50.f:95.f)*easeOut(p*4);
+        C gold(255,172,44);
+        for(int k=0;k<30;k++) {
+            float u=k*.20944f+p*3;
+            float r=w*(.88f+.18f*sin(4*u));
+            line(x+r*cos(u),y+r*sin(u),x+(r+15)*cos(u+.09f),y+(r+15)*sin(u+.09f),3,fade(gold,a));
+        }
+        pic(card(id,i),x-w*.5f,y-w*.81f,w,w*1.62f,{},int(a*255));
+    }
+    if(compact) return;
+    for(int k=0;k<5;k++) {
+        float t=now-warpAt[k];
+        if(t<0 || t>=.56f || k>=int(link.state["dice"].size())) continue;
+        float p=t/.56f,x=932+104*k;
+        for(int n=0;n<18;n++) {
+            float u=n*.349f+5*p,r=68-21*p;
+            line(x+r*cos(u),315+r*sin(u),x+r*cos(u+.24f),315+r*sin(u+.24f),4,fade(C(255,48,109),1-p));
+        }
+    }
 }

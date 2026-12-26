@@ -203,10 +203,14 @@ void UI::player(int i, float x) {
         box(x + 113 + k * 137.f / 6, 74, 2, 11, theme.panel);
     text(num(b["cp"]) + " CP", x + 203, 44, 20, theme.highlight, true);
     tray(i, x + 272);
-    text("手牌 " + num(b["cards"]) + "    牌库 " + num(b["deck"]), x + 470, 43, 18, soft);
-    if (button("升级 " + to_string(b["up"].size()), x + 466, 65, 94, 36, false, 16))
+    glyph(Hand,x+490,43,.92f,soft);
+    glyph(Deck,x+590,43,.92f,soft);
+    rawText(num(b["cards"]),x+514,43,19,ink,true);
+    rawText(num(b["deck"]),x+614,43,19,ink,true);
+    if (over(x+466,24,195,36)) hint(mouse.x<x+565?"手牌":"牌库");
+    if (iconButton(Upgrade,"已升级技能",x+466,65,94,36,b["up"].size()))
         info = 3 + i;
-    if (button("弃牌 " + to_string(b["used"].size()), x + 570, 65, 100, 36, false, 16))
+    if (iconButton(DiscardPile,"弃牌堆",x+570,65,100,36,b["used"].size()))
         info = 5 + i;
 }
 
@@ -217,9 +221,9 @@ void UI::table() {
     bool mine = actor == me;
     player(me, 18);
     player(1 - me, 732);
-    if (button("我的面板", 22, 190, 120, 35, !opponent, 16))
+    if (button("我方", 22, 190, 120, 35, !opponent, 16))
         switchPanel(false);
-    if (button("对方面板", 154, 190, 120, 35, opponent, 16))
+    if (button("对方", 154, 190, 120, 35, opponent, 16))
         switchPanel(true);
     soundControl(592, 192);
     if (button(reduced ? "F8 精简" : "F8 动效", 744, 192, 88, 32, false, 15)) {
@@ -249,15 +253,15 @@ void UI::table() {
         float progress = easeOut((now - switchedAt) / .32f);
         gradient(18, 226 + 350 * progress, 834, 60, opacityOf(theme.glow, 70 * (1 - progress)), C::Transparent);
     }
-    if (button("面板放大", 22, 146, 120, 40))
+    if (iconButton(Expand,"放大面板", 22, 146, 120, 40))
         info = 1;
-    if (button("角色介绍", 154, 146, 120, 40)) {
+    if (iconButton(Book,"角色介绍", 154, 146, 120, 40)) {
         info = 2;
         zoom = 0;
     }
-    if (button("对局记录", 592, 146, 120, 40))
+    if (iconButton(Journal,"对局记录", 592, 146, 120, 40))
         info = 7;
-    if (button("离开", 724, 146, 108, 40))
+    if (iconButton(Exit,"离开对局", 724, 146, 108, 40))
         leaving = true;
     gradient(866, 132, 556, 510, mixColor(theme.panel, theme.glow, 0.15f), theme.bg);
     box(866, 132, 556, 510, C::Transparent, theme.edge);
@@ -303,25 +307,13 @@ void UI::table() {
             else
                 box(x, 269, 92, 92, C::Transparent, over(x, 269, 92, 92) ? theme.glow : theme.edge, 2);
             if (lock) {
-                box(x, 338, 92, 23, theme.highlight);
-                text("锁定", x + 46, 350, 14, theme.bg, true, 0, true);
+                box(x+66,335,26,26,theme.highlight);
+                glyph(Lock,x+79,348,.9f,theme.bg);
+                if (over(x,269,92,92)) hint("已锁定 · 点击解锁");
             }
         }
     } else {
-        bool replying = j.value("reply", string()) != "";
-        string message = replying                          ? "待结算 · " + str(j["reply"])
-                         : phase == Main || phase == After ? "出售任意手牌可获得 1 CP"
-                         : phase == Defense                ? "防御投掷 · 按角色面板结算"
-                         : phase == Final                  ? "伤害结算 · 确认前处理减伤"
-                         : phase == Attack                 ? "攻击修正 · 进攻骰已确定"
-                         : phase == Discard                ? "回合结束时可保留 6 张手牌"
-                                                           : "进攻投掷 · 5 颗骰子";
-        text(message, 886, 301, 20, theme.highlight, true, 500);
-        text(replying ? (mine ? "选择可用的瞬时行动，或点击「允许结算」。" : "对方确认后将继续处理这项操作。")
-             : phase == Main || phase == After ? "金边手牌可使用，悬停查看效果。"
-             : phase == Defense                ? "普通攻击允许防御，反击与来袭伤害同时结算。"
-                                               : "双方确认后会自动进入下一步。",
-             886, 341, 17, soft, false, 510);
+        duelStrip();
     }
     bool spinning = running || (now < stopAt && !reduced);
     if (spinning) {
@@ -330,7 +322,7 @@ void UI::table() {
         if (running)
             stopControls();
         else {
-            text("骰子落定", 886, 397, 21, theme.highlight, true);
+
             box(886, 439, 510, 4, theme.edge);
             box(886, 439, 510 * (now - spinStart) / (stopAt - spinStart), 4, theme.highlight);
         }
@@ -348,21 +340,20 @@ void UI::table() {
     const string reply = j.value("reply", string());
     const bool declaring = phase == Declare && j["announcement"] != "" && j["rolling"] == 0 &&
                            !j["burst"] && j["question"] == "" && !j["effectRolling"];
-    const bool notice = declaring || (!reply.empty() && n && j["question"] == "");
+    const bool notice = declaring || (!reply.empty() && j["question"] == "");
     if (!count && !spinning && !notice) {
-        string line = str(j["log"][0]);
+        string line;
         if (j["rolling"] != 0)
             line = cardInfo(heroOf(j["roller"]), j["rolling"]).name + "  ·  卡牌效果";
         else if (phase == Declare || phase == Extra)
             line = "宣告技能   " + str(j["announcement"]);
         else if (n && (phase == Roll || phase == Defense)) {
-            line = string(j["roller"] == me ? "我方" : "对方") + "骰子   ·   剩余 " + num(j["rolls"]) +
-                   " 次投掷";
+            line = string(j["roller"] == me ? "我方" : "对方") + "   ·   剩余 " + num(j["rolls"]) + " 投";
             if (phase == Defense && heroOf(j["roller"]) == Panther)
                 line += "   ·   反击 " +
                         to_string(count_if(d.begin(), d.end(), [](int v) { return v <= 3; })) + " 点";
         }
-        text(line, 886, 390, 18, soft, false, 510);
+        if (!line.empty()) text(line, 886, 390, 18, soft, false, 510);
     }
     for (int k = 0; k < int(skills.size()); k++) {
         int idx = skills[k];
@@ -386,18 +377,21 @@ void UI::table() {
                        : seat == me ? "我方宣告技能" : "对方宣告技能";
         text(title, 906, 438, 18, ink, true, 470);
         text(reply.empty() ? str(j["announcement"]) : reply, 906, 480, 31, accent, true, 470);
-        string tip = !reply.empty() ? (declaring ? "原技能   /   " + str(j["announcement"]) : "本次响应将优先结算")
-                     : slot >= 0 ? "悬停查看技能效果" : "等待双方确认";
-        text(tip, 906, 522, 17, soft, false, 470);
+        if (!reply.empty() && declaring)
+            text("原技能   /   " + str(j["announcement"]), 906, 522, 17, soft, false, 470);
+        else if (slot >= 0)
+            glyph(Expand, 1369, 439, .8f, accent);
         if (hot) {
             hovered = slot;
             previewSeat = seat;
             variant = j["skill"] == "reflex" ? -1 : 0;
         }
     } else if (skills.empty() && !spinning) {
-        int offset = count || n ? 0 : 1;
-        for (int k = 0; k < 3 && k + offset < int(j["log"].size()); k++)
-            text(str(j["log"][k + offset]), 886, 448 + 31 * k, 16, k ? soft : ink, k == 0, 505);
+        for (int k = 0; k < min(2,int(j["log"].size())); k++) {
+            float y=441+44*k;
+            box(890,y-3,6,6,k?theme.edge:theme.highlight);
+            text(str(j["log"][k]),911,y,k?16:18,k?soft:ink,k==0,482);
+        }
     }
     auto command = [&](int idx, float x, bool primary) {
         if (idx < 0)
@@ -434,10 +428,9 @@ void UI::table() {
             info = 11;
     } else
         command(pass, 1150, roll < 0 && shield < 0);
-    if (phase == Discard && mine && pass < 0 && !pendingChoice)
-        text("请先出售超出的手牌", 886, 590, 19, theme.highlight);
     if (!mine && !running)
-        text("等待" + str(j["players"][actor]["name"]) + "操作…", 886, 593, 20, soft);
+        for (int k=0;k<3;k++)
+            box(1115+k*22,592-(reduced?0:4*sin(now*5-k)),8,8,k==1?theme.highlight:theme.glow);
     gradient(18, 660, 1404, 222, mixColor(theme.panel, theme.glow, 0.12f), theme.bg);
     box(18, 660, 1404, 222, C::Transparent, theme.edge, 2);
     auto hand = j["hand"].get<Cards>();
@@ -453,10 +446,9 @@ void UI::table() {
         info = 11;
         page = 0;
     }
-    text("我的手牌", 40, 702, 22, ink, true);
-    text(to_string(hand.size()) + " / 6", 40, 747, 26, hand.size() > 6 ? rose : theme.highlight, true);
-    text("悬停看大图", 40, 782, 16, soft);
-    text("金边可打出", 40, 804, 16, theme.highlight);
+    glyph(Hand,94,735,2,theme.highlight);
+    text(to_string(hand.size()) + " / 6", 94,788,23,hand.size()>6?rose:ink,true,118,true);
+    if (over(30,675,135,140)) hint("金边可打出 · 手牌上限 6");
     if (hand.size() > 10) {
         text(to_string(handPage + 1) + " / " + to_string((hand.size() + 9) / 10), 94, 842, 15, ink, true, 47, true);
         if (handPage && button("<", 28, 820, 40, 42))
@@ -782,6 +774,7 @@ void UI::tick(float time) {
     atmosphere();
     action = -1;
     hotStatus.clear();
+    tooltip.clear();
     hovered = previewSeat = -1;
     hoverCard = variant = 0;
     if (link.selecting()) {
@@ -850,8 +843,7 @@ void UI::tick(float time) {
         feedbackLayer();
         if (!pop && link.state["illusion"] != -1 && link.state["actor"] != link.state["me"]) {
             int f = link.state["illusion"];
-            pic("../../marvel/loki/art/illusions.png", 594, 203, 252, 396,
-                {f % 2 * 707, f / 2 * 1110, 707, 1110});
+            flipIllusion(f,594,203,252,396);
         }
         if (!pop && !selected && !info && !leaving && link.state["phase"] != Over)
             previews();
@@ -883,6 +875,15 @@ void UI::tick(float time) {
         }
         if (!leaving && action < 0 && !clicked && !hotStatus.empty() && (link.state["phase"] != Over || info == 7))
             statusHint();
+        if (!pop && !tooltip.empty() && hotStatus.empty() && link.state["phase"] != Over) {
+            float x=clamp(mouse.x-97,14.f,1232.f), y=mouse.y>690?mouse.y-55:mouse.y+24;
+            box(x,y,194,38,theme.bg,theme.highlight,1);
+            rawText(tooltip,x+97,y+19,17,ink,true,182,true);
+        }
+        if (!reduced && (!pop || (info==11 && !selected))) {
+            abilityFx(pop);
+            hammerLayer(pop);
+        }
         if (action >= 0)
             link.move(action, mask);
     }
@@ -1033,3 +1034,4 @@ void UI::dieGlow(float x, float y, int size, bool chosen, bool hover) {
 }
 
 #include "journal.inc"
+#include "hud.inc"

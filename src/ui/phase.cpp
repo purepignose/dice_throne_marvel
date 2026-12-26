@@ -181,7 +181,29 @@ void UI::phaseHeader() {
     text(name, 885, 205, 26, ink, true, 175);
     text("第 " + num(j["turn"]) + " 回合 · " + (own ? "我方" : "对方"), 1084, 205, 17, soft, true, 148);
     text(can ? "轮到你操作" : "等待对方", 1320, 205, 20, accent, true, 154, true);
-    text(prompt(), 886, 244, 19, can ? ink : soft, can, 513);
+    // Keep the action and timing visible. Expand instructions on demand.
+    bool help = over(881,185,524,77);
+    string brief;
+    if (help) brief=prompt();
+    else if (can && j["question"]!="") brief=str(j["question"]);
+    else if (can && j["players"][me]["bound"]==true) brief="深红系带 · 禁止出牌";
+    else if (can && j["extra"]!=0) brief="继续改骰";
+    else if (can && phase==Roll && !running && !j["dice"].empty()) {
+        bool roll=false,skill=false;
+        for (auto &m:j["moves"]) {
+            roll |= m[0]==-1;
+            skill |= m[0]==-2;
+        }
+        if (roll) brief="点骰锁定";
+        else if (!skill && !j["passes"].get<int>()) brief="暂无可用技能";
+    }
+    else if (can && phase==Discard && j["hand"].size()>6)
+        brief="出售 "+to_string(j["hand"].size()-6)+" 张";
+    else if (can && j["passes"]!=0) brief="对方已确认";
+    if (!brief.empty()) text(brief,886,244,18,can?ink:soft,can,477);
+    else box(886,244,465,1,theme.edge);
+    box(1368,230,28,28,help?theme.highlight:theme.panel,theme.edge,1);
+    rawText("?",1382,244,17,help?theme.bg:soft,true,24,true);
 }
 
 void UI::phaseTip() {

@@ -133,6 +133,9 @@ struct Texture:Image {
     void generateMipmap(){}
 };
 struct Sprite:Transform {
+    float ox=0,oy=0,angle=0;
+    void setOrigin(float a,float b){ox=a;oy=b;}
+    void setRotation(float degrees){angle=degrees;}
     int id;
     IntRect base,rect;
     Sprite(const Texture &t,IntRect r={}):id(t.id),base(t.rect),rect(t.rect){if(r.width)setTextureRect(r);}
@@ -157,7 +160,7 @@ struct RenderTarget {
     }
     void draw(const Sprite &s){
         auto r=s.rect;
-        EM_ASM({Arena.sprite($0,$1,$2,$3,$4,$5,$6,$7,$8,$9)},s.id,r.left,r.top,r.width,r.height,s.x,s.y,s.sx,s.sy,int(s.fill.a));
+        EM_ASM({Arena.sprite($0,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)},s.id,r.left,r.top,r.width,r.height,s.x,s.y,s.sx,s.sy,int(s.fill.a),s.ox,s.oy,s.angle);
     }
     void draw(const ConvexShape &s){
         EM_ASM({Arena.shape(HEAPF32,$0,$1,$2,$3,$4,$5,$6)},s.points.data(),int(s.points.size()),s.x,s.y,s.fill.pack(),s.line,s.edge.pack());

@@ -32,6 +32,7 @@ void Game::hammer(int a, int bonus) {
     p[from].lostStatus("hammer", 1);
     p[1 - from].gotStatus("hammer", 1);
     away[a] = !away[a];
+    ++hammerMoves[a];
     note(p[a].name + (away[a] ? " 飞掷妙尔尼尔" : " 召回妙尔尼尔"));
     if (away[a]) {
         flags[a]["throws"]++;

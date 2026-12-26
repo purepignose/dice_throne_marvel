@@ -126,8 +126,7 @@ void UI::shock(float x, float y, float age, float radius, C tint) {
 }
 void UI::stopControls() {
     bool mine = link.state["actor"] == link.state["me"];
-    text(link.state["roller"] == link.state["me"] ? "我方正在投骰" : "对方正在投骰", 886, 419, 20, soft,
-         false, 504);
+
     float t = now - rollAt;
     for (int i = 0; i < 39; i++) {
         float height =

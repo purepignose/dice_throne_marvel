@@ -176,6 +176,8 @@ struct Game {
     void captainActions(int a);
     void captainCard(int a, int id, bool options, std::vector<Move> &out, Move m);
     bool away[2]{};
+    // Public motion counters preserve a throw and recall resolved in the same update.
+    int hammerMoves[2]{}, detonations[2]{}, spellCount[2]{}, lastSpell[2]{};
     void hammer(int a, int bonus = 0);
     void throwsOf(int a, int times, Task done);
     void odin(int a, bool retry);

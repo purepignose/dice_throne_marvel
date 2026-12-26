@@ -41,6 +41,32 @@ void UI::selectionKey(sf::Keyboard::Key key) {
         link.move(Link::Lock, id);
 }
 
+void UI::art(int id, float x, float y, float w, float h, bool thumb, int opacity) {
+    auto f = fighters[id];
+    auto &tex = portraits[id];
+    float s = f.width / 240.f;
+    if (!tex.getSize().x) {
+        string path = id == Panther ? root + "skills/introduce.png"
+                                    : "assets/marvel/" + string(f.folder) + "/portrait.png";
+        if (!tex.loadFromFile(path, {0, 0, f.width, int(207 * s)}))
+            throw runtime_error("Missing portrait: " + path);
+        tex.setSmooth(true);
+        tex.generateMipmap();
+    }
+    sf::IntRect crop = thumb ? sf::IntRect(f.x * s, f.y * s, f.side * s, f.side * s)
+                             : sf::IntRect(9 * s, 12 * s, 222 * s, 181 * s);
+    if (thumb && w>h) {
+        int height=int(crop.width*h/w);
+        crop.top+=(crop.height-height)/2;
+        crop.height=height;
+    }
+    sf::Sprite sprite(tex, crop);
+    sprite.setScale(w / crop.width, h / crop.height);
+    sprite.setPosition(x, y);
+    sprite.setColor(C(255, 255, 255, opacity));
+    screen.draw(sprite);
+}
+
 void UI::selection() {
     const auto &j = link.state;
     int me = j["me"];
@@ -51,26 +77,6 @@ void UI::selection() {
         sf::Vertex v[] = {
             {{x + skew, y}, color}, {{x + w + skew, y}, color}, {{x + w, y + h}, color}, {{x, y + h}, color}};
         screen.draw(v, 4, sf::Quads);
-    };
-    auto art = [&](int id, float x, float y, float w, float h, bool thumb, int opacity) {
-        auto f = fighters[id];
-        auto &tex = portraits[id];
-        float s = f.width / 240.f;
-        if (!tex.getSize().x) {
-            string path = id == Panther ? root + "skills/introduce.png"
-                                        : "assets/marvel/" + string(f.folder) + "/portrait.png";
-            if (!tex.loadFromFile(path, {0, 0, f.width, int(207 * s)}))
-                throw runtime_error("Missing portrait: " + path);
-            tex.setSmooth(true);
-            tex.generateMipmap();
-        }
-        sf::IntRect crop = thumb ? sf::IntRect(f.x * s, f.y * s, f.side * s, f.side * s)
-                                 : sf::IntRect(9 * s, 12 * s, 222 * s, 181 * s);
-        sf::Sprite sprite(tex, crop);
-        sprite.setScale(w / crop.width, h / crop.height);
-        sprite.setPosition(x, y);
-        sprite.setColor(C(255, 255, 255, opacity));
-        screen.draw(sprite);
     };
     // 漫画分镜，上方对峙，下方保留完整的头像与姓名。
     for (int i = 0; i < 2; i++) {

@@ -161,6 +161,8 @@ void Game::cast(int a, int id, bool discarded, Task done) {
     }
     if (!discarded || id == 19)
         pool.erase(it);
+    ++spellCount[a];
+    lastSpell[a] = id;
     note("施放 " + cardInfo(Doctor, id).name);
     auto finish = [=] {
         if (id == 19)

@@ -48,6 +48,11 @@ void UI::observe() {
     if (j.is_null()) {
         pinned = -1;
         flights.clear();
+        hammers.clear();
+        revealAt = -10;
+        fill(begin(spellAt),end(spellAt),-10.f);
+        fill(begin(bombAt),end(bombAt),-10.f);
+        fill(begin(warpAt),end(warpAt),-10.f);
         castAt = saleAt = -10;
         opponent = false;
         prior = nullptr;
@@ -249,20 +254,28 @@ void UI::token(const json &s, float x, float y, float size) {
 void UI::tray(int i, float x) {
     auto &list = link.state["players"][i]["tray"];
     int count = list.size();
+    if (!count) return;
     bool hot = over(x, 27, 184, 80);
     gradient(x, 27, 184, 80, theme.bg, mixColor(theme.panel, theme.glow, 0.08f));
     box(x, 27, 184, 80, C::Transparent, hot ? theme.highlight : theme.edge, 1);
     box(x + 4, 103, 176, 3, hot ? theme.highlight : theme.glow);
-    text("状态托盘", x + 12, 45, 15, hot ? theme.highlight : soft, true);
-    text("展开  ›", x + 124, 45, 14, hot ? theme.highlight : soft);
+    if (hot) hint("查看状态");
+    C arrow=hot?theme.highlight:soft;
+    line(x+168,60,x+175,67,2,arrow);
+    line(x+175,67,x+168,74,2,arrow);
     int visible = count > 3 ? 2 : count;
     for (int k = 0; k < visible; k++) {
-        float left = x + 8 + 55 * k;
-        token(list[k], left, 60, 36);
-        text(num(list[k]["count"]), left + 36, 85, 16, ink, true, 22);
+        float left=x+6+53*k;
+        bool focus=over(left,35,50,62);
+        float grow=focus && !reduced?3:0;
+        token(list[k],left-grow,43-grow,45+2*grow);
+        if (list[k]["count"]>1) {
+            box(left+29,74,22,21,theme.bg,theme.edge,1);
+            rawText(num(list[k]["count"]),left+40,84,15,ink,true,20,true);
+        }
     }
     if (count > 3)
-        text("+" + to_string(count - visible), x + 126, 80, 20, theme.highlight, true, 52);
+        text("+" + to_string(count - visible), x + 119, 67, 20, theme.highlight, true, 52);
     if (hot && clicked) {
         info = 8 + i;
         scroll = 0;
@@ -273,7 +286,7 @@ void UI::trayFull(int i) {
     auto &list = b["tray"];
     gradient(242, 70, 956, 760, mixColor(theme.panel, theme.glow, 0.13f), theme.bg);
     box(242, 70, 956, 760, C::Transparent, theme.edge, 2);
-    text(str(b["name"]) + "  /  状态托盘", 292, 133, 32, theme.highlight, true);
+    text(heroName[heroOf(i)] + "  /  状态", 292, 133, 32, theme.highlight, true);
     text(to_string(list.size()) + " 项", 1060, 133, 21, soft);
     if (list.empty())
         text("当前没有生效的状态", 720, 420, 24, soft, false, 0, true);

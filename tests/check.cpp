@@ -609,6 +609,36 @@ void render() {
     ++a.rev;
     u.tick(15);
     snap("burst", 15.24f);
+    // Empty trays have no interactive placeholder. An upgraded defence can
+    // throw and recall between two frames with no net change of ownership.
+    for (int me : {0,1}) {
+        Game match(Thor, Panther);
+        match.active = 1;
+        match.actor = match.roller = 0;
+        match.pile[1].hand.clear();
+        match.pile[0].upgrades.insert(upgradeId(Thor,7));
+        match.faces = {1,1,2,3};
+        Link local;
+        UI board(rt,local);
+        local.state=match.view(me);
+        ++local.rev;
+        board.mouse={me==1 ? 320.f : 1034.f,68.f};
+        board.clicked=true;
+        board.tick(1);
+        assert(!board.info && board.tooltip.empty() && board.hotStatus.empty());
+        match.thorDefense(0);
+        match.resume();
+        assert(match.hammerMoves[0]==2 && !match.away[0]);
+        local.state=match.view(me);
+        ++local.rev;
+        board.tick(2);
+        assert(board.hammers.size()==2 && !board.hammers[0].recall && board.hammers[1].recall);
+        assert((board.hammers[0].from<board.hammers[0].to)==(me==0));
+        board.tick(2.25f);
+        board.tick(2.75f);
+        board.tick(4);
+        assert(board.hammers.empty());
+    }
     cout << "render passed" << endl;
 }
 // 以两个独立进程验证网络，不共享 Game 或随机数。

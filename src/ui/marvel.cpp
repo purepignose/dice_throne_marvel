@@ -175,8 +175,7 @@ void UI::decisions() {
         for (int k = 0; k < 3; k++) {
             int face = j["position"] == k ? j["illusion"].get<int>() : 3;
             float x = 296 + k * 293;
-            pic("../../marvel/loki/art/illusions.png", x, 227, 255, 400,
-                {face % 2 * 707, face / 2 * 1110, 707, 1110});
+            flipIllusion(face,x,227,255,400);
             if (j["illusion"] == -1) {
                 bool hot = over(x, 227, 255, 400);
                 bool hinted = question.find("推荐第 " + to_string(k + 1) + " 张") != string::npos;

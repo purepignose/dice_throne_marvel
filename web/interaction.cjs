@@ -290,6 +290,23 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await snap('journal');await tap(640,535);await hover(420,790);
         assert(await seen('基础 1   →   1 点'));
         await close();await hover(30,620);
+        await p.evaluate(()=>labels.clear());
+        Object.assign(j,{phase:0,active:1,actor:1,heroes:[1,0],passes:0,hammerMoves:[0,0],hand:[1,4,10,28],
+                        log:['雷神获得驭电','先手跳过首次收入']});
+        Object.assign(j.players[0],{name:'房主 · 黑寡妇',tray:[],up:[],book:[]});
+        Object.assign(j.players[1],{name:'挑战者 · 雷神',tray:[mark('hammer',1,2),mark('bolt',2,4)]});
+        await show('',0,[[0,'进入进攻投掷',0,0]]);
+        await tap(1050,67);await hover(315,70);
+        assert(await seen('妙尔尼尔') && !await seen('状态托盘'));
+        await hover(652,165);assert(await seen('对局记录'));
+        await hover(1382,244);assert(await seen('可出牌、升级或卖牌换 CP，准备好后进入投掷。'));
+        await hover(10,630);await p.waitForTimeout(600);await snap('clean-table');
+        j.hammerMoves[1]=2;
+        await show('',0,[[0,'进入进攻投掷',0,0]]);
+        await p.waitForTimeout(185);await snap('hammer-flight');
+        await p.waitForTimeout(480);await snap('hammer-recall');
+        await p.waitForTimeout(700);
+        j.heroes=[2,7];j.active=0;j.players[1].name='挑战者 · 洛基';j.players[1].tray=[];
         const ultimates=['为了阿斯加德','寡妇之怒','全知之眼','毒液冲击波','瓦坎达万岁！','汝命休矣','双星冲击','崇高使命'];
         for(let h=0;h<8;h++){
             j.heroes[0]=h;j.announcement=ultimates[h];j.activated=false;
