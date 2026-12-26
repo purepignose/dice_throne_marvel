@@ -71,6 +71,17 @@ struct UI {
     void trayFull(int i);
     void guide();
     void token(const json &s, float x, float y, float size);
+    std::vector<std::pair<std::string, std::string>> statusNames;
+    std::string hotStatus;
+    bool hotButton = false;
+    void rawText(const std::string &s, float x, float y, int size, sf::Color color, bool strong = false,
+                 float width = 0, bool centered = false);
+    void statusHint();
+    bool targetButton(const json &move, float x, float y);
+    void choicePreview(const json &move);
+    int namedCard(const std::string &title) const;
+    bool hasChoicePanel() const;
+    void visualChoices(const std::vector<int> &ids);
     void tick(float time);
     std::string addr = "127.0.0.1";
     UI(sf::RenderTarget &target, Link &l);

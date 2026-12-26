@@ -125,6 +125,9 @@ int main(int argc, char **argv) try {
             if (u.info != 11) {
                 x = 425;
                 y = 515;
+            } else if (u.hasChoicePanel()) {
+                x = 400 + 282 * (k % 2);
+                y = 275 + 70 * (k / 2);
             } else if (title.find("幻象 · 从左") == 0) {
                 int order[] = {0, 1, 2};
                 for (int i = 0; i < k; i++)

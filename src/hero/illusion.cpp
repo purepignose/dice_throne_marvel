@@ -61,7 +61,7 @@ void Game::seal(int a, int n) {
                             add(i, "seal");
                             note("封印 " + label);
                             seal(a, n - 1);
-                        }});
+                        }, i, key});
     ask(a, "封印 · 选择敌方进攻能力", opts);
 }
 void Game::illusion(int a) {

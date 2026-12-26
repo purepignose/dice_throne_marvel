@@ -57,7 +57,7 @@ void Game::prepare(int a, int id, Task done) {
                                             seals[i].erase(slot);
                                             p[i].lostStatus("seal", 1);
                                             done();
-                                        }});
+                                        }, i, ability});
                     continue;
                 }
                 if (key == "trick" && !trickOwners[i].empty()) {

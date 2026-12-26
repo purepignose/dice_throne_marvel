@@ -43,7 +43,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         async function show(question,n,moves){
             j.question=question;
             j.moves=Array.from({length:n},(_,i)=>[-7,'翻开第 '+(i+1)+' 张',i,0]);
-            if(!question)j.moves=moves||[[0,'确认技能',0,0]];
+            if(moves || !question)j.moves=moves||[[0,'确认技能',0,0]];
             await p.evaluate(packet=>receive(JSON.stringify(packet)),[++revision,(await packets()).length,j]);
             await frames();
             assert(await p.locator('canvas').isVisible());
@@ -198,6 +198,74 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await close();await close();
         assert.equal((await packets()).length,26);
         console.log('Card guides, variable costs, disabled cards, discard and prepared spells passed');
+        const mark=(id,count,max)=>({id,count,max});
+        const hover=async(x,y)=>{
+            await p.evaluate(()=>labels.clear());
+            await p.mouse.move(.8*x,.8*y);
+            await frames();
+            await p.evaluate(()=>Promise.all(Arena.items.filter(Boolean).map(item=>item.ready)));
+            await frames();
+        };
+        Object.assign(j,{phase:0,active:1,actor:1,roller:1,heroes:[2,7],dice:[],hand:[4,10,13,27],
+                         log:['洛基打出 多美好啊','奇异博士获得预感'],cardBlocks:{},passes:0,turn:4});
+        Object.assign(j.players[0],{name:'房主 · 奇异博士',hit:0,up:[],used:[],book:[19,20,24],
+                                   tray:[mark('foresight',2,3),mark('again',1,1),mark('trick',1,2)]});
+        Object.assign(j.players[1],{name:'挑战者 · 洛基',hit:0,cp:4,cards:4,up:[],used:[],book:[],
+                                   tray:[mark('illusion',2,2),mark('bands',1,1)]});
+        await show('',0,[[4,'出售  +1 CP',-1,0],[4,'房主 · 即视感',0,2],[4,'房主 · 预感',0,14],
+                         [4,'房主 · 诡计多端',0,2001],[4,'挑战者 · 深红系带',1,4],
+                         [27,'打出',0,0],[0,'进入投掷',0,0]]);
+        await tap(219,543);
+        await p.waitForTimeout(320);
+        await hover(686,459);
+        assert(await seen('诡计多端'));
+        await snap('status-ability');
+        await close();
+        await hover(316,76);
+        assert(await seen('幻象'));
+        await snap('status-tray');
+        await tap(230,750);
+        await hover(1110,270);
+        assert(await seen('预感'));
+        await snap('status-remove');
+        await hover(799,335);
+        assert(await seen('诡计多端'));
+        assert.equal((await packets()).length,26);
+        await tap(1110,270);
+        assert.equal((await packets()).at(-1),2);
+        const abilities=['预兆','星际侵入','宇宙感知','秘术雷击','束缚术','瓦图姆魔杖'];
+        await show('封印 · 选择敌方进攻能力',0,abilities.map((title,k)=>[-7,title,k,0,{seat:0,skill:'slot'+k}]));
+        await hover(364,277);
+        assert(await seen('奇异博士  /  基础技能'));
+        await hover(642,345);
+        await snap('status-seal');
+        assert.equal((await packets()).length,27);
+        await tap(642,345);
+        assert.equal((await packets()).at(-1),3);
+        Object.assign(j,{heroes:[4,7]});
+        Object.assign(j.players[0],{name:'房主',book:[],up:[19],tray:[mark('kinetic_energy',3,8)]});
+        await show('封印 · 选择敌方进攻能力',0,[[-7,'振金爪击',0,0,{seat:0,skill:'claw_strike'}],
+                    [-7,'心形草',1,0,{seat:0,skill:'heart_shaped_herb'}]]);
+        await hover(364,277);
+        assert(await seen('黑豹  /  已升级'));
+        await snap('status-upgrade');
+        await close();
+        await show('食言 · 检索费用不超过 2 的牌',0,[[-7,'多美好啊',0,0],[-7,'欺天诳地',1,0]]);
+        await hover(418,260);
+        await snap('status-search');
+        assert.equal((await packets()).length,28);
+        await close();
+        const statuses = ['again','agile','bands','beam','blast','bolt','bomb1','bomb2','break','combo',
+            'covert','flare','foresight','hammer','illusion','light','magic','prob','seal','stealth',
+            'trick','twist','web','kinetic_energy','vibranium_suit'];
+        for(let start=0;start<statuses.length;start+=3){
+            j.players[1].tray=statuses.slice(start,start+3).map(id=>mark(id,1,2));
+            await show('',0,[[0,'进入投掷',0,0]]);
+            await hover(314,76);
+            assert(await seen('我方 1 / 2    '));
+        }
+        assert.equal((await packets()).length,28);
+        console.log('25 status textures, tray, removal, base and upgraded seal targets and card previews passed');
         assert.deepEqual(errors,[]);
         console.log('Drag, tap swap, cancel, recommendation, reveal and skill response passed');
     } finally {await browser.close();}

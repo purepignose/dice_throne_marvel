@@ -156,6 +156,10 @@ void UI::decisions() {
             ids.push_back(i);
     box(224, 107, 992, 682, theme.panel, theme.glow, 2);
     const string question = str(j["question"]);
+    if (hasChoicePanel()) {
+        visualChoices(ids);
+        return;
+    }
     if (question.find("幻象 · 从左") == 0 || question.find("幻象 · 是否推荐") == 0) {
         arrangeIllusions(question.find("是否推荐") != string::npos);
         return;
@@ -195,13 +199,24 @@ void UI::decisions() {
         }
         return;
     }
+    int peek = -1;
     for (int k = page * 12; k < min(int(ids.size()), page * 12 + 12); ++k) {
         int id = ids[k];
-        if (button(str(moves[id][1]), 268 + (k % 2) * 466, 232 + (k % 12) / 2 * 74, 440, 60, false, 20)) {
+        float x = 268 + (k % 2) * 466, y = 232 + (k % 12) / 2 * 74;
+        if (over(x, y, 440, 60)) peek = id;
+        string label = str(moves[id][1]);
+        for (int seat : {0, 1}) {
+            string prefix = str(j["players"][seat]["name"]) + " · ";
+            if (label.find(prefix) == 0)
+                label = string(seat == j["me"] ? "我方 · " : "对方 · ") + label.substr(prefix.size());
+        }
+        if (button(label, x, y, 440, 60, false, 20)) {
             action = id;
             info = page = 0;
         }
     }
+    if (peek >= 0 && !clicked)
+        choicePreview(moves[peek]);
     if (page && button("上一页", 270, 700, 160, 54))
         --page;
     if ((page + 1) * 12 < int(ids.size()) && button("下一页", 1010, 700, 160, 54))

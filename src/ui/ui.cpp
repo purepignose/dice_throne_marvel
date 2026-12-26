@@ -49,6 +49,15 @@ UI::UI(sf::RenderTarget &target, Link &l) : theme(battleTheme(Panther)), screen(
                       to_string(t.icon) + ".png";
         catalog[id] = {{"name", t.name}, {"description", t.desc}, {"icon", icon}};
     }
+    for (auto &entry : catalog.items())
+        statusNames.emplace_back(str(entry.value()["name"]), entry.key());
+    for (auto &alias : vector<pair<string, string>>{{"战甲", suit}, {"光束", "beam"}, {"解封", "seal"},
+                                                   {"炸弹", "bomb2"}, {"锤在", "hammer"}, {"光耀", "flare"},
+                                                   {"飞掷", "hammer"}, {"召回", "hammer"}})
+        statusNames.push_back(alias);
+    stable_sort(statusNames.begin(), statusNames.end(), [](const auto &a, const auto &b) {
+        return a.first.size() > b.first.size();
+    });
     for (int k = 1; k <= 6; k++) {
         auto &tex = textures["dice/" + to_string(k) + ".png"];
         if (!tex.loadFromFile(root + "dice/" + to_string(k) + ".png"))
@@ -70,7 +79,7 @@ void UI::box(float x, float y, float w, float h, C fill, C border, float line) {
     shape.setOutlineColor(border);
     screen.draw(shape);
 }
-void UI::text(string s, float x, float y, int size, C color, bool strong, float width, bool centered) {
+void UI::rawText(const string &s, float x, float y, int size, C color, bool strong, float width, bool centered) {
     sf::Text label(sf::String::fromUtf8(s.begin(), s.end()), strong ? bold : regular, size);
     label.setFillColor(color);
     auto bounds = label.getLocalBounds();
@@ -126,7 +135,9 @@ bool UI::button(string s, float x, float y, float w, float h, bool bright, int s
         if (hot)
             box(x, y, 3, h, theme.highlight);
     }
+    hotButton = hot;
     text(s, x + w / 2, y + h / 2, size, bright ? theme.bg : ink, true, w - 16, true);
+    hotButton = false;
     return hot && clicked;
 }
 void UI::lobby() {
@@ -506,6 +517,7 @@ void UI::modal() {
     // 只计入本层实际绘制的内容，排除底层牌桌和全屏遮罩。
     checkingOutside = clicked;
     inside = false;
+    hotStatus.clear();
     modalContent();
     checkingOutside = false;
     if (clicked && !inside && action < 0) {
@@ -673,6 +685,14 @@ void UI::modalContent() {
         } else {
             for (int k = page * 12; k < min(int(opts.size()), page * 12 + 12); k++) {
                 int i = opts[k];
+                if (selected == 1 || selected == 2 || selected == 4 || selected == 7) {
+                    if (targetButton(moves[i], 680 + k % 2 * 330, 240 + (k % 12) / 2 * 70)) {
+                        action = i;
+                        selected = page = 0;
+                        return;
+                    }
+                    continue;
+                }
                 string label = str(moves[i][1]);
                 if (selected == 10 && moves[i][2] != -1) {
                     int target = moves[i][2];
@@ -741,6 +761,8 @@ void UI::modalContent() {
         pic(card(hoverCard, (info - 3) % 2), x, 95, 434, 700);
     }
 }
+#include "context_help.inc"
+
 void UI::frame() { tick(timeline.getElapsedTime().asSeconds()); }
 void UI::tick(float time) {
     dt = clamp(time - now, 0.f, .08f);
@@ -749,6 +771,7 @@ void UI::tick(float time) {
     screen.clear(theme.bg);
     atmosphere();
     action = -1;
+    hotStatus.clear();
     hovered = previewSeat = -1;
     hoverCard = variant = 0;
     if (link.selecting()) {
@@ -843,6 +866,8 @@ void UI::tick(float time) {
             if (button("返回大厅", 594, 535, 252, 60, true))
                 link.close();
         }
+        if (!leaving && action < 0 && !clicked && !hotStatus.empty() && link.state["phase"] != Over)
+            statusHint();
         if (action >= 0)
             link.move(action, mask);
     }

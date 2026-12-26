@@ -201,8 +201,13 @@ void acceptHero(int h) {
         assert(g.exchange.incoming[0].total() == 0);
         g.seal(0, 1);
         assert(countMoves(-7) >= 5);
+        auto choices = g.view(0)["moves"];
+        for (const auto &m : choices)
+            assert(m.size() == 5 && m[4]["seat"] == 1 && !str(m[4]["skill"]).empty());
+        assert(g.view(1)["moves"].empty());
         go(-7);
         assert(g.seals[1].size() == 1);
+        assert(g.seals[1].count(str(choices[0][4]["skill"])) == 1);
         g.seals[1]["meteor_strike"] = "流星一击";
         g.pile[1].upgrades.insert(22);
         g.faces = {1, 2, 3, 4, 5};

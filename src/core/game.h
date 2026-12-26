@@ -104,7 +104,12 @@ struct TokenDef {
 inline std::map<std::string, TokenDef> tokens;
 struct Game {
     using Task = std::function<void()>;
-    using Option = std::pair<std::string, Task>;
+    struct Option {
+        std::string first;
+        Task second;
+        int previewSeat = -1;
+        std::string skill;
+    };
     struct Decision {
         int who;
         std::string title;

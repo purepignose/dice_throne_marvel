@@ -227,6 +227,8 @@ void UI::feedbackLayer() {
 
 void UI::token(const json &s, float x, float y, float size) {
     string id = str(s["id"]);
+    if (over(x, y, size, size) && catalog.contains(id))
+        hotStatus = id;
     if (catalog.contains(id) && catalog[id].contains("icon"))
         pic(str(catalog[id]["icon"]), x, y, size, size);
     else {
@@ -277,7 +279,9 @@ void UI::trayFull(int i) {
         int y = 190 + (k - scroll) * 142;
         box(283, y, 874, 124, theme.panel);
         token(s, 303, y + 21, 79);
-        text(def.value("name", id), 408, y + 28, 23, ink, true, 500);
+        rawText(def.value("name", id), 408, y + 28, 23, ink, true, 500);
+        if (over(303, y + 12, 360, 36))
+            hotStatus = id;
         text(num(s["count"]) + (s["max"] > 0 ? " / " + num(s["max"]) : "") + " 层", 1005, y + 28, 20, teal,
              true, 138);
         auto desc = def.value("description", string());

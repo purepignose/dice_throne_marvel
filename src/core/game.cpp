@@ -565,6 +565,16 @@ json Game::view(int who) {
                 option.push_back(ready.at(m.x)[0]);
                 option.push_back(stoi(ready.at(m.x)[1]));
             }
+            // Only attach previews to choices already visible to this player.
+            if (m.group == -7) {
+                const auto &choice = pending.front().options.at(m.x);
+                if (choice.previewSeat >= 0)
+                    option.push_back({{"seat", choice.previewSeat}, {"skill", choice.skill}});
+            } else if ((m.group == 4 || m.group == 7) && m.x >= 0 && m.y >= 1000 && m.y < 2000) {
+                const auto &list = seals[m.x];
+                if (m.y - 1000 < int(list.size()))
+                    option.push_back({{"seat", m.x}, {"skill", next(list.begin(), m.y - 1000)->first}});
+            }
             j["moves"].push_back(option);
         }
         if (phase != Over)
