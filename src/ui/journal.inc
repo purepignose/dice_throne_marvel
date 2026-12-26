@@ -32,6 +32,7 @@ void UI::impactPreview(const json &m, float x, float y, float width) {
 }
 
 void UI::journal() {
+    publicPeek=nullptr;
     auto &j = link.state;
     auto &log = j["log"];
     bool meta = j.contains("history") && j["history"].size() == log.size();
@@ -49,7 +50,7 @@ void UI::journal() {
         rawText("事件", 470, 102, 16, soft, true);
     }
     for (int k = scroll; k < end; ++k) {
-        if (!meta || j["history"][k].size() < 4) continue;
+        if (!meta || j["history"][k].size() < 4 || !j["history"][k][3].contains("before")) continue;
         if (focusRow < 0 || k == pinned) focusRow = k;
         if (over(112, 122 + (k - scroll) * 49, 1216, 46)) {
             focusRow = k;
@@ -60,9 +61,9 @@ void UI::journal() {
     for (int k = scroll; k < end; ++k) {
         float y = 122 + (k - scroll) * 49;
         string line = str(log[k]);
-        bool hit = meta && j["history"][k].size() > 3;
+        bool hit = meta && j["history"][k].size() > 3 && j["history"][k][3].contains("before");
         auto has = [&](string term) { return line.find(term) != string::npos; };
-        string tag = hit ? "结算" : has("宣告") ? "技能" : has("打出") ? "出牌" :
+        string tag = hit ? "结算" : has("宣告") ? "技能" : has("打出") || has("施放") || has("准备 ") ? "出牌" :
                      has("出售") || has("收入") ? "资源" : has("获得") || has("消耗") ? "状态" :
                      has("投掷") || has("掷出") || has("骰") ? "投骰" : has("伤害") ? "攻击" : "流程";
         C tint = hit ? rose : tag == "技能" || tag == "攻击" ? theme.highlight :
@@ -81,7 +82,8 @@ void UI::journal() {
             if (!who.empty() && line.find(who) == 0)
                 line.replace(0, who.size(), i == j["me"] ? "我方  " : "对方  ");
         }
-        text(line, 470, y + 23, 20, ink, hit || tag == "技能" || tag == "出牌", hit ? 608 : 830);
+        if (meta && !hit) inspectEvent(k,112,y,1216,46);
+        text(line, 470, y + 23, 20, ink, hit || tag == "技能" || tag == "出牌", hit ? 608 : 790);
         if (hit) {
             auto &d = j["history"][k][3];
             rawText("HP   " + num(d["before"]) + " → " + num(d["after"]), 1102, y + 23, 19,
@@ -96,4 +98,5 @@ void UI::journal() {
         rawText(d["seat"] == j["me"] ? "我方受击" : "对方受击", 1195, 762, 18, rose, true);
         text(str(d["detail"]), 135, 808, 23, ink, true, 1168);
     } else rawText("本页还没有伤害结算", 135, 808, 19, soft);
+    if (!publicPeek.empty()) eventPreview(true);
 }

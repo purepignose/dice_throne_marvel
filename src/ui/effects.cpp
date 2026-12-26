@@ -204,9 +204,10 @@ void UI::feedbackLayer() {
     float time = now - playedAt;
     if (time < .85f && now - upgradeAt >= .85f) {
         float p = easeOut(time / .34f), end = unit((time - .55f) / .3f);
-        pic(card(featured, featuredBy), playX + (365 - playX)*p, playY + (283-playY)*p - 130 * end,
-            117 + 20*p, 189 + 32*p, {},
-            int(255 * (1 - end)));
+        float x=playX+(365-playX)*p, y=playY+(283-playY)*p-130*end;
+        pic(card(featured, featuredBy),x,y,117+20*p,189+32*p,{},int(255*(1-end)));
+        if (featuredBy!=link.state["me"] && over(x,y,117+20*p,189+32*p))
+            publicPeek={{"seat",featuredBy},{"card",featured}};
     }
     bool burst = now - burstAt < 1.1f;
     float t = now - max({turnAt, skillAt, burstAt});

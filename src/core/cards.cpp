@@ -145,12 +145,12 @@ void Game::play(Move m) {
         cards.discarded.push_back(id);
         fireEvent(new GainCP(&b, 1));
         sold = id;
-        note(b.name + "出售 " + def.name);
+        noteCard(b.name + "出售 " + def.name, a, id);
         return;
     }
     fireEvent(new SpendCP(&b, def.cp));
     played = id;
-    note(b.name + "打出 " + def.name);
+    noteCard(b.name + "打出 " + def.name, a, id);
     if (!bursts.empty() && id == 29 && (heroes[a] == Thor || heroes[a] == Widow)) {
         if (heroes[a] == Thor)
             b.lostStatus("bolt", 2);

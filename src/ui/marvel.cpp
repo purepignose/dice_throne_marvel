@@ -214,10 +214,15 @@ void UI::decisions() {
             info = page = 0;
         }
     }
-    if (peek >= 0 && !clicked)
-    {
-        choicePreview(moves[peek]);
-        impactPreview(moves[peek], 385, 673, 670);
+    if (question=="选择防御能力" && !ids.empty() && !clicked) {
+        defensePreview(moves[peek>=0?peek:ids.front()]);
+    } else if (peek>=0 && !clicked) {
+        auto &m=moves[peek];
+        choicePreview(m);
+        int rows=(min(12,int(ids.size())-page*12)+1)/2;
+        if (m.size()<5 || !m[4].contains("skill"))
+            choiceHelp(m,236+rows*74,j["effectRolling"]?580:666);
+        impactPreview(m,385,673,670);
     }
     if (page && button("上一页", 270, 700, 160, 54))
         --page;

@@ -229,6 +229,7 @@ void Game::contestProtection(int t, string key, Task spend, Task retry) {
                                                                    p[t].lostStatus(key, 1);
                                                                    retry();
                                                                }}});
+    pending.front().options.back().card = 7;
 }
 void Game::payProtection(int who, int id) {
     auto &b = pile[who];
@@ -238,7 +239,7 @@ void Game::payProtection(int who, int id) {
     b.discarded.push_back(id);
     played = id;
     lastPlayer = who;
-    note(p[who].name + "打出 " + card.name);
+    noteCard(p[who].name + "打出 " + card.name, who, id);
 }
 void Game::protectCardOptions(int t, int damage, int halves, int die, vector<Option> &opts,
                               function<void(int, int, int)> again) {

@@ -48,6 +48,10 @@ void Game::note(string line) {
         history.pop_back();
     }
 }
+void Game::noteCard(string line, int seat, int id) {
+    note(line);
+    history.front().push_back({{"seat",seat},{"card",id}});
+}
 void Game::reportHit(int seat, int hp, const Hit &hit, int healing, string type) {
     // The survivor pointer now references post-hit HP. Use the saved value
     // so a lethal hit stopped at 1 HP still shows the damage actually dealt.
@@ -474,6 +478,8 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
         changed = false;
         declared = announcedSkill = m.text;
         note(p[active].name + "宣告 " + m.text);
+        history.front().push_back({{"seat",active},{"skill",skill},{"up",pile[active].upgrades},
+                                   {"title",m.text}});
         stage(Declare, 1 - active);
         return true;
     }
@@ -582,6 +588,9 @@ json Game::view(int who) {
                                          : hit.attack                     ? "攻击"
                                                                           : "反击"}});
     }
+    // The name of the pending card is already public. Never enumerate the other hand.
+    if (inReply() && replies.back().intent.group > 0)
+        j["replyCard"] = {{"seat",replies.back().owner},{"card",replies.back().intent.group}};
     if (revealedTo == who)
         j["intel"] = revealedHand;
     if (actor == who) {
@@ -602,6 +611,8 @@ json Game::view(int who) {
                 const auto &choice = pending.front().options.at(m.x);
                 if (choice.previewSeat >= 0)
                     option.push_back({{"seat", choice.previewSeat}, {"skill", choice.skill}});
+                else if (choice.card > 0)
+                    option.push_back({{"seat",who},{"card",choice.card}});
             } else if ((m.group == 4 || m.group == 7) && m.x >= 0 && m.y >= 1000 && m.y < 2000) {
                 const auto &list = seals[m.x];
                 if (m.y - 1000 < int(list.size()))

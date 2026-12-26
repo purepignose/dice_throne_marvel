@@ -28,7 +28,7 @@ void Game::foresight(int i, int n) {
 }
 void Game::prepare(int a, int id, Task done) {
     book[a].push_back(id);
-    note("准备 " + cardInfo(Doctor, id).name);
+    noteCard("准备 " + cardInfo(Doctor, id).name, a, id);
     switch (id) {
     case 19:
         independent(1 - a, 1, done);
@@ -163,7 +163,7 @@ void Game::cast(int a, int id, bool discarded, Task done) {
         pool.erase(it);
     ++spellCount[a];
     lastSpell[a] = id;
-    note("施放 " + cardInfo(Doctor, id).name);
+    noteCard("施放 " + cardInfo(Doctor, id).name, a, id);
     auto finish = [=] {
         if (id == 19)
             pile[a].hand.push_back(id);

@@ -214,6 +214,7 @@ bool UI::hasChoicePanel() const {
         if (move[0] != -7 && move[0] != -6) continue;
         if (j["question"] == "封印 · 选择敌方进攻能力")
             return move.size() > 4 && move[4].contains("skill");
+        if (j["question"]=="选择防御能力") return false;
         if (namedCard(str(move[1]))) return true;
     }
     return false;
@@ -227,7 +228,7 @@ void UI::choicePreview(const json &move) {
         seat = move[4]["seat"];
         slot = slotFor(str(move[4]["skill"]));
     } else {
-        id = namedCard(title);
+        id = move.size()>4 && move[4].contains("card") ? move[4]["card"].get<int>() : namedCard(title);
         if (id) title = cardInfo(heroOf(), id).name;
     }
     if (id == 0 && (slot < 0 || slot > 7))
@@ -254,7 +255,7 @@ void UI::visualChoices(const vector<int> &ids) {
     if (first >= end) return;
     bool seal = j["question"] == "封印 · 选择敌方进攻能力";
     text(j["question"] == "" ? "英雄行动" : str(j["question"]), 275, 164, 27, theme.highlight, true, 550);
-    rawText(seal ? "悬停查看对方的技能牌面，点击后立即封印。" : "悬停预览卡牌，点击选项确认。", 275, 207, 18, soft);
+
     for (int k = first; k < end; k++) {
         int idx = ids[k];
         float x = 274 + (k % 2) * 282, y = 247 + (k % 12) / 2 * 70;
@@ -268,7 +269,13 @@ void UI::visualChoices(const vector<int> &ids) {
     }
     const auto &option = moves[ids[focus]];
     if (!seal) {
-        int id = namedCard(str(option[1]));
+        int id = option.size()>4 && option[4].contains("card") ? option[4]["card"].get<int>() : namedCard(str(option[1]));
+        if(end-first<=10) {
+            int bottom=page || end<int(ids.size()) ? 687 : 758;
+            int top=250+70*((end-first+1)/2);
+            choiceHelp(option,top,bottom-60);
+            impactPreview(option,275,bottom-56,550);
+        }
         box(854, 140, 330, 611, theme.bg, theme.edge, 2);
         if (id) {
             auto def = cardInfo(heroOf(), id);
@@ -292,4 +299,80 @@ void UI::visualChoices(const vector<int> &ids) {
     }
     if (page && button("上一页", 274, 700, 150, 48)) --page;
     if (end < int(ids.size()) && button("下一页", 671, 700, 150, 48)) ++page;
+}
+
+void UI::choiceHelp(const json &m,float top,float bottom) {
+    auto &j=link.state;
+    string q=str(j["question"]), label=str(m[1]);
+    bool side=hasChoicePanel();
+    float x=side?275:268, width=side?550:906;
+    if (bottom-top<62) return;
+    auto starts=[&](const string &name){return q.rfind(name,0)==0;};
+    string help, key;
+    if (starts("收入 · 是否花费预感")) {
+        key="foresight";
+        help=label=="正常抽牌" ? "抽 1 张，保留预感。"
+            : label.find("抽三")!=string::npos ? "花 3 枚预感抽 3 张，留 2 张，另 1 张放回牌顶或牌底。"
+                                          : "花 1 枚预感抽 2 张，留 1 张，另 1 张放回牌顶或牌底。";
+    } else if (starts("预感 · 归还")) {
+        key="foresight";
+        help=label.find("放顶")!=string::npos ? "放在牌库顶，下次抽牌时优先抽到。" : "放在牌库底，其余新牌留在手中。";
+    } else if (starts("隐蔽行动 · 是否公开")) {
+        key="covert";
+        help=label.rfind("展示",0)==0 ? "向对方展示这些牌，然后在牌库中检索升级牌。" : "不向对方展示，自己决定这些牌放回牌顶的顺序。";
+    } else if (starts("阻止对方获得")) {
+        help=label=="允许获得" ? "保留手牌，允许对方获得该状态。" : "弃置这张牌，阻止对方获得该状态。不会发动卡牌效果。";
+    } else if (starts("对方准备花费")) {
+        help=label=="允许结算" ? "对方消耗这枚状态，结算防护。" : "在防护生效前先移除这枚状态，对方重新选择。";
+    } else if (starts("瓦尔托尔之汽") || starts("墨菲斯之雾 · 治疗")) {
+        help=label+"恢复 "+(starts("瓦尔托尔之汽")?"1":"3")+" 点生命，最多恢复至生命上限。";
+    } else if (starts("智谋过人")) {
+        key="trick";
+        help="移除该来源的标记。掷出 6 时持有者获得 4 CP，否则由标记的原主人选择效果。";
+    } else if (starts("维护 · 诡计多端")) {
+        key="trick";
+        help="掷出 1 失去 1 CP，6 获得 2 CP，2–5 由标记原主人选择效果。";
+    } else if (starts("诡计多端 · 为")) {
+        key="trick";
+        help=q.substr(string("诡计多端 · 为").size());
+        help=help.substr(0,help.rfind("选择"))+"  ·  "+label;
+    } else if (starts("光束已满")) {
+        key="beam";
+        help=label=="保留现有光束" ? "保留现有光束，放弃溢出的那枚。" : "先消耗旧光束，投两颗骰子选一颗加伤，再补充光束。";
+    } else if (starts("连锁闪电"))
+        help="先造成 "+to_string(upgradedFor(1,j["me"])?3:2)+" 点独立伤害，再按所选两颗骰子的点数之和发动攻击。";
+    else if (starts("奥丁之力")) help=label=="重投"?"重新投掷全部效果骰，使用新结果。":"保留本次骰面，立即结算。";
+    else if (starts("操控概率")) help=label=="确认骰面"?"按当前骰面结算，保留操控概率。":"消耗 1 枚操控概率，将这颗偶数骰改为相邻点数。";
+    else if (starts("妙尔尼尔") && label=="结束移动") help="放弃剩余移动次数，继续结算技能。";
+    else if (starts("隐形 · 是否发动")) help=label=="保留隐形"?"跳过防御，保留隐形。":"消耗 1 枚隐形，对本次不可防御攻击发动防御。";
+    else if (starts("宇宙光束 · 选择")) help="按所选骰子的点数结算，另一颗骰子不生效。";
+    else if (starts("定时炸弹")) {
+        key=starts("定时炸弹 01")?"bomb1":"bomb2";
+        help=key=="bomb1"?"掷出 6 拆除炸弹，其他结果受到 4 点独立伤害。":"掷出 6 拆除炸弹，其他结果翻到 01 面。";
+    }
+    else if (starts("独立伤害") || starts("维持阶段 · 防护")) {
+        if (label.rfind("承受",0)==0) help="保留防护资源，接受当前伤害。";
+    }
+    if (key.empty()) {
+        for (const auto &entry:statusNames)
+            if(label.find(entry.first)!=string::npos) {key=entry.second;break;}
+        if (key.empty())
+            for (const auto &entry:statusNames)
+                if(q.find(entry.first)!=string::npos) {key=entry.second;break;}
+    }
+    if(help.empty() && catalog.contains(key)) help=str(catalog[key]["description"]);
+    if(help.empty()) return;
+    hotStatus.clear();
+    bool icon=catalog.contains(key);
+    float start=x+(icon?84:18), room=width-(start-x)-16;
+    auto chars=sf::String::fromUtf8(help.begin(),help.end());
+    int cols=int(room/19), n=(int(chars.getSize())+cols-1)/cols;
+    if (n*26+24>bottom-top) {cols=chars.getSize();n=1;}
+    float height=max(62,24+n*26);
+    box(x,top,width,height,theme.bg,theme.edge,1);
+    if(icon) pic(str(catalog[key]["icon"]),x+13,top+height/2-25,50,50);
+    for(int i=0;i<n;i++) {
+        auto bytes=chars.substring(i*cols,cols).toUtf8();
+        rawText(string(bytes.begin(),bytes.end()),start,top+height/2+(i-(n-1)*.5f)*26,19,ink,false,room);
+    }
 }

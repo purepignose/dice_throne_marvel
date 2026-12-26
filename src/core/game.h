@@ -309,6 +309,7 @@ struct Game {
     Game(const Game &) = delete;
     Game &operator=(const Game &) = delete;
     void note(std::string text);
+    void noteCard(std::string text, int seat, int id);
     void draw(int who, int n);
     void gain(int who, int n);
     void armor(int who);

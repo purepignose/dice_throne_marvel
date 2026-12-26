@@ -69,6 +69,11 @@ struct UI {
     void feedbackLayer();
     void impactPreview(const json &m, float x, float y, float width);
     void journal();
+    json publicPeek;
+    bool inspectEvent(int index, float x, float y, float w, float h);
+    void eventPreview(bool journal);
+    void defensePreview(const json &option);
+    void choiceHelp(const json &option, float top, float bottom);
     void signature();
     void motion();
     void line(float x, float y, float u, float v, float width, sf::Color color);

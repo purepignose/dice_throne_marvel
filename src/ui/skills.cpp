@@ -265,6 +265,11 @@ void UI::skillDetail(int slot, int which, bool full) {
                               : "点击技能按钮宣告   ·   点击面板查看大图", left, y + height - 43, 16, soft, false, room);
 }
 void UI::previews() {
+    if (!publicPeek.empty()) {
+        eventPreview(false);
+        return;
+    }
+    if (previewSeat>=0 && hovered>=0) hotStatus.clear();
     int key = hoverCard ? hoverCard : hovered >= 0 ? 100 + 10 * hovered + variant : 0;
     if (key != previousPeek) {
         previousPeek = key;
@@ -294,4 +299,71 @@ void UI::previews() {
     } else if (hovered >= 0) {
         skillDetail(hovered, variant, false);
     }
+}
+
+// A decision only exposes the two legal slots. The defence is not chosen until click.
+void UI::defensePreview(const json &m) {
+    if (m.size()<5 || !m[4].contains("skill")) return;
+    int seat=m[4]["seat"], slot=slotFor(str(m[4]["skill"]));
+    if (heroOf(seat)!=Miles || (slot!=4 && slot!=7)) return;
+    bool counter=slot==4, adv=upgradedFor(slot,seat);
+    auto details=abilityHelp(Miles,slot,adv?2:1);
+    C tint=counter?rose:teal;
+    gradient(268,319,906,445,mixColor(theme.panel,tint,.09f),theme.bg);
+    box(268,319,906,445,C::Transparent,theme.edge,1);
+    box(268,319,906,3,tint);
+    skillImage(slot,290,340,265,402,adv,seat);
+    rawText(kits[Miles].names[slot],595,381,32,ink,true);
+    rawText(details.need,595,426,21,tint,true);
+    for (int k=0;k<(counter?3:1);++k)
+        pic(die(counter?k+1:6,0),595+k*75,460,64,64);
+    for(int i=0;i<int(details.effects.size());++i)
+        text(details.effects[i],595,563+42*i,21,i?soft:ink,!i,540);
+}
+
+// Resolve public plays from the seat and id attached to the event, never by
+// scanning a hand or guessing a hero from translated log text.
+bool UI::inspectEvent(int k,float x,float y,float w,float h) {
+    auto &j=link.state;
+    if (!j.contains("history") || j["history"].size()!=j["log"].size()) return false;
+    auto &row=j["history"][k];
+    if (row.size()<4 || (!row[3].contains("card") && !row[3].contains("skill"))) return false;
+    bool hot=over(x,y,w,h);
+    if(hot) {
+        publicPeek=row[3];
+        box(x,y,w,h,opacityOf(theme.glow,36),theme.glow,1);
+    }
+    glyph(Expand,x+w-22,y+h/2,.72f,hot?theme.highlight:soft);
+    return true;
+}
+
+void UI::eventPreview(bool journal) {
+    if (!publicPeek.contains("seat")) return;
+    int seat=publicPeek["seat"];
+    if(seat<0 || seat>1) return;
+    int h=heroOf(seat), slot=-1, id=publicPeek.value("card",0);
+    string title;
+    if (publicPeek.contains("skill")) {
+        slot=slotFor(str(publicPeek["skill"]));
+        if(slot<0 || slot>8) return;
+        title=str(publicPeek["title"]);
+        for (int upgrade:publicPeek["up"].get<Cards>())
+            if(cardInfo(h,upgrade).slot==slot) id=upgrade;
+    }
+    if (id) {
+        if(id<1 || id>(h==Panther?33:18+int(kits[h].cards.size()))) return;
+        title=cardInfo(h,id).name;
+    } else if(slot<0) return;
+    hotStatus.clear();
+    bool wide=slot==8;
+    float w=wide?640:366, height=wide?190:590;
+    float x=journal?(mouse.x<720?1404-w:36):435-w/2;
+    float y=journal?134:wide?263:99;
+    C accent=battleTheme(h).highlight;
+    box(x-7,y-67,w+24,height+85,C(0,0,0,173));
+    box(x-12,y-72,w+24,height+84,theme.bg,accent,2);
+    rawText(string(seat==link.state["me"]?"我方 · ":"对方 · ")+heroName[h],x+8,y-36,18,soft,true,131);
+    rawText(title,x+148,y-36,23,accent,true,w-151);
+    if (id) pic(card(id,seat),x,y,w,height);
+    else skillImage(slot,x,y,w,height,false,seat);
 }

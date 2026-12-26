@@ -88,7 +88,7 @@ void UI::trackChanges() {
         int added = j.value("eventNumber", 0) - prior.value("eventNumber", 0);
         if (pinned >= 0) pinned += added;
         for (int k = 0; k < min(added, int(rows.size())); ++k) {
-            if (rows[k].size() < 4) continue;
+            if (rows[k].size() < 4 || !rows[k][3].contains("absorbed")) continue;
             auto &d = rows[k][3];
             if (d["absorbed"] > 0) {
                 auto &f = feedback[d["seat"].get<int>()];

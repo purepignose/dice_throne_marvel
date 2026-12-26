@@ -307,6 +307,41 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await p.waitForTimeout(480);await snap('hammer-recall');
         await p.waitForTimeout(700);
         j.heroes=[2,7];j.active=0;j.players[1].name='挑战者 · 洛基';j.players[1].tray=[];
+        const sentBeforeHover=(await packets()).length;
+        Object.assign(j,{heroes:[7,3],active:0,actor:1,roller:1,phase:5,passes:0,hand:[6,11],dice:[],
+            log:['房主 · 洛基打出 多美好啊','房主 · 洛基宣告 嘲弄'],
+            history:[[4,0,0,{seat:0,card:28}],[4,2,0,{seat:0,skill:'slot0',title:'嘲弄',up:[]}]]});
+        Object.assign(j.players[1],{name:'挑战者 · 蜘蛛侠',cards:2,up:[],tray:[]});
+        Object.assign(j.players[0],{name:'房主 · 洛基',cards:3,up:[19],tray:[]});
+        await show('选择防御能力',0,[[-7,'反击 · 投三颗',0,0,{seat:1,skill:'slot4'}],
+                                      [-7,'蜘蛛感应 · 投两颗',1,0,{seat:1,skill:'slot7'}]]);
+        await hover(445,257);assert(await seen('防御投掷 · 3 颗骰子'));
+        await snap('counter-choice');
+        await hover(918,259);assert(await seen('防御投掷 · 2 颗骰子'));
+        await snap('sense-choice');
+        await close();
+        await show('定时炸弹 02 · 掷 6 拆除',0,[[-7,'投掷拆弹骰',0,0]]);
+        await hover(400,259);assert(await seen('掷出 6 拆除炸弹，其他结果翻到 01 面。'));
+        await snap('bomb-choice');await close();
+        await show('收入 · 是否花费预感？',0,[[-7,'正常抽牌',0,0],[-7,'花费 1 枚 · 抽二还一',1,0]]);
+        await hover(880,259);assert(await seen('花 1 枚预感抽 2 张，留 1 张，另 1 张放回牌顶或牌底。'));
+        await snap('foresight-choice');await close();
+        Object.assign(j,{phase:2,skill:'slot0',announcement:'嘲弄',roller:0,dice:[1,1,1,2,3]});
+        await show('',0);await hover(1100,475);
+        assert(await seen('对方 · 嘲弄 II'));await p.waitForTimeout(200);await snap('enemy-skill');
+        Object.assign(j,{reply:'多美好啊 · 额外 2 CP',replyCard:{seat:0,card:28}});
+        await show('',0,[[0,'允许结算',0,0]]);await hover(1100,475);
+        assert(await seen('多美好啊') && await seen('对方 · 洛基'));await snap('enemy-card');
+        await hover(1100,521);assert(await seen('对方 · 嘲弄 II'));
+        delete j.replyCard;Object.assign(j,{reply:'',phase:0,dice:[],announcement:'',skill:''});
+        await show('',0,[[0,'结束响应',0,0]]);await hover(1090,441);
+        assert(await seen('多美好啊'));await snap('recent-card');
+        await hover(1090,484);assert(await seen('嘲弄') && !await seen('嘲弄 II'));
+        await tap(640,165);await hover(570,148);assert(await seen('多美好啊'));
+        await snap('history-card');await close();
+        assert.equal((await packets()).length,sentBeforeHover);
+        console.log('Defence choices, upgraded skill, interrupt card, original skill and historical previews passed');
+        j.heroes=[2,7];j.players[1].name='挑战者 · 洛基';j.players[0].up=[];
         const ultimates=['为了阿斯加德','寡妇之怒','全知之眼','毒液冲击波','瓦坎达万岁！','汝命休矣','双星冲击','崇高使命'];
         for(let h=0;h<8;h++){
             j.heroes[0]=h;j.announcement=ultimates[h];j.activated=false;

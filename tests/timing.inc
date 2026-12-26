@@ -15,11 +15,16 @@ static void auditTiming() {
             g.p[a].cp = g.p[b].cp = 5;
             play(g, 6, 0);
             assert(g.inReply() && g.actor == a && g.view(b)["moves"].empty());
+            auto visible=g.view(a);
+            assert(visible["replyCard"]["seat"]==b && visible["replyCard"]["card"]==6);
+            assert(visible["replyCard"]==g.view(b)["replyCard"]);
             assert(!g.act(b, option(g, 0)));
             play(g, 9, 0);
             assert(g.p[a].cp == 7 && g.actor == a && g.inReply());
             play(g, 0);
             assert(!g.inReply() && g.pile[b].hand.size() == 2);
+            assert(!g.view(a).contains("replyCard"));
+            assert(g.history.front()[3]["seat"]==b && g.history.front()[3]["card"]==6);
             g.stage(Main, a);
             g.pile[a].hand = {9};
             g.pile[b].hand = {6};

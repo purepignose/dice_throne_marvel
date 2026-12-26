@@ -356,7 +356,8 @@ void Game::beginDefense(int d) {
     stage(Defense, d);
     if (heroes[d] == Miles)
         ask(d, "选择防御能力",
-            {{"反击 · 投三颗", [=] { defenseMode = 0; }}, {"蜘蛛感应 · 投两颗", [=] { defenseMode = 1; }}});
+            {{"反击 · 投三颗", [=] { defenseMode = 0; }, d, "slot4"},
+             {"蜘蛛感应 · 投两颗", [=] { defenseMode = 1; }, d, "slot7"}});
 }
 void Game::enterRoll() {
     endBands();

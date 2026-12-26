@@ -639,6 +639,24 @@ void render() {
         board.tick(4);
         assert(board.hammers.empty());
     }
+    for(int seat:{0,1}) {
+        Game game(Miles,Miles);
+        game.active=1-seat;
+        game.beginDefense(seat);
+        Link link;
+        link.state=game.view(seat);
+        assert(game.view(1-seat)["moves"].empty());
+        UI board(rt,link);
+        auto &options=link.state["moves"];
+        assert(options.size()==2 && options[0][4]["skill"]=="slot4" && options[1][4]["skill"]=="slot7");
+        for(int k:{0,1}) {
+            assert(options[k][4]["seat"]==seat);
+            board.mouse={400.f+466*k,260};
+            board.tick(1+k);
+            assert(board.info==11 && board.action<0);
+        }
+        assert(game.act(seat,1) && game.defenseMode==1);
+    }
     cout << "render passed" << endl;
 }
 // 以两个独立进程验证网络，不共享 Game 或随机数。

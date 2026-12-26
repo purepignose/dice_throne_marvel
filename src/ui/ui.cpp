@@ -353,7 +353,11 @@ void UI::table() {
                 line += "   ·   反击 " +
                         to_string(count_if(d.begin(), d.end(), [](int v) { return v <= 3; })) + " 点";
         }
-        if (!line.empty()) text(line, 886, 390, 18, soft, false, 510);
+        if (!line.empty()) {
+            if (j["rolling"]!=0 && over(886,370,512,40))
+                publicPeek={{"seat",j["roller"]},{"card",j["rolling"]}};
+            text(line,886,390,18,soft,false,510);
+        }
     }
     for (int k = 0; k < int(skills.size()); k++) {
         int idx = skills[k];
@@ -367,30 +371,50 @@ void UI::table() {
     if (skills.empty() && !spinning && notice) {
         int seat = j["active"];
         bool changed = declaring && j["changed"];
-        int slot = declaring && reply.empty() ? slotFor(str(j["skill"])) : -1;
-        bool hot = slot >= 0 && over(886, 414, 512, 130);
+        int slot = declaring ? slotFor(str(j["skill"])) : -1;
+        bool original = slot >= 0 && !reply.empty() && over(886,503,512,41);
+        bool cardHot = !reply.empty() && j.contains("replyCard") && !original && over(886,414,512,130);
+        bool hot = original || (reply.empty() && slot >= 0 && over(886,414,512,130));
         C accent = changed ? rose : theme.highlight;
-        gradient(886, 414, 512, 130, mixColor(theme.panel, theme.glow, hot ? .34f : .19f), theme.panel);
+        gradient(886, 414, 512, 130, mixColor(theme.panel, theme.glow, hot || cardHot ? .34f : .19f), theme.panel);
         box(886, 414, 5, 130, accent);
         string title = !reply.empty() ? (mine ? "瞬时响应   /   等你确认" : "瞬时响应   /   等待对方")
                        : changed ? "骰面已改变   /   原技能待重选"
                        : seat == me ? "我方宣告技能" : "对方宣告技能";
         text(title, 906, 438, 18, ink, true, 470);
         text(reply.empty() ? str(j["announcement"]) : reply, 906, 480, 31, accent, true, 470);
-        if (!reply.empty() && declaring)
-            text("原技能   /   " + str(j["announcement"]), 906, 522, 17, soft, false, 470);
-        else if (slot >= 0)
-            glyph(Expand, 1369, 439, .8f, accent);
+        if (!reply.empty() && declaring) {
+            text("原技能   /   " + str(j["announcement"]),906,522,17,original?ink:soft,original,440);
+            glyph(Expand,1369,522,.72f,original?accent:soft);
+        }
+        if (reply.empty() ? slot>=0 : j.contains("replyCard"))
+            glyph(Expand,1369,439,.8f,accent);
+        if (cardHot) publicPeek=j["replyCard"];
         if (hot) {
             hovered = slot;
             previewSeat = seat;
             variant = j["skill"] == "reflex" ? -1 : 0;
         }
     } else if (skills.empty() && !spinning) {
+        // Secondary effects may push the play out of the two visible rows.
+        int second=1;
+        if (j.contains("history") && j["history"].size()==j["log"].size() &&
+            !j["history"].empty() && j["history"][0].size()<4) {
+            for (int k=1;k<min(6,int(j["history"].size()));++k) {
+                auto &row=j["history"][k];
+                if (row[0]!=j["turn"] || row[1]!=j["phase"]) break;
+                if (row.size()>3) {
+                    if (row[3].contains("card") || row[3].contains("skill")) second=k;
+                    break;
+                }
+            }
+        }
         for (int k = 0; k < min(2,int(j["log"].size())); k++) {
+            int idx=k?second:0;
             float y=441+44*k;
+            bool preview=inspectEvent(idx,886,y-21,512,42);
             box(890,y-3,6,6,k?theme.edge:theme.highlight);
-            text(str(j["log"][k]),911,y,k?16:18,k?soft:ink,k==0,482);
+            text(str(j["log"][idx]),911,y,k?16:18,k?soft:ink,k==0,preview?441:482);
         }
     }
     auto command = [&](int idx, float x, bool primary) {
@@ -775,6 +799,7 @@ void UI::tick(float time) {
     action = -1;
     hotStatus.clear();
     tooltip.clear();
+    publicPeek = nullptr;
     hovered = previewSeat = -1;
     hoverCard = variant = 0;
     if (link.selecting()) {
