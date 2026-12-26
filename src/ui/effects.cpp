@@ -315,7 +315,11 @@ void UI::guide() {
             }
         }
     } else {
-        pic(guidePath(zoom != 1), 297, 0, 846, 900, {0, cardScroll, 1481, 1575});
+        auto path = guidePath(zoom != 1);
+        auto size = texture(path).getSize();
+        int height = min(int(size.y), int(round(size.x * 900.f / 846)));
+        int top = int(round((size.y - height) * (cardScroll / 1278.f)));
+        pic(path, 297, 0, 846, 900, {0, top, int(size.x), height});
         text("角色介绍", 55, 96, 26, theme.highlight, true);
         if (button("人物与常见问题", 46, 166, 209, 52, zoom == 1)) {
             zoom = 1;

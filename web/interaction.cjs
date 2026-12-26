@@ -7,7 +7,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
     try {
         const errors=[];
         async function load(){
-            const page=await browser.newPage({viewport:{width:1152,height:720}});
+            const page=await browser.newPage({hasTouch:true,viewport:{width:1152,height:720}});
             page.on('pageerror',err=>errors.push(err.message));
             await page.goto(url);
             await page.waitForSelector('#modes:enabled');
@@ -40,10 +40,10 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         let revision=0;
         const frames=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))));
         const packets=()=>p.evaluate(()=>sent.map(m=>m[2]));
-        async function show(question,n){
+        async function show(question,n,moves){
             j.question=question;
             j.moves=Array.from({length:n},(_,i)=>[-7,'翻开第 '+(i+1)+' 张',i,0]);
-            if(!question)j.moves=[[0,'确认技能',0,0]];
+            if(!question)j.moves=moves||[[0,'确认技能',0,0]];
             await p.evaluate(packet=>receive(JSON.stringify(packet)),[++revision,(await packets()).length,j]);
             await frames();
             assert(await p.locator('canvas').isVisible());
@@ -97,6 +97,55 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
             assert.equal((await packets()).at(-1),0);
         }
         assert.equal((await packets()).length,16);
+        const close=async()=>{await p.keyboard.press('Escape');await frames();};
+        const seen=text=>p.evaluate(t=>labels.has(t),text);
+        await show('幻象 · 从左至右安排牌序',6);
+        await drag(428,1012);await close();await tap(1270,590);
+        await tap(720,730);
+        assert.equal((await packets()).at(-1),5);
+        Object.assign(j,{phase:1,active:1,roller:1,rolls:1});
+        await show('',0,[[-1,'重投未锁定骰子',0,0],[0,'放弃进攻',0,0]]);
+        await tap(1270,590);assert(await seen('确认放弃'));
+        await snap('skip');await tap(560,520);
+        await tap(1270,590);await tap(80,440);
+        assert.equal((await packets()).length,17);
+        await tap(1270,590);await tap(860,520);
+        assert.equal((await packets()).at(-1),1);
+        Object.assign(j,{phase:0,dice:[],hand:[3,11],log:Array.from({length:36},(_,i)=>'测试记录 '+i)});
+        Object.assign(j.players[1],{cp:1,used:Array.from({length:15},(_,i)=>i+1)});
+        const sale=[3,'出售  +1 CP',-1,0];
+        const choices=[sale,[3,'打出',0,0],[11,'出售  +1 CP',-1,0]];
+        await show('',0,choices);
+        await tap(356,750);
+        assert(await seen('费用不足，还差 2 CP。'));
+        await close();await tap(230,750);await snap('play');
+        await tap(775,265);
+        assert.equal((await packets()).at(-1),1);
+        await show('',0,choices);
+        await tap(230,750);await tap(1060,790);
+        assert.equal((await packets()).at(-1),0);
+        await show('',0,choices);
+        async function touch(x,y){await p.touchscreen.tap(.8*x,.8*y);await frames();}
+        await touch(644,164);await touch(1140,51);await touch(1140,51);
+        assert(await seen('测试记录 35'));
+        await close();await touch(625,80);await touch(1140,51);
+        assert(await seen('6 – 15  /  15'));
+        await tap(770,51);await close();
+        assert.equal((await packets()).length,20);
+        Object.assign(j,{phase:1,dice:[1,1,1,1,1],rolls:0});
+        await show('',0,[[-2,'测试技能',0,0,'slot0',0],[0,'放弃进攻',0,0]]);
+        await touch(1270,590);
+        assert(await seen('还有技能可以宣告。放弃后，本次进攻不会发动技能。'));
+        await close();await touch(950,435);
+        assert.equal((await packets()).at(-1),0);
+        await show('',0,[[0,'放弃进攻',0,0]]);
+        await touch(1270,590);
+        assert.equal((await packets()).length,22);
+        Object.assign(j,{phase:8,dice:[],hand:[3,11,1,2,4,5,6]});
+        await show('',0,[sale]);
+        await touch(230,750);await touch(775,265);
+        assert.equal((await packets()).length,23);
+        console.log('Resume choice, skip guard, CP, sale, play and touch pagination passed');
         assert.deepEqual(errors,[]);
         console.log('Drag, tap swap, cancel, recommendation, reveal and skill response passed');
     } finally {await browser.close();}

@@ -110,8 +110,8 @@ int main(int argc, char **argv) try {
             x = 1100;
             y = 580;
         } else if (g == 0) {
-            x = 1270;
-            y = 594;
+            x = u.info == 13 ? 865 : 1270;
+            y = u.info == 13 ? 522 : 594;
         } else if (g == -4) {
             x = 810;
             y = 752;
@@ -160,7 +160,7 @@ int main(int argc, char **argv) try {
                 auto hand = j["hand"].get<Cards>();
                 int pos = find(hand.begin(), hand.end(), g) - hand.begin();
                 if (pos / 10 != u.handPage) {
-                    x = pos / 10 > u.handPage ? 116 : 62;
+                    x = pos / 10 > u.handPage ? 138 : 50;
                     y = 837;
                 } else {
                     x = 230 + (pos % 10) * 124;
@@ -181,8 +181,15 @@ int main(int argc, char **argv) try {
                     y = 758;
                 }
             } else {
-                x = 775 + 260 * (k % 2);
-                y = 265 + (k / 2) * 70;
+                if (choice[2] == -1 && j["phase"] != Discard) {
+                    x = 1060;
+                    y = 792;
+                } else {
+                    if (j["phase"] != Discard && k && m[best - k][2] == -1)
+                        --k;
+                    x = 775 + 260 * (k % 2);
+                    y = 265 + (k / 2) * 70;
+                }
             }
         }
         log << last << " " << j["turn"] << " " << j["phase"] << " " << title << " " << choice << " " << x
