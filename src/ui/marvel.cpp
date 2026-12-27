@@ -147,6 +147,17 @@ void UI::arrangeIllusions(bool recommend) {
     }
 }
 
+// Keep the defence/illusion artwork and card browser at full height. A short
+// decision needs only its options, one description and a resource preview.
+int UI::choiceShift(int count) const {
+    const auto &j = link.state;
+    const string q = str(j["question"]);
+    if (q == "选择防御能力" || q.find("幻象 · ") == 0 || q.find("选择幻象") == 0 ||
+        j["illusion"] != -1 || j["effectRolling"] || hasChoicePanel() || count > 12)
+        return 0;
+    return 27 * (6 - (count + 1) / 2);
+}
+
 void UI::decisions() {
     auto &j = link.state;
     auto &moves = j["moves"];
@@ -154,7 +165,15 @@ void UI::decisions() {
     for (int i = 0; i < int(moves.size()); ++i)
         if (moves[i][0] == -6 || moves[i][0] == -7)
             ids.push_back(i);
-    box(224, 107, 992, 682, theme.panel, theme.glow, 2);
+    if (ids.empty()) { info = page = 0; return; }
+    page = min(page, (int(ids.size()) - 1) / 12);
+    const int shift = choiceShift(int(ids.size()));
+    const int top = 107 + shift, height = 682 - 2 * shift;
+    box(224, top, 992, height, theme.panel, theme.edge, 1);
+    gradient(225, top+1, 990, 109, mixColor(theme.panel, theme.glow, .13f), theme.panel);
+    box(224, top, 992, 3, theme.glow);
+    for (int k = 0; k < 3; ++k)
+        slant(244 + 12*k, top, 5, 26, 9, k ? theme.glow : theme.highlight);
     const string question = str(j["question"]);
     if (hasChoicePanel()) {
         visualChoices(ids);
@@ -164,7 +183,7 @@ void UI::decisions() {
         arrangeIllusions(question.find("是否推荐") != string::npos);
         return;
     }
-    text(j["question"] == "" ? "英雄行动" : str(j["question"]), 720, 174, 30, theme.highlight, true, 890, true);
+    text(question.empty() ? "英雄行动" : question, 720, 174 + shift, 30, theme.highlight, true, 890, true);
     if (j["effectRolling"] && j["spin"] == 0) {
         auto &v = j["dice"];
         int left = 720 - 42 * int(v.size());
@@ -201,28 +220,29 @@ void UI::decisions() {
     int peek = -1;
     for (int k = page * 12; k < min(int(ids.size()), page * 12 + 12); ++k) {
         int id = ids[k];
-        float x = 268 + (k % 2) * 466, y = 232 + (k % 12) / 2 * 74;
-        if (over(x, y, 440, 60)) peek = id;
+        float x = 268 + (k % 2) * 466, y = 232 + shift + (k % 12) / 2 * 74;
+        float width = (k % 2 == 0 && k + 1 == int(ids.size())) ? 906.f : 440.f;
+        if (over(x, y, width, 60)) peek = id;
         string label = str(moves[id][1]);
         for (int seat : {0, 1}) {
             string prefix = str(j["players"][seat]["name"]) + " · ";
             if (label.find(prefix) == 0)
                 label = string(seat == j["me"] ? "我方 · " : "对方 · ") + label.substr(prefix.size());
         }
-        if (button(label, x, y, 440, 60, false, 20)) {
+        if (button(label, x, y, width, 60, ids.size() == 1, 20)) {
             action = id;
             info = page = 0;
         }
     }
     if (question=="选择防御能力" && !ids.empty() && !clicked) {
         defensePreview(moves[peek>=0?peek:ids.front()]);
-    } else if (peek>=0 && !clicked) {
-        auto &m=moves[peek];
-        choicePreview(m);
+    } else if (!clicked) {
+        auto &m=moves[peek >= 0 ? peek : ids[page * 12]];
+        if (peek >= 0) choicePreview(m);
         int rows=(min(12,int(ids.size())-page*12)+1)/2;
         if (m.size()<5 || !m[4].contains("skill"))
-            choiceHelp(m,236+rows*74,j["effectRolling"]?580:666);
-        impactPreview(m,385,673,670);
+            choiceHelp(m,236+shift+rows*74,j["effectRolling"]?580:666-shift);
+        impactPreview(m,385,706-shift,670);
     }
     if (page && button("上一页", 270, 700, 160, 54))
         --page;

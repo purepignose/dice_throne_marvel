@@ -49,7 +49,7 @@ function connectRoom(host,retries=0){
     let node,channel;
     function failed(message){
         if(node && node!==endpoint)return;
-        if(playing){Arena.fail(message);return;}
+        if(playing){Arena.fail(message,true);return;}
         closeRoom();
         $('connect').disabled=false;
         $('connect').hidden=false;

@@ -260,7 +260,7 @@ struct Game {
     HeroData hero;
     std::array<BattleState, 2> p;
     Pile pile[2];
-    std::mt19937 rng{std::random_device{}()};
+    std::mt19937 rng;
     int active = 0, actor = 0, turn = 1, rolls = 0, roller = 0, passes = 0;
     Phase phase = Main;
     Cards faces, savedDice;
@@ -277,6 +277,7 @@ struct Game {
         size_t burstCount;
     };
     std::vector<Reply> replies;
+    int phaseOwner() const;
     bool inReply() const;
     bool offerReply(const Move &m);
     static bool isInstant(int h, int id);
@@ -304,7 +305,7 @@ struct Game {
     int sold = 0;
     json forecast(const Move &m);
     void reportHit(int seat, int hp, const Hit &hit, int healing, std::string type);
-    Game(int left = Panther, int right = Panther);
+    Game(int left = Panther, int right = Panther, unsigned seed = std::random_device{}());
     // Pending callbacks refer to their owning match.
     Game(const Game &) = delete;
     Game &operator=(const Game &) = delete;
@@ -322,6 +323,7 @@ struct Game {
     void advance();
     std::vector<Strings> matches();
     std::vector<Move> moves();
+    bool canSell() const;
     void cardMoves(std::vector<Move> &out, int id);
     void play(Move m);
     void edit(int id, int x, int y);

@@ -14,7 +14,8 @@ string Game::cardBlock(int id) {
     if (extraCard) return "请先完成上一张牌的骰子操作。";
     if (!canPlay(a)) return "深红系带生效，当前不能出牌。";
     if (inReply() && !isInstant(h, id)) return "当前是瞬时响应，暂时不能出这张牌。";
-    if (phase == Discard && !isInstant(h, id)) return "当前是弃牌阶段，这张牌只能出售。";
+    if (phase == Discard && !isInstant(h, id))
+        return canSell() ? "弃牌阶段只能出售这张牌。" : "手牌已符合上限，可以结束回合。";
     int cost = h == Captain && id == 27 ? 1 : def.cp;
     if (p[a].cp < cost) return "费用不足，还差 " + to_string(cost - p[a].cp) + " CP。";
     if (rollingCard && !(rollingCard == 30 && editsDie(h, id)) && !isInstant(h, id))

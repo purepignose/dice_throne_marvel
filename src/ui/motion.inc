@@ -13,7 +13,7 @@ void UI::trackChanges() {
     if (id) {
         auto hand = prior["hand"].get<Cards>();
         int index = find(hand.begin(), hand.end(), id) - hand.begin();
-        float x = seat == me ? 178 + 124 * (index % 10) : 1160, y = seat == me ? 677 : 42;
+        float x = seat == me ? handX(index, int(hand.size())) : 1160, y = seat == me ? 677 : 42;
         if (sold) {
             saleAt = now;
             saleSeat = seat;

@@ -257,9 +257,9 @@ void UI::tray(int i, float x) {
     int count = list.size();
     if (!count) return;
     bool hot = over(x, 27, 184, 80);
-    gradient(x, 27, 184, 80, theme.bg, mixColor(theme.panel, theme.glow, 0.08f));
-    box(x, 27, 184, 80, C::Transparent, hot ? theme.highlight : theme.edge, 1);
-    box(x + 4, 103, 176, 3, hot ? theme.highlight : theme.glow);
+    auto &colors = battleTheme(heroOf(i));
+    if (hot) slant(x, 30, 175, 73, 9, opacityOf(colors.glow, 39));
+    slant(x+7, 102, 165, 2, 1, hot ? colors.highlight : colors.edge);
     if (hot) hint("查看状态");
     C arrow=hot?theme.highlight:soft;
     line(x+168,60,x+175,67,2,arrow);

@@ -156,7 +156,8 @@ int main(int argc, char **argv) try {
                 y = 690;
             } else {
                 x = 400 + 466 * (k % 2);
-                y = 260 + 74 * (k / 2);
+                int choices = count_if(m.begin(),m.end(),[](const json &v){return v[0]==-6 || v[0]==-7;});
+                y = 260 + u.choiceShift(choices) + 74 * (k / 2);
             }
         } else {
             if (!u.selected) {
@@ -166,7 +167,7 @@ int main(int argc, char **argv) try {
                     x = pos / 10 > u.handPage ? 138 : 50;
                     y = 837;
                 } else {
-                    x = 230 + (pos % 10) * 124;
+                    x = UI::handX(pos, int(hand.size())) + 58;
                     y = 760;
                 }
             } else if (editsDie(hero, g) && choice[2] != -1) {

@@ -41,7 +41,7 @@ void UI::selectionKey(sf::Keyboard::Key key) {
         link.move(Link::Lock, id);
 }
 
-void UI::art(int id, float x, float y, float w, float h, bool thumb, int opacity) {
+void UI::art(int id, float x, float y, float w, float h, Portrait framing, int opacity) {
     auto f = fighters[id];
     auto &tex = portraits[id];
     float s = f.width / 240.f;
@@ -53,12 +53,18 @@ void UI::art(int id, float x, float y, float w, float h, bool thumb, int opacity
         tex.setSmooth(true);
         tex.generateMipmap();
     }
-    sf::IntRect crop = thumb ? sf::IntRect(f.x * s, f.y * s, f.side * s, f.side * s)
-                             : sf::IntRect(9 * s, 12 * s, 222 * s, 181 * s);
-    if (thumb && w>h) {
-        int height=int(crop.width*h/w);
-        crop.top+=(crop.height-height)/2;
-        crop.height=height;
+    sf::IntRect crop(9 * s, 12 * s, 222 * s, 181 * s);
+    if (framing == Portrait::Face) {
+        crop = sf::IntRect(f.x * s, f.y * s, f.side * s, f.side * s);
+        int height = int(crop.width * h / std::abs(w));
+        crop.top += (crop.height - height) / 2;
+        crop.height = height;
+    } else if (framing == Portrait::Result) {
+        // Keep the face in the open part of the panel, clear of the score and the name.
+        float width = 185, height = width * h / w;
+        float left = std::clamp(f.x + .5f * f.side - .37f * width, 9.f, 231.f - width);
+        float top = std::clamp(f.y + .5f * f.side - .37f * height, 12.f, 193.f - height);
+        crop = sf::IntRect(left * s, top * s, width * s, height * s);
     }
     sf::Sprite sprite(tex, crop);
     sprite.setScale(w / crop.width, h / crop.height);
@@ -92,7 +98,7 @@ void UI::selection() {
         float age = now - pickedAt[i], shift = reduced ? 0 : 48 * (1 - easeOut(age / .27f));
         float x = i * 720;
         C accent = team[i];
-        art(id, i ? 1440 + shift : -shift, 82, i ? -720 - shift : 720 + shift, 587 + shift * .81f, false,
+        art(id, i ? 1440 + shift : -shift, 82, i ? -720 - shift : 720 + shift, 587 + shift * .81f, Portrait::Full,
             255);
         gradient(x, 285, 720, 157, C(9, 9, 16, 0), C(9, 9, 16, 210));
         gradient(x, 442, 720, 119, C(9, 9, 16, 210), black);
@@ -155,7 +161,7 @@ void UI::selection() {
         if (hot)
             y -= reduced ? 0 : 5;
         box(x + 4, y + 6, 146, 159, black);
-        art(k, x, y, 146, 146, true, active || hot ? 255 : 209);
+        art(k, x, y, 146, 146, Portrait::Face, active || hot ? 255 : 209);
         box(x, y + 125, 146, 34, playable(k) ? yellow : black);
         text(fighters[k].name, x + 73, y + 141, 18, playable(k) ? black : paper, true, 135, true);
         box(x, y, 146, 159, C::Transparent, hot ? yellow : C(148, 144, 153), hot ? 4 : 2);

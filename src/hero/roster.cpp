@@ -219,9 +219,11 @@ void Game::add(int i, string id, int amount) {
                                                                        }}});
         return;
     }
+    const int before = countStatus(i, id);
     p[i].gotStatus(id, amount);
-    if (tokens.count(id))
-        note(p[i].name + " 获得" + tokens.at(id).name + " ×" + to_string(amount));
+    int gained = countStatus(i, id) - before;
+    if (gained > 0 && tokens.count(id))
+        note(p[i].name + " 获得" + tokens.at(id).name + " ×" + to_string(gained));
 }
 int Game::straight() {
     int run = 0, longest = 0;
@@ -259,8 +261,8 @@ void Game::cardOptions(int id, vector<Move> &out) {
     }
     bool main =
         !maintaining && bursts.empty() && !rollingCard && active == a && (phase == Main || phase == After);
-    if (main || (phase == Discard && a == active))
-        out.push_back({id, "出售  +1 CP", -1});
+    if (canSell())
+        out.push_back({id, p[a].cp == p[a].cp_max ? "出售  CP 已满" : "出售  +1 CP", -1});
     auto c = cardInfo(heroes[a], id);
     if (p[a].cp < c.cp)
         return;

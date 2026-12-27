@@ -6,6 +6,20 @@ static std::unique_ptr<UI> ui;
 static double nextBot=0;
 
 extern "C" {
+// Reuse the native portrait crops. The menu and the in-game roster cannot drift apart.
+EMSCRIPTEN_KEEPALIVE const char* roster_info(){
+    static const std::string body=[]{
+        json list=json::array();
+        for(int h=0;h<Link::rosterSize;++h){
+            const auto &f=fighters[h];
+            std::string path=h==Panther ? root+"skills/introduce.png"
+                                        : "assets/marvel/"+folder[h]+"/portrait.png";
+            list.push_back({heroName[h],path,f.x,f.y,f.side});
+        }
+        return list.dump();
+    }();
+    return body.c_str();
+}
 EMSCRIPTEN_KEEPALIVE void begin_match(int mode,int bot) {
     room.online=true;
     room.host=mode!=1;
@@ -33,7 +47,8 @@ EMSCRIPTEN_KEEPALIVE void paint(float x,float y,int clicked) {
     if(!ui || !room.online || room.state.is_null())return;
     try {
         ui->mouse={x,y};
-        ui->clicked=clicked==1;
+        // An input made on the preceding snapshot must not confirm an unseen prompt.
+        ui->clicked=clicked==1 && (room.selecting() || ui->last==room.rev);
         ui->released=clicked==2;
         ui->drop=ui->mouse;
         if(clicked==3)ui->drag=-1;
@@ -53,6 +68,9 @@ EMSCRIPTEN_KEEPALIVE void paint(float x,float y,int clicked) {
         room.online=false;
         EM_ASM({Arena.fail(UTF8ToString($0))},e.what());
     }
+}
+EMSCRIPTEN_KEEPALIVE int match_ended(){
+    return room.state.is_object() && room.state.value("phase",-1)==Over;
 }
 EMSCRIPTEN_KEEPALIVE const char* visible_state(){
     static std::string body;

@@ -103,15 +103,16 @@ string UI::prompt() {
         if (has(-3))
             return "可消耗战甲减伤 3 点，或保留战甲并确认。";
         if (cardReady)
-            return "可打出金边牌，双方确认后结算伤害。";
+            return "可打出亮边牌，双方确认后结算伤害。";
         return "核对下方伤害，确认后等待结算。";
     }
     if (j["rolling"] != 0)
-        return canEdit ? "可打出金边牌调整骰面，或确认卡牌投骰。" : "确认卡牌投骰，继续结算卡牌效果。";
+        return canEdit ? "可打出亮边牌调整骰面，或确认卡牌投骰。" : "确认卡牌投骰，继续结算卡牌效果。";
     if (phase == Declare && j["changed"])
-        return "骰面已变，双方确认后重新选技能或继续投骰。";
+        return active ? "双方确认改骰后，你可重选技能或继续投骰。"
+                      : "双方确认改骰后，对方可重选技能或继续投骰。";
     if (j["passes"] != 0)
-        return cardReady ? "对方已确认。打出金边牌，或点「结束响应」。"
+        return cardReady ? "对方已确认。打出亮边牌，或点「结束响应」。"
                          : "本次无需出牌，点击「结束响应」继续。";
     switch (phase) {
     case Main:
@@ -125,7 +126,7 @@ string UI::prompt() {
             return "选择下方技能。悬停可查看效果。";
         return canEdit ? "没有可用技能，可出牌改骰或放弃进攻。" : "没有可用技能，点击「放弃进攻」继续。";
     case Declare:
-        return canEdit ? "可打出金边牌改骰，或确认当前技能。" : "确认宣告的技能，继续结算。";
+        return canEdit ? "可打出亮边牌改骰，或确认当前技能。" : "确认宣告的技能，继续结算。";
     case Extra:
         return "核对额外骰面，确认后计算加伤、动能与抽牌。";
     case Attack:
@@ -157,11 +158,15 @@ void UI::phaseHeader() {
     C accent = can ? teal : theme.highlight;
     for (int i = 0; i < 7; i++) {
         int x = 881 + i * 75;
+        bool hot = over(x, 143, 73, 33);
+        C color = i == step ? accent : hot ? ink : i < step ? mixColor(theme.glow, ink, .45f) : soft;
         if (i == step)
-            box(x, 143, 73, 33, accent);
-        else
-            box(x, 174, 73, 2, i < step ? theme.glow : theme.edge);
-        text(labels[i], x + 36, 159, 16, i == step ? theme.bg : i < step ? theme.glow : soft, i == step, 70, true);
+            slant(x-2, 143, 69, 33, 8, accent);
+        else {
+            if (hot) slant(x-2, 143, 69, 33, 8, opacityOf(theme.glow, 38));
+            slant(x-2, 173, 69, 3, 1, hot ? ink : i < step ? theme.glow : theme.edge);
+        }
+        rawText(labels[i], x + 36, 159, 16, i == step ? theme.bg : color, i == step, 66, true);
     }
     string name = phaseName[phase];
     if (j.contains("reply") && j["reply"] != "")
@@ -178,9 +183,9 @@ void UI::phaseHeader() {
         const char *windows[] = {"进攻", "技能响应", "额外骰", "攻击修正", "防御", "伤害结算"};
         name = string("投掷阶段 · ") + windows[phase - Roll];
     }
-    text(name, 885, 205, 26, ink, true, 175);
-    text("第 " + num(j["turn"]) + " 回合 · " + (own ? "我方" : "对方"), 1084, 205, 17, soft, true, 148);
-    text(can ? "轮到你操作" : "等待对方", 1320, 205, 20, accent, true, 154, true);
+    text(name, 885, 205, 26, ink, true, 205);
+    rawText("第 " + num(j["turn"]) + " 回合 · " + (own ? "我方" : "对方"), 1107, 205, 17, soft, true, 136);
+    rawText(can ? "轮到你操作" : "等待对方", 1341, 205, 20, accent, true, 122, true);
     // Keep the action and timing visible. Expand instructions on demand.
     bool help = over(881,185,524,77);
     string brief;

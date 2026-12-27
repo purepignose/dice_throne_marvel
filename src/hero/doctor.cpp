@@ -36,6 +36,17 @@ void Game::doctorActions(int a) {
             announcedSkill.clear();
             sub = 0;
             enterRoll();
+            // 重开会撤掉原骰池。保留其他瞬时行动，等优先响应完成后按新局面复核。
+            if (inReply()) {
+                auto &r = replies.back();
+                if (editsDie(heroes[r.owner], r.intent.group)) {
+                    note(r.name + " · 进攻已重开，原改骰取消，保留手牌");
+                    replies.pop_back();
+                } else {
+                    r.phase = phase;
+                    r.savedPasses = 0;
+                }
+            }
         });
 }
 void Game::doctorMoves(vector<Strings> &out) {

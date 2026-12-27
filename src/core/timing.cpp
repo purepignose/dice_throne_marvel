@@ -21,6 +21,11 @@ bool Game::isInstant(int h, int id) {
         return false;
     }
 }
+int Game::phaseOwner() const {
+    if (!bursts.empty()) return bursts.front();
+    if (phase == Defense || rollingCard) return rollDone ? beforeRoll.roller : roller;
+    return active;
+}
 bool Game::inReply() const {
     return !replies.empty() && replies.back().burstCount == bursts.size() && phase != Over && !spinning &&
            pending.empty() && !extraCard;
@@ -49,9 +54,12 @@ bool Game::offerReply(const Move &m) {
         return false;
     int owner = actor, seat = 1 - actor;
     // 当双方同时行动时，回合方的瞬时行动和状态优先。只有尚未开始的非瞬时行动允许对手插入。
-    if (owner == active &&
-        (m.group <= 0 || isInstant(heroes[owner], m.group) || (m.group >= 10 && m.group <= 18) ||
-         (phase >= Roll && phase <= Final && cardInfo(heroes[owner], m.group).slot < 0)))
+    // 速查表第 16 页：投掷阶段行动牌结算期间不接受插入。投掷中可打出的
+    // 黑寡妇升级牌仍属升级牌。瞬时行动互相冲突时才按第 15 页让回合方先行。
+    if (m.group > 0 && phase >= Roll && phase <= Final && !isInstant(heroes[owner], m.group) &&
+        cardInfo(heroes[owner], m.group).slot < 0)
+        return false;
+    if (owner == active && (m.group <= 0 || isInstant(heroes[owner], m.group)))
         return false;
     if (!replies.empty() && replies.back().seat == active)
         return false;
@@ -91,9 +99,7 @@ void Game::finishReply() {
     }
     note(r.name + " · 条件已改变，原操作取消");
     passes = 0;
-    actor = inReply()        ? replies.back().seat
-            : bursts.empty() ? (phase == Defense ? roller : active)
-                             : bursts.front();
+    actor = inReply() ? replies.back().seat : phaseOwner();
 }
 
 void Game::maintain(int i) {

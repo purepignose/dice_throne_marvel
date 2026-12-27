@@ -87,8 +87,13 @@ struct UI {
     void abilityFx(bool compact);
     float spellAt[2]{-10,-10}, bombAt[2]{-10,-10}, warpAt[5]{-10,-10,-10,-10,-10};
     void tokenFx(const Flight &f, float x, float y, float p);
-    void art(int id, float x, float y, float w, float h, bool thumb, int opacity);
+    enum class Portrait { Full, Face, Result };
+    void art(int id, float x, float y, float w, float h, Portrait framing, int opacity);
     void duelStrip();
+    void resultScreen();
+    void slant(float x, float y, float width, float height, float skew, sf::Color color);
+    static float handX(int index, int count);
+    void handMat(int count);
     enum Glyph { Hand, Deck, Upgrade, DiscardPile, Expand, Book, Journal, Exit, Lock };
     void glyph(Glyph kind, float x, float y, float scale, sf::Color color);
     bool iconButton(Glyph kind, std::string label, float x, float y, float w, float h, int count=-1);
@@ -116,6 +121,7 @@ struct UI {
     void choicePreview(const json &move);
     int namedCard(const std::string &title) const;
     bool hasChoicePanel() const;
+    int choiceShift(int count) const;
     void visualChoices(const std::vector<int> &ids);
     void tick(float time);
     std::string addr = "127.0.0.1";

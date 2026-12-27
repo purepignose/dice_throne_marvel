@@ -425,10 +425,10 @@ void render() {
     u.mouse = {950, 432};
     capture("skill-hover");
     assert(u.hovered == 0);
-    u.mouse = {720, 756};
+    u.mouse = {UI::handX(4, int(a.state["hand"].size())) + 58, 756};
     capture("hand-hover");
     assert(u.hoverCard == 11);
-    u.mouse = {830, 760};
+    u.mouse = {UI::handX(5, int(a.state["hand"].size())) + 58, 760};
     capture("compare");
     assert(u.hoverCard == 21);
     for (int k = 0; k < 9; k++) {
@@ -708,7 +708,10 @@ int separate(bool host, int choice) {
     return 3;
 }
 #include "seats.inc"
+#include "flow.inc"
 int main(int argc, char **argv) {
+    if (argc > 1 && string(argv[1]) == "flow")
+        return stressFlow(argc > 2 ? stoi(argv[2]) : 10, argc > 3 ? stoi(argv[3]) : 0);
     if (argc == 6 && string(argv[1]) == "pair")
         return seatSeries(stoi(argv[2]), stoi(argv[3]), stoi(argv[4]), stoi(argv[5]));
     if(argc==3 && string(argv[1])=="seats") return seatSeries(stoi(argv[2]));

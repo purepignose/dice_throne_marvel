@@ -3,7 +3,7 @@
 #include <map>
 using namespace std;
 
-Game::Game(int left, int right) : heroes{left, right} {
+Game::Game(int left, int right, unsigned seed) : heroes{left, right}, rng(seed) {
     initListeners();
     loadHeroData("assets/heroes/black_panther.json", hero);
     for (int i = 0; i < 2; i++) {
@@ -33,7 +33,7 @@ Game::Game(int left, int right) : heroes{left, right} {
     }
     Cards d;
     do {
-        d = dice(2);
+        d = dice(2, rng);
     } while (d[0] == d[1]);
     active = actor = d[1] > d[0];
     note("先手骰  " + to_string(d[0]) + " : " + to_string(d[1]) + "   " + p[active].name + "先行");
@@ -118,8 +118,9 @@ void Game::nextTurn() {
 void Game::finalise() {
     if (phase == Over)
         return;
-    fireEvent(new GainCP(&p[active], 1));
     int a = active;
+    const int before = p[a].cp;
+    fireEvent(new GainCP(&p[a], 1));
     if (countStatus(a, "foresight")) {
         vector<Option> opts = {{"正常抽牌", [=] { draw(a, 1); }},
                                {"花费 1 枚 · 抽二还一", [=] { foresight(a, 1); }}};
@@ -128,7 +129,7 @@ void Game::finalise() {
         ask(a, "收入 · 是否花费预感？", opts);
     } else
         draw(a, 1);
-    note(p[a].name + "收入  +1 CP");
+    note(p[a].name + (p[a].cp > before ? "收入  +1 CP" : "收入  CP 已满"));
 }
 bool Game::finished() {
     if (p[0].hp && p[1].hp)
@@ -366,8 +367,8 @@ vector<Move> Game::moves() {
     }
     if (rollingCard && !passes)
         label = "确认卡牌骰";
-    if (phase == Declare && changed && bursts.empty())
-        label = "重新选择技能";
+    if (phase == Declare && changed && bursts.empty() && !rollingCard)
+        label = !passes ? "确认改骰" : actor == active ? "重新选择技能" : "结束响应";
     out.push_back({0, label});
     return out;
 }
@@ -386,7 +387,7 @@ bool Game::act(int who, int index, int mask) {
         int count = 0;
         for (int bits = stopped; bits; bits &= bits - 1)
             ++count;
-        RollEvent event(&p[roller], count);
+        RollEvent event(&p[roller], count, rng);
         fireEvent(&event, false);
         int n = 0;
         for (int k = 0; k < int(faces.size()); k++)
@@ -417,6 +418,13 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
     if (index < 0 || index >= int(options.size()))
         return false;
     auto m = options[index];
+    // Reject a stale hold mask before clearing public animation or announcement state.
+    int size = 0;
+    if (m.group == -1) {
+        size = phase == Roll ? hero.b.dicenum : defenseCount(roller);
+        if (mask < 0 || mask >= (1 << size) - 1 || mask >= (1 << int(faces.size())))
+            return false;
+    }
     effectDice.clear();
     illusionResult = illusionIndex = -1;
     activated = false;
@@ -441,7 +449,10 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
     }
     if (m.group == -6) {
         auto cb = actions.at(m.x).second;
+        // Save the owner of the interrupted phase before an effect die or an
+        // illusion choice records its return seat. The spender is captured in cb.
         passes = 0;
+        actor = phaseOwner();
         cb();
         return true;
     }
@@ -458,9 +469,6 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
         return true;
     }
     if (m.group == -1) {
-        int size = phase == Roll ? hero.b.dicenum : defenseCount(roller);
-        if (mask < 0 || mask >= (1 << size) - 1 || mask >= (1 << int(faces.size())))
-            return false;
         if (phase == Roll)
             --rolls;
         else
@@ -492,14 +500,14 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
         note(p[actor].name + "消耗振金战甲");
     } else if (m.group == -4)
         extraCard = 0;
-    else
+    else {
+        // A card breaks the pass chain even when it first rolls an effect die.
+        passes = 0;
         play(m);
+    }
     if (!extraCard) {
         passes = 0;
-        if (!bursts.empty())
-            actor = bursts.front();
-        else
-            actor = phase == Defense ? roller : active;
+        actor = phaseOwner();
     }
     return true;
 }

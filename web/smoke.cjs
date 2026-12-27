@@ -84,8 +84,9 @@ async function until(fn){
         const pages=[host,guest];
         await Promise.all(pages.map(p=>p.waitForSelector('canvas')));
         await until(async()=>!!(await state(guest))?.selecting);
-        await Promise.all([click(host,1270,650),click(guest,460,650)]);
-        await until(async()=>pages.length && (await state(guest)).cursor.join()==='7,2');
+        const roster=process.env.REVERSE?[2,7]:[7,2];
+        await Promise.all(pages.map((p,i)=>click(p,160+160*roster[i],650)));
+        await until(async()=>(await state(guest)).cursor.join()===roster.join());
         await delay(350);await snap(host,'duel');
         await Promise.all(pages.map(p=>p.keyboard.press('Enter')));
         await until(async()=>!!(await state(guest)).heroes);
@@ -93,7 +94,7 @@ async function until(fn){
             await delay(200);
             const pair=await Promise.all(pages.map(state));
             for(const [i,j] of pair.entries()){
-                assert.equal(j.me,i);assert.deepEqual(j.heroes,[7,2]);
+                assert.equal(j.me,i);assert.deepEqual(j.heroes,roster);
                 assert.equal(j.hand.length,j.players[i].cards);
                 assert(!('hand' in j.players[1-i]));
                 if(j.actor!==i){
@@ -126,7 +127,7 @@ async function until(fn){
         await until(async()=>!(await state(host)).spin && !(await state(guest)).spin);
         await delay(900);j=await check();
         assert(j.dice.length===5 && j.dice.every(n=>n>=1&&n<=6));
-        await snap(host,'loki');await snap(guest,'doctor');
+        for(const [i,p] of pages.entries())await snap(p,roster[i]===7?'loki':'doctor');
         console.log('WebRTC: both seats agree after manual stop',j.dice);
         await click(pages[j.actor],933,308);
         await click(pages[j.actor],990,590);
@@ -140,6 +141,16 @@ async function until(fn){
                 Module._input_key(9,0);
                 const click=(x,y)=>Module._paint(x,y,1);
                 window.steps=0;
+                // Read the first visible choice from the canvas text run. Compact prompts,
+                // card browsers and skill selectors have different vertical positions.
+                const label=Arena.label.bind(Arena);
+                let firstChoiceY=null;
+                Arena.label=(...a)=>{
+                    const [,x,y,size,,,,sy]=a;
+                    if(firstChoiceY===null && x>=260 && x<865 && y>=239 && y<474 && size===20)
+                        firstChoiceY=y+size*sy/2;
+                    label(...a);
+                };
                 let last='',repeats=0;
                 const turn=setInterval(()=>{
                     const body=Module.ccall('visible_state','string',[],[]);
@@ -148,6 +159,7 @@ async function until(fn){
                     if(j.actor!==j.me)return;
                     if(body===last && ++repeats<10)return;
                     last=body;repeats=0;window.steps++;
+                    firstChoiceY=null;
                     Module._paint(-1,-1,0);
                     const has=n=>j.moves.some(m=>m[0]===n);
                     if(has(-5))click(1100,580);
@@ -156,11 +168,19 @@ async function until(fn){
                         else if(j.question.startsWith('幻象 · 是否推荐'))click(720,730);
                         else if(j.question.startsWith('选择幻象'))click(720,744);
                         else if(j.illusion!==-1)click(720,690);
-                        else click(400,260);
+                        else click(400,firstChoiceY??260);
                     }else if(has(-2))click(952,436);
                     else if(has(-1))click(990,594);
                     else if(has(0))click(1270,594);
-                    else if(j.phase===8){click(230,760);click(775,265);}
+                    else if(j.phase===8){
+                        const n=j.hand.length;
+                        const idx=j.hand.findIndex(id=>j.moves.some(m=>m[0]===id&&m[2]===-1&&
+                            !j.moves.some(a=>a[0]===id&&a[2]!==-1)));
+                        const i=idx<0 || idx>=10 ? 0 : idx;
+                        click(n>=9?236+i*124:720+(i-(n-1)/2)*(n===8?138:152),760);
+                        if(j.moves.some(m=>m[0]===j.hand[i]&&m[2]!==-1))click(1050,790);
+                        else click(775,265);
+                    }
                 },45);
             })));
             try{
@@ -177,6 +197,16 @@ async function until(fn){
             }
         }
         await host.close();
+        if(process.env.FULL_MATCH){
+            await delay(500);
+            assert(await guest.locator('canvas').isVisible());
+            assert.equal((await state(guest)).phase,9);
+            await click(guest,1080,650);await delay(250);await snap(guest,'guest-postgame');
+            await guest.keyboard.press('Escape');await delay(100);
+            await click(guest,1080,570);await guest.waitForSelector('#modes:enabled');
+            assert.equal(new URL(guest.url()).hash,'');
+            console.log('Guest kept the result after the host left and returned to the lobby');
+        }
         const first=await load();
         const opened=first.waitForEvent('popup');await first.click('#local');
         const second=await opened;monitor(second);
@@ -184,18 +214,40 @@ async function until(fn){
         await until(async()=>!!(await state(second))?.selecting);
         await first.keyboard.press('Enter');await second.keyboard.press('Enter');
         await until(async()=>!!(await state(second)).heroes);
-        console.log('Same-browser: two windows in game');
+        assert.equal(new URL(second.url()).hash,'');
+        // Sell a card on the opening turn. Compare both copies of the public discard count.
+        const windows=[first,second], seller=(await state(first)).active;
+        const before=await state(windows[seller]), saleCard=before.hand[0];
+        await delay(700);
+        await click(windows[seller],492,762);
+        await delay(170);await click(windows[seller],1060,790);
+        for(const p of windows){
+            await until(async()=>(await state(p)).players[seller].used.at(-1)===saleCard);
+            const after=(await state(p)).players[seller];
+            assert.equal(after.cards,before.hand.length-1);
+            assert.equal(after.cp,before.players[seller].cp+1);
+        }
+        await windows[seller].mouse.move(682,509);
+        await delay(1170);await snap(windows[seller],'after-sale');
+        await second.reload();
+        await second.waitForSelector('#modes:enabled');
+        await first.waitForSelector('#status button');
+        assert.match(await first.innerText('#status'),/已离开/);
+        await first.click('#status button');await first.waitForSelector('#modes:enabled');
+        await Promise.all([first.close(),second.close()]);
+        console.log('Same-browser: two windows in game, reload returns both to a usable lobby');
         if(process.env.ALL_HEROES){
             for(let i=0;i<8;i++){
                 const p=await load();
-                await p.click('#solo');await p.selectOption('#bot',String((i+1)%8));
+                await p.click('#solo');await p.locator('#bots input').nth((i+1)%8).check();
                 await p.click('#next');await p.waitForSelector('canvas');
                 await delay(150);await click(p,160+i*160,665);
                 await until(async()=>(await state(p)).cursor[0]===i);
                 await p.keyboard.press('Enter');
                 await until(async()=>!!(await state(p)).heroes);
                 assert.equal((await state(p)).heroes[0],i);
-                await delay(300);
+                await delay(600);
+                await snap(p,'solo-'+i);
                 await p.keyboard.press('Tab');await delay(200);
                 await p.keyboard.press('Tab');await delay(100);
                 await click(p,160,207);await delay(200);await p.keyboard.press('Escape');

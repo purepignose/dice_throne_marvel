@@ -1,7 +1,19 @@
 'use strict';
 const canvas = document.querySelector('canvas');
 const ctx = canvas.getContext('2d',{alpha:false});
-const palette=new Map();
+const palette=new Map(), widths=new Map();
+// Keep all input and SFML coordinates in 1440 × 900 units, but render text and
+// illustrations at the actual screen resolution on large and high-DPI monitors.
+function sizeGameSurface(){
+    const width=canvas.getBoundingClientRect().width;
+    if(!width)return;
+    const pixels=Math.min(2880,Math.max(1440,8*Math.round(width*devicePixelRatio/8)));
+    if(canvas.width===pixels)return;
+    canvas.width=pixels;canvas.height=pixels*5/8;
+    ctx.setTransform(pixels/1440,0,0,pixels/1440,0,0);
+}
+new ResizeObserver(sizeGameSurface).observe(canvas);
+window.addEventListener('resize',sizeGameSurface);
 function css(n){
     if(!palette.has(n)){
         if(palette.size>4096)palette.clear();
@@ -71,11 +83,13 @@ const Arena={
         if(!img.width || !img.height)return;
         const u=img.width/item.w,v=img.height/item.h;
         ctx.globalAlpha=alpha/255;
-        if(angle || ox || oy){
+        if(angle || ox || oy || sx<0 || sy<0){
             ctx.save();
             ctx.translate(x,y);
             ctx.rotate(angle*Math.PI/180);
-            ctx.drawImage(img,l*u,t*v,w*u,h*v,-ox*sx,-oy*sy,w*sx,h*sy);
+            // drawImage with a negative width extends the destination without mirroring it.
+            ctx.scale(sx,sy);
+            ctx.drawImage(img,l*u,t*v,w*u,h*v,-ox,-oy,w,h);
             ctx.restore();
         }else ctx.drawImage(img,l*u,t*v,w*u,h*v,x,y,w*sx,h*sy);
         ctx.globalAlpha=1;
@@ -88,7 +102,15 @@ const Arena={
             ctx.strokeRect(x-line/2,y-line/2,w+line,h+line);
         }
     },
-    measure(s,n,b,i){font(n,b,i);return ctx.measureText(s).width;},
+    measure(s,n,b,i){
+        // A fixed font stack and logical coordinates keep widths valid across display scales.
+        const key=n+':'+b+':'+i+':'+s;
+        if(!widths.has(key)){
+            if(widths.size>=1024)widths.clear();
+            font(n,b,i);widths.set(key,ctx.measureText(s).width);
+        }
+        return widths.get(key);
+    },
     label(s,x,y,n,b,i,sx,sy,ox,oy,angle,color,line,edge){
         ctx.save();font(n,b,i);ctx.textBaseline='middle';
         ctx.translate(x,y);ctx.rotate(angle*Math.PI/180);ctx.scale(sx,sy);
@@ -111,12 +133,16 @@ const Arena={
             return;
         }
         const end=k+3*(n-1);
-        const grad=ctx.createLinearGradient(f[k],f[k+1],f[end],f[end+1]);
-        grad.addColorStop(0,css(u[k+2]));grad.addColorStop(1,css(u[end+2]));
+        let paint=css(u[k+2]);
+        if(u[k+2]!==u[end+2]){
+            const grad=ctx.createLinearGradient(f[k],f[k+1],f[end],f[end+1]);
+            grad.addColorStop(0,paint);grad.addColorStop(1,css(u[end+2]));
+            paint=grad;
+        }
         ctx.beginPath();
         for(let i=k;i<=end;i+=3)ctx.lineTo(f[i],f[i+1]);
-        if(type===0){ctx.lineWidth=1;ctx.strokeStyle=grad;ctx.stroke();}
-        else{ctx.closePath();ctx.fillStyle=grad;ctx.fill();}
+        if(type===0){ctx.lineWidth=1;ctx.strokeStyle=paint;ctx.stroke();}
+        else{ctx.closePath();ctx.fillStyle=paint;ctx.fill();}
     },
     unlock(){
         if(!window.AudioContext)return;

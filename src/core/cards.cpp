@@ -2,13 +2,19 @@
 #include <algorithm>
 using namespace std;
 
+bool Game::canSell() const {
+    if (actor != active || maintaining || !bursts.empty() || rollingCard || extraCard || inReply())
+        return false;
+    return phase == Main || phase == After || (phase == Discard && pile[active].hand.size() > 6);
+}
+
 // 只把当前合法的目标和费用组合提供给客户端。二次改骰沿用同一张牌。
 void Game::cardMoves(vector<Move> &out, int id) {
     int a = actor;
     bool main = !rollingCard && bursts.empty() && a == active && (phase == Main || phase == After);
     auto add = [&](string label = "打出", int x = 0, int y = 0) { out.push_back({id, label, x, y}); };
-    if (main || (phase == Discard && a == active && bursts.empty()))
-        add("出售  +1 CP", -1);
+    if (canSell())
+        add(p[a].cp == p[a].cp_max ? "出售  CP 已满" : "出售  +1 CP", -1);
     if (!extraCard && p[a].cp < cost[id])
         return;
     bool action = id <= 4 || (id >= 19 && id <= 28) || id == 33;
@@ -169,6 +175,7 @@ void Game::play(Move m) {
             if (heroes[a] != Doctor || id > 27)
                 resolvingCards[a].push_back(id);
             std::vector<Move> temp;
+            actor = phaseOwner();
             specialCard(a, id, false, temp, m);
         }
         return;
