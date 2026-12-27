@@ -278,11 +278,11 @@ dialog.onclick=e=>{
     const r=dialog.getBoundingClientRect();
     if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 };
-var Module={locateFile:file=>file+'?v=11'};
+var Module={locateFile:file=>file+'?v=12'};
 const engine=new Promise((resolve,reject)=>{
     Module.onRuntimeInitialized=resolve;
     Module.onAbort=reject;
-    const script=document.createElement('script');script.src='game.js?v=11';script.onerror=reject;
+    const script=document.createElement('script');script.src='game.js?v=12';script.onerror=reject;
     document.body.append(script);
 });
 function followInvite(){

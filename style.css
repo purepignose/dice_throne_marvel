@@ -8,7 +8,10 @@ button svg{width:1.12em;height:1.12em;fill:none;stroke:currentColor;stroke-width
 button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 [hidden]{display:none!important}
 #lobby{min-height:100svh;position:relative;overflow:hidden;display:flex;align-items:center;background:linear-gradient(108deg,#0c0d1b 12%,#171424 43%,#0c0d1b 43%)}
-#lobby:before{content:"";position:absolute;inset:0;background:radial-gradient(#fffb 1px,transparent 1.6px) 0 0/8px 8px;opacity:.06}
+#lobby{isolation:isolate}
+#lobby:before{content:"";position:absolute;inset:0;background:radial-gradient(#fffb 1px,transparent 1.6px) 0 0/8px 8px;opacity:.15;mask-image:linear-gradient(125deg,#000,transparent 53%)}
+/* The last strip of the first atlas continues the comic below the menu. */
+#lobby:after{content:"";position:absolute;z-index:-1;pointer-events:none;left:0;bottom:0;width:55%;height:18vw;background:url(assets/ui/skylines-1.webp) 77% bottom / 108vw 72vw;opacity:.52;mask-image:linear-gradient(transparent,#000 84%)}
 .art{position:absolute;inset:0 -5vw 0 45%;display:flex;transform:skew(-10deg);gap:.6vw;background:#ffcd45;border-left:.6vw solid #ed243c}
 .art div{width:33.33%;position:relative;background:#0b0b17;overflow:hidden;transition:width .42s cubic-bezier(.22,1,.36,1)}
 .art div:before{content:"";position:absolute;inset:0 -62%;transform:skew(10deg);background:linear-gradient(0deg,#0b0b17 3%,transparent 42%),var(--pic) calc(50% + var(--offset)) 0 / auto 244% no-repeat}
@@ -22,7 +25,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .menu{position:relative;margin:5vh 0 5vh 8vw;width:min(31vw,455px)}
 header{font:900 clamp(12px,1.25vw,22px) Arial;letter-spacing:.17em;white-space:nowrap}
 header b{display:inline-block;letter-spacing:-1px;padding:.2em .35em;margin-right:.55em;background:var(--red)}
-h1{font-size:min(7vw,102px);line-height:1.25;margin:3vh 0 1vh;font-weight:1000;transform:skew(-8deg);text-shadow:4px 5px #c41537;white-space:nowrap}
+h1{font-size:min(7vw,102px);line-height:1.25;margin:3vh 0 1vh;font-weight:1000;transform:skew(-8deg);text-shadow:2px 2px #9b1533,4px 5px #d51f39,8px 9px #090912;white-space:nowrap}
 .subtitle{font-size:clamp(14px,1.5vw,21px);letter-spacing:.18em;color:var(--gold);font-weight:bold}
 fieldset{border:0;padding:0;display:grid;gap:12px;margin-top:7vh}
 .row{display:flex;gap:12px}.row button{flex:1;white-space:nowrap;font-size:clamp(13px,1.2vw,18px)}
@@ -30,22 +33,29 @@ button,textarea{font:inherit;color:inherit;border:1px solid #69677e;background:#
 button{font-size:clamp(16px,1.55vw,22px);font-weight:700;cursor:pointer;transition:.14s}
 #modes{transform:skewX(-8deg);gap:11px}
 #modes button{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0;padding-inline:10px}
-#modes>button{justify-content:space-between;font-size:clamp(18px,1.65vw,24px);padding:16px 25px}
+#modes>button{justify-content:space-between;font-size:clamp(18px,1.65vw,24px);padding:16px 25px;box-shadow:inset 0 1px #ffffff38,inset 0 -4px #03031247,4px 5px #080910ad}
+#modes>button,button.primary{position:relative;isolation:isolate}
+#modes>button::before,button.primary::before{content:"";pointer-events:none;position:absolute;inset:0 0 0 41%;z-index:-1;background:radial-gradient(#0403174d 1.5px,transparent 1.85px) 0 0/7px 7px;mask-image:linear-gradient(95deg,transparent,#000)}
+#modes>button::after,button.primary::after{content:"";position:absolute;left:8px;top:0;bottom:4px;width:7px;border-left:3px solid #fff3;border-right:1px solid #fff3;pointer-events:none}
 #modes>button:enabled:hover{transform:translateX(6px)}
 #modes button:active{transform:translateY(2px)}
 #modes .row button{background:var(--black);border-color:var(--line);color:var(--paper)}
 #modes .row button:is(:hover,:focus-visible){color:var(--gold);border-color:var(--gold)}
 #modes .row svg{color:var(--gold)}
-button.primary{background:var(--red);border-color:var(--red)}
+button.primary{background:linear-gradient(#e3223d,#c51030);border-color:#eb3049;box-shadow:inset 0 1px #ffffff38,inset 0 -4px #03031247}
 button:enabled:hover,button:focus-visible{background:var(--gold);color:#11101a;border-color:var(--gold)}
 button:disabled{opacity:.55;cursor:progress}
 #status,#note{margin-top:16px;font-size:14px;line-height:1.7;color:#d2cfe2;min-height:24px}
 #status:empty{visibility:hidden}
-dialog{width:min(490px,92vw);padding:32px;max-height:94svh;border:0;border-top:4px solid var(--red);background:#171827;color:inherit;box-shadow:0 24px 88px #000b}
+dialog{width:min(490px,92vw);padding:32px;max-height:94svh;border:0;border-top:4px solid var(--red);background:linear-gradient(145deg,#27293f,#10111e 72%);color:inherit;box-shadow:0 24px 88px #000b,0 0 0 1px #ffffff26;isolation:isolate}
+dialog::before{content:"";pointer-events:none;position:absolute;top:0;right:0;width:62%;height:160px;z-index:-1;background:radial-gradient(#fffb 1px,transparent 1.5px) 0 0/7px 7px;opacity:.22;mask-image:linear-gradient(225deg,#000,transparent 64%)}
 dialog:has(#bots:not([hidden])){width:min(622px,92vw)}
 dialog[open]{animation:enter .26s cubic-bezier(.16,1,.3,1)}
 @keyframes enter{from{opacity:.45;transform:translateY(14px)}to{opacity:1;transform:none}}
-dialog h2{font-size:26px}
+dialog h2{font-size:26px;display:flex;align-items:center;gap:23px}
+dialog h2::before{content:"";display:block;flex:none;transform:skew(-17deg);width:6px;height:1em;background:var(--gold);box-shadow:9px 0 var(--red),16px 0 var(--red)}
+dialog button.primary{transform:skew(-7deg)}
+dialog button.primary:active{transform:translateY(2px) skew(-7deg)}
 dialog #cancel:hover{color:var(--gold)}
 dialog #hint:empty,dialog #note:empty{display:none}
 dialog::backdrop{background:#04030bcb;backdrop-filter:blur(6px)}
@@ -54,7 +64,7 @@ h2{margin:0 0 12px}#hint{line-height:1.7;color:#dedbec}
 textarea{resize:none;display:block;width:100%;height:86px;margin:14px 0;font:14px monospace;word-break:break-all}
 #copy,#next{width:100%;font-size:17px}
 #bots{margin:22px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:13px}
-#bots label{position:relative;display:block;background:#0d101b;cursor:pointer;outline:1px solid var(--line)}
+#bots label{position:relative;display:block;background:linear-gradient(#282c43,#0d101b);cursor:pointer;outline:1px solid var(--line);box-shadow:4px 5px #060712aa}
 #bots input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;z-index:1}
 #bots .portrait{display:block;aspect-ratio:1;opacity:.77;transition:opacity .2s}
 #bots b{display:block;font-size:16px;line-height:2.1;text-align:center}
@@ -79,7 +89,7 @@ canvas{width:min(100vw,160dvh);height:auto;aspect-ratio:8/5;touch-action:none;ou
 
 #network{font-size:14px;color:#ccc5db;margin:12px 0}
 
-#code{display:block;width:100%;margin:20px 0 14px;background:#0c0c16;border:1px solid #625b79;border-radius:5px;padding:15px 0;text-align:center;color:var(--gold);font:800 clamp(25px,6vw,40px) monospace;letter-spacing:.13em}
+#code{display:block;width:100%;margin:20px 0 14px;background:#0c0c16;border:1px solid #625b79;border-radius:2px;box-shadow:inset 0 4px #04061170;padding:15px 0;text-align:center;color:var(--gold);font:800 clamp(25px,6vw,40px) monospace;letter-spacing:.13em}
 #code::placeholder{font:500 19px system-ui;letter-spacing:.1em}
 #code:focus{outline:2px solid var(--gold)}
 #share button{font-size:16px;padding:12px 5px}

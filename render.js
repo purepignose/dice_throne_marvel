@@ -31,7 +31,7 @@ function font(n,b,i){
 const Arena={
     items:[null], keys:new Map(), sounds:new Map(),
     async prepare(){
-        const r=await fetch('art.json');
+        const r=await fetch('art.json?v=12');
         if(!r.ok)throw Error('素材目录加载失败');
         this.art=await r.json();
         // Pixel access is synchronous only for the small dice sheets.
