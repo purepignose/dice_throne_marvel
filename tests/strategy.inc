@@ -64,10 +64,8 @@ static int choosePlay(const json &j, int hero, bool discardHammer = false) {
             if (s.find(enemy ? "受到" : "治疗") == 0)
                 v = 111;
         }
-        if (g == -7 && question.find("宇宙光束") == 0 && s.find('+') != string::npos)
-            v += stoi(s.substr(s.find('+') + 1));
-        if (g == -7 && question.find("连锁闪电") == 0 && s.find('=') != string::npos)
-            v += stoi(s.substr(s.find('=') + 1));
+        if (g == -7 && m[i].size() > 4 && m[i][4].contains("diceMask"))
+            v += m[i][4].at("value").get<int>();
         if (g == 10 && m[i][2] != me && m[i][2] != -1)
             v = 0;
         if (g == -6 && s.find("爆裂 · 攻击 +0") == 0)

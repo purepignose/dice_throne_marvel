@@ -22,6 +22,13 @@ struct UI {
     int drag = -1, swapFrom = -1, suggestion = -1, previewSeat = -1;
     int illusionOrder[3] = {0, 1, 2};
     void arrangeIllusions(bool recommend);
+    Cards pickedDice;
+    std::string diceStatus;
+    bool choiceDie(int face, int art, float cx, float cy, int size, bool picked, bool enabled);
+    void pickEffectDice(const std::vector<int> &ids);
+    void pickStatusDice(const std::vector<int> &ids);
+    void choiceSelected(int id);
+    std::string choiceLabel(int id) const;
     int chosenDie = -1, preview = -1;
     void dieGlow(float x, float y, int size, bool chosen, bool hover);
     int mask = 0, selected = 0, page = 0, scroll = 0, info = 0, action = -1, handPage = 0;

@@ -111,6 +111,8 @@ struct Game {
         std::string skill;
         std::string spend;
         int quantity = 0, card = 0, damage = -1, halves = 0, prevent = 0;
+        // 按骰子位置标记合法选项，同点数的骰子仍能各自选中。
+        int diceMask = 0, targetFace = 0;
     };
     struct Decision {
         int who;

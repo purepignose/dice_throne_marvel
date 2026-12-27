@@ -174,8 +174,9 @@ void Game::thorSkill() {
             for (int i = 0; i < int(v.size()); i++)
                 for (int j = 0; j < i; j++) {
                     int sum = v[i] + v[j];
-                    opts.push_back({to_string(v[i]) + " + " + to_string(v[j]) + " = " + to_string(sum),
+                    opts.push_back({"攻击伤害 " + to_string(sum),
                                     [=] { independent(1 - a, 2 + u, [=] { startAttack(sum); }); }});
+                    opts.back().diceMask = (1 << i) | (1 << j);
                 }
             ask(a, "连锁闪电 · 选择两颗", opts);
         });

@@ -268,9 +268,8 @@ void UI::visualChoices(const vector<int> &ids) {
         float x = 274 + (k % 2) * 282, y = 247 + (k % 12) / 2 * 70;
         bool hot = over(x, y, 267, 56);
         if (hot) focus = k;
-        if (button(str(moves[idx][1]), x, y, 267, 56, hot, 20)) {
-            action = idx;
-            info = page = 0;
+        if (button(choiceLabel(idx), x, y, 267, 56, hot, 20)) {
+            choiceSelected(idx);
             return;
         }
     }

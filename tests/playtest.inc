@@ -122,9 +122,41 @@ int main(int argc, char **argv) try {
             x = 952 + 173 * (k % 3);
             y = 436 + 45 * (k / 3);
         } else if (g == -6 || g == -7) {
+            int choices = 0;
+            map<string,int> groups;
+            for (int i = 0; i < int(m.size()); ++i) {
+                if (m[i][0] != -6 && m[i][0] != -7) continue;
+                int row = choices;
+                if (m[i].size() > 4 && m[i][4].contains("targetFace")) {
+                    auto result = groups.emplace(str(m[i][4]["status"]), row);
+                    row = result.first->second;
+                    if (result.second) ++choices;
+                } else ++choices;
+                if (i == best) k = row;
+            }
+            if (u.info == 11 && !groups.empty()) frame();
             if (u.info != 11) {
                 x = 425;
                 y = 515;
+            } else if (g == -7 && choice.size() > 4 && choice[4].contains("diceMask")) {
+                int n = j["effectDice"].size(), bits = choice[4]["diceMask"];
+                for (int i = 0; i < n; ++i)
+                    if (bits & (1 << i)) frame(720 + (2*i-n+1)*(n > 3 ? 195 : 213)/2, 448);
+                x = 992;
+                y = 620;
+            } else if (!u.diceStatus.empty() && choice.size() > 4 && choice[4].contains("targetFace")) {
+                int bits = choice[4]["diceMask"], n = j["dice"].size(), count = 0, pos = 0;
+                for (int i = 0; i < n; ++i)
+                    if (bits & (1 << i)) frame(720 + (2*i-n+1)*153/2, 358);
+                for (int i = 0; i < int(m.size()); ++i) {
+                    if (m[i].size() < 5 || !m[i][4].contains("targetFace") ||
+                        m[i][4]["status"] != u.diceStatus || m[i][4]["diceMask"] != bits) continue;
+                    if (i == best) pos = count;
+                    ++count;
+                }
+                if (count > 1) frame(720 + (2*pos-count+1)*68, 543);
+                x = 992;
+                y = 688;
             } else if (u.hasChoicePanel()) {
                 x = 400 + 282 * (k % 2);
                 y = 275 + 70 * (k / 2);
@@ -156,7 +188,6 @@ int main(int argc, char **argv) try {
                 y = 690;
             } else {
                 x = 400 + 466 * (k % 2);
-                int choices = count_if(m.begin(),m.end(),[](const json &v){return v[0]==-6 || v[0]==-7;});
                 y = 260 + u.choiceShift(choices) + 74 * (k / 2);
             }
         } else {

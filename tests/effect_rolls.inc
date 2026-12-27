@@ -128,7 +128,15 @@ static void testEffectRolls() {
         assert(!g.exchange.incoming[b].amount);
         act(g,0);
         act(g,0);
-        if (h == Thor) assert(!g.pending.empty() && g.pending.front().title.find("连锁闪电") == 0);
+        if (h == Thor) {
+            assert(!g.pending.empty() && g.pending.front().title.find("连锁闪电") == 0);
+            auto choices = g.view(a).at("moves");
+            assert(choices.size() == 3 && choices[0][4]["diceMask"] == 3 && choices[1][4]["diceMask"] == 5);
+            int sum = g.effectDice[1] + g.effectDice[2];
+            assert(choices[2][4]["diceMask"] == 6 && choices[2][4]["value"] == sum);
+            act(g,-7,2);
+            assert(g.p[b].hp == 48 && g.exchange.incoming[b].amount == sum);
+        }
         if (h == Witch && g.rollDone) {
             assert(g.spinning);
             act(g,-5);

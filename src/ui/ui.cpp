@@ -588,6 +588,10 @@ void UI::dismiss() {
         selected = page = 0;
         chosenDie = preview = -1;
     } else {
+        if (info == 11) {
+            diceStatus.clear();
+            chosenDie = preview = -1;
+        }
         info = info == 10 ? originInfo : 0;
         pinned = -1;
         zoom = cardScroll = scroll = 0;
@@ -889,6 +893,8 @@ void UI::tick(float time) {
         observe();
         last = link.rev;
         drag = swapFrom = suggestion = -1;
+        pickedDice.clear();
+        diceStatus.clear();
         if (!link.state.is_null() && link.state.value("question", string()).find("幻象 · 从左") == 0)
             for (int i = 0; i < 3; ++i)
                 illusionOrder[i] = i;

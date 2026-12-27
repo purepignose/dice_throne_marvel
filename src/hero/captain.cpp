@@ -153,20 +153,26 @@ void Game::beam(int a, bool fresh) {
     flags[a]["beam"] = 1;
     rollFor(a, 2, "宇宙光束", [this, a](Cards v) {
         vector<Option> opts;
-        for (int f : v)
+        for (int i = 0; i < int(v.size()); ++i) {
+            int f = v[i];
             opts.push_back(
                 {"攻击伤害 +" + to_string(f), [this, f, a] { exchange.incoming[1 - a].modify(f, "宇宙光束"); }});
+            opts.back().diceMask = 1 << i;
+        }
         ask(a, "宇宙光束 · 选择一颗骰子", opts);
     });
 }
 void Game::captainActions(int a) {
     if (phase == Defense && a == roller && countStatus(a, "light") && bursts.empty()) {
         for (int i = 0; i < int(faces.size()); i++)
-            if (faces[i] != 6)
+            if (faces[i] != 6) {
                 offerCost("light", 1, "光辉 · 骰 " + to_string(i + 1) + " 改为 6", [this, i, a] {
                     faces[i] = 6;
                     p[a].lostStatus("light", 1);
                 });
+                actions.back().diceMask = 1 << i;
+                actions.back().targetFace = 6;
+            }
     }
     auto &hit = exchange.incoming[1 - a];
     const auto &q = beamTurns[a];

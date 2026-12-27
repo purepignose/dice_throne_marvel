@@ -158,14 +158,53 @@ int UI::choiceShift(int count) const {
     return 27 * (6 - (count + 1) / 2);
 }
 
+#include "dice_choices.inc"
+
+string UI::choiceLabel(int id) const {
+    auto &m = link.state["moves"][id];
+    if (m[0] == -6 && m.size() > 4 && m[4].contains("targetFace"))
+        return tokens.at(str(m[4]["status"])).name + " · 选择骰子";
+    return str(m[1]);
+}
+
+void UI::choiceSelected(int id) {
+    const auto &m = link.state["moves"][id];
+    if (m[0] == -6 && m.size() > 4 && m[4].contains("targetFace")) {
+        diceStatus = str(m[4]["status"]);
+        chosenDie = preview = -1;
+    } else {
+        action = id;
+        info = page = 0;
+    }
+}
+
 void UI::decisions() {
     auto &j = link.state;
     auto &moves = j["moves"];
     vector<int> ids;
-    for (int i = 0; i < int(moves.size()); ++i)
-        if (moves[i][0] == -6 || moves[i][0] == -7)
-            ids.push_back(i);
+    map<string, vector<int>> edits;
+    for (int i = 0; i < int(moves.size()); ++i) {
+        auto &m = moves[i];
+        if (m[0] != -6 && m[0] != -7) continue;
+        if (m[0] == -6 && m.size() > 4 && m[4].contains("targetFace")) {
+            auto &group = edits[str(m[4]["status"])];
+            group.push_back(i);
+            if (group.size() > 1) continue;
+        }
+        ids.push_back(i);
+    }
     if (ids.empty()) { info = page = 0; return; }
+    if (!j["effectDice"].empty() && all_of(ids.begin(), ids.end(), [&](int i) {
+            return moves[i][0] == -7 && moves[i].size() > 4 && moves[i][4].contains("diceMask");
+        })) {
+        pickEffectDice(ids);
+        return;
+    }
+    if (ids.size() == 1 && !edits.empty()) diceStatus = edits.begin()->first;
+    if (edits.count(diceStatus)) {
+        pickStatusDice(edits.at(diceStatus));
+        return;
+    }
     page = min(page, (int(ids.size()) - 1) / 12);
     const int shift = choiceShift(int(ids.size()));
     const int top = 107 + shift, height = 682 - 2 * shift;
@@ -219,15 +258,14 @@ void UI::decisions() {
         float x = 268 + (k % 2) * 466, y = 232 + shift + (k % 12) / 2 * 74;
         float width = (k % 2 == 0 && k + 1 == int(ids.size())) ? 906.f : 440.f;
         if (over(x, y, width, 60)) peek = id;
-        string label = str(moves[id][1]);
+        string label = choiceLabel(id);
         for (int seat : {0, 1}) {
             string prefix = str(j["players"][seat]["name"]) + " · ";
             if (label.find(prefix) == 0)
                 label = string(seat == j["me"] ? "我方 · " : "对方 · ") + label.substr(prefix.size());
         }
         if (button(label, x, y, width, 60, ids.size() == 1, 20)) {
-            action = id;
-            info = page = 0;
+            choiceSelected(id);
         }
     }
     if (question=="选择防御能力" && !ids.empty() && !clicked) {

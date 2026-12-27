@@ -52,6 +52,8 @@ void Game::witchActions(int a) {
                     p[a].lostStatus("prob", 1);
                     edit(0, k, n);
                 });
+                actions.back().diceMask = 1 << k;
+                actions.back().targetFace = n;
             }
     }
     if (rollDone || active != a || !bursts.empty())

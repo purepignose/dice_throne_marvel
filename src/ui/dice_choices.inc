@@ -1,0 +1,134 @@
+// A die is identified by its place in the roll, including when faces repeat.
+// Tapping previews a choice locally. Only the confirmation sends a move.
+bool UI::choiceDie(int face, int art, float cx, float cy, int size, bool picked, bool enabled) {
+    float x = cx - size / 2, top = cy - size / 2;
+    bool hot = enabled && over(x - 6, top - 12, size + 12, size + 23);
+    float y = top - (picked ? 10.f : hot && !reduced ? 5.f : 0.f);
+    box(x - 3, top + 6, size + 6, size + 3, C(1, 5, 14, 168));
+    pic(die(face, art), x, y, size, size, {}, enabled ? 255 : 82);
+    if (enabled) dieGlow(x, y, size, picked, hot);
+    if (picked) {
+        float u = x + size - 8, v = y + 7;
+        C gold(255, 206, 82);
+        slant(u - 16, v - 16, 31, 32, 6, theme.bg);
+        slant(u - 14, v - 14, 27, 28, 5, gold);
+        line(u - 7, v, u - 2, v + 5, 3.5f, theme.bg);
+        line(u - 3, v + 5, u + 8, v - 6, 3.5f, theme.bg);
+    }
+    return hot && clicked;
+}
+
+void UI::pickEffectDice(const vector<int> &ids) {
+    const auto &j = link.state;
+    const auto &moves = j["moves"];
+    const auto &faces = j["effectDice"];
+    int first = moves[ids.front()][4]["diceMask"];
+    bool pair = (first & (first - 1)) != 0;
+    int need = pair ? 2 : 1;
+    int n = faces.size();
+    bool upgraded = pair && upgradedFor(1, j["effectRoller"]);
+    dialogPlate(268, 217, 904, 466);
+    if (pair)
+        rawText(upgraded ? "连锁闪电 II" : "连锁闪电", 317, 280, 33, theme.highlight, true, 490);
+    else {
+        token({{"id", "beam"}}, 312, 257, 47);
+        rawText("宇宙光束", 370, 280, 33, theme.highlight, true, 440);
+    }
+    rawText(pair ? "选择两颗骰子" : "选择一颗骰子", 906, 280, 20, ink, true, 156);
+    box(316, 325, 808, 1, theme.edge);
+    int size = n > 3 ? 148 : 166;
+    int step = size + 47;
+    for (int k = 0; k < n; ++k) {
+        float center = 720 + (k - (n - 1) * .5f) * step;
+        auto old = find(pickedDice.begin(), pickedDice.end(), k);
+        if (!choiceDie(faces[k], -2, center, 448, size, old != pickedDice.end(), true)) continue;
+        if (old != pickedDice.end())
+            pickedDice.erase(old);
+        else {
+            if (int(pickedDice.size()) == need) pickedDice.erase(pickedDice.begin());
+            pickedDice.push_back(k);
+        }
+    }
+    for (int k = 0; k < need; ++k) {
+        float x = 1102 - (need - k - 1) * 32;
+        slant(x, 267, 20, 26, 5, k < int(pickedDice.size()) ? C(255, 206, 82) : theme.edge);
+    }
+    // Match only offers supplied by the host, independent of list order.
+    int bits = 0, move = -1;
+    for (int k : pickedDice) bits |= 1 << k;
+    for (int id : ids)
+        if (moves[id][4]["diceMask"] == bits) move = id;
+    box(316, 566, 808, 1, theme.edge);
+    if (pair) {
+        rawText("独立伤害", 321, 619, 20, soft, true);
+        rawText(upgraded ? "3" : "2", 431, 619, 34, ink, true, 40, true);
+        for (int k = 0; k < 2; ++k) {
+            float x = 489 + k * 10;
+            line(x, 611, x + 7, 619, 3, theme.glow);
+            line(x + 7, 619, x, 627, 3, theme.glow);
+        }
+    }
+    int x = pair ? 554 : 321;
+    rawText(pair ? "攻击伤害" : "攻击加成", x, 619, 20, soft, true);
+    string points = move < 0 ? "—" : (pair ? "" : "+") + num(moves[move][4]["value"]);
+    rawText(points, x + 138, 619, 36, move < 0 ? soft : theme.highlight, true, 90, true);
+    if (move >= 0) {
+        if (button("确认选择", 862, 588, 260, 62, true, 22)) {
+            action = move;
+            info = page = 0;
+        }
+    } else {
+        bevel(862, 588, 246, 62, 14, theme.edge, theme.bg);
+        rawText("还需选 " + to_string(need - int(pickedDice.size())) + " 颗", 992, 619, 20, soft, true, 228, true);
+    }
+}
+
+void UI::pickStatusDice(const vector<int> &ids) {
+    auto &j = link.state;
+    auto &moves = j["moves"];
+    auto &dice = j["dice"];
+    int n = dice.size();
+    dialogPlate(268, 149, 904, 602);
+    token({{"id", diceStatus}}, 313, 189, 50);
+    rawText(str(catalog[diceStatus]["name"]), 379, 213, 30, theme.highlight, true, 450);
+    rawText("选择要改的骰子", 942, 213, 19, ink, true, 182);
+    box(316, 258, 808, 1, theme.edge);
+    for (int k = 0; k < n; ++k) {
+        bool valid = any_of(ids.begin(), ids.end(), [&](int i) { return moves[i][4]["diceMask"] == (1 << k); });
+        float x = 720 + (k - (n - 1) * .5f) * 153;
+        if (choiceDie(dice[k], k, x, 358, 110, chosenDie == k, valid)) {
+            chosenDie = chosenDie == k ? -1 : k;
+            preview = -1;
+        }
+    }
+    vector<int> targets;
+    if (chosenDie >= 0)
+        for (int i : ids)
+            if (moves[i][4]["diceMask"] == (1 << chosenDie)) targets.push_back(i);
+    if (targets.empty()) {
+        rawText("点选亮边骰子查看可改的骰面", 720, 535, 21, soft, false, 646, true);
+    } else {
+        if (targets.size() == 1) preview = targets.front();
+        line(710, 440, 720, 449, 3, theme.highlight);
+        line(720, 449, 730, 440, 3, theme.highlight);
+        for (int k = 0; k < int(targets.size()); ++k) {
+            int id = targets[k];
+            float x = 720 + (k - (int(targets.size()) - 1) * .5f) * 136;
+            if (choiceDie(moves[id][4]["targetFace"], chosenDie, x, 543, 98, preview == id, true))
+                preview = id;
+        }
+    }
+    box(316, 630, 808, 1, theme.edge);
+    impactPreview(moves[ids.front()], 317, 657, 470);
+    if (preview >= 0) {
+        if (button("确认修改", 862, 657, 260, 62, true, 22)) {
+            action = preview;
+            info = page = 0;
+            diceStatus.clear();
+            chosenDie = preview = -1;
+        }
+    } else {
+        bevel(862, 657, 246, 62, 14, theme.edge, theme.bg);
+        rawText("确认修改", 992, 688, 20, soft, true, 228, true);
+    }
+}
