@@ -139,9 +139,25 @@ struct UI {
     bool targetButton(const json &move, float x, float y);
     void choicePreview(const json &move);
     int namedCard(const std::string &title) const;
-    bool hasChoicePanel() const;
+    bool hasSealPanel() const;
     int choiceShift(int count) const;
-    void visualChoices(const std::vector<int> &ids);
+    void sealChoices(const std::vector<int> &ids);
+    struct CardTile {
+        int id;
+        Cards moves;
+    };
+    struct CardMenu {
+        std::vector<CardTile> tiles;
+        Cards other;
+        bool reveal = false;
+        sf::FloatRect tileRect(int index) const;
+        sf::FloatRect otherRect(int index) const;
+        static sf::FloatRect confirmRect(int index, int count);
+    };
+    int pickedCard = -1, otherPage = 0, cardWheel = 0;
+    CardMenu cardMenu(const Cards &ids) const;
+    void pickCard(const CardMenu &menu);
+    void choiceTick(float x, float y);
     void tick(float time);
     std::string addr = "127.0.0.1";
     UI(sf::RenderTarget &target, Link &l);

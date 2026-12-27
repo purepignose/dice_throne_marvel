@@ -589,6 +589,8 @@ void UI::dismiss() {
         chosenDie = preview = -1;
     } else {
         if (info == 11) {
+            pickedCard = -1;
+            otherPage = cardWheel = 0;
             diceStatus.clear();
             chosenDie = preview = -1;
         }
@@ -894,6 +896,8 @@ void UI::tick(float time) {
         last = link.rev;
         drag = swapFrom = suggestion = -1;
         pickedDice.clear();
+        pickedCard = -1;
+        otherPage = cardWheel = 0;
         diceStatus.clear();
         if (!link.state.is_null() && link.state.value("question", string()).find("幻象 · 从左") == 0)
             for (int i = 0; i < 3; ++i)
@@ -1040,6 +1044,8 @@ void UI::key(sf::Event e) {
                 addr = s;
         }
     }
+    if (e.type == sf::Event::MouseWheelScrolled && info == 11 && !selected && !leaving)
+        cardWheel = e.mouseWheelScroll.delta < 0 ? 1 : -1;
     if (e.type == sf::Event::MouseWheelScrolled && info == 2 && zoom)
         cardScroll = clamp(cardScroll - int(e.mouseWheelScroll.delta * 177), 0, 1278);
     if (e.type == sf::Event::MouseWheelScrolled && (info == 8 || info == 9)) {

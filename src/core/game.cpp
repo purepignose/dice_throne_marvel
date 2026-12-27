@@ -609,6 +609,8 @@ json Game::view(int who) {
     if (revealedTo == who)
         j["intel"] = revealedHand;
     if (actor == who) {
+        if (!rollDone && !pending.empty() && pending.front().who == who && !pending.front().previewCards.empty())
+            j["choiceCards"] = pending.front().previewCards;
         vector<Strings> ready;
         set<int> usable;
         for (auto &m : moves()) {
@@ -622,21 +624,22 @@ json Game::view(int who) {
                 option.push_back(stoi(ready.at(m.x)[1]));
             }
             // Only attach previews to choices already visible to this player.
-            if (m.group == -7) {
-                const auto &choice = pending.front().options.at(m.x);
-                if (choice.diceMask) {
+            if (m.group == -7 || m.group == -6) {
+                const auto &choice = m.group == -7 ? pending.front().options.at(m.x) : actions.at(m.x);
+                if (choice.diceMask && m.group == -6) {
+                    option.push_back({{"diceMask", choice.diceMask}, {"targetFace", choice.targetFace},
+                                      {"status", choice.spend}});
+                } else if (choice.diceMask) {
                     int value = 0;
                     for (int k = 0; k < int(effectDice.size()); ++k)
                         if (choice.diceMask & (1 << k)) value += effectDice[k];
                     option.push_back({{"diceMask", choice.diceMask}, {"value", value}});
                 } else if (choice.previewSeat >= 0)
                     option.push_back({{"seat", choice.previewSeat}, {"skill", choice.skill}});
-                else if (choice.card > 0)
-                    option.push_back({{"seat",who},{"card",choice.card}});
-            } else if (m.group == -6 && actions.at(m.x).diceMask) {
-                const auto &choice = actions.at(m.x);
-                option.push_back({{"diceMask", choice.diceMask}, {"targetFace", choice.targetFace},
-                                  {"status", choice.spend}});
+                else if (choice.cardFace || choice.card) {
+                    int id = choice.cardFace ? choice.cardFace : choice.card;
+                    option.push_back({{"seat", who}, {"card", id}, {"cardAction", choice.cardAction}});
+                }
             } else if ((m.group == 4 || m.group == 7) && m.x >= 0 && m.y >= 1000 && m.y < 2000) {
                 const auto &list = seals[m.x];
                 if (m.y - 1000 < int(list.size()))

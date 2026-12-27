@@ -113,11 +113,19 @@ struct Game {
         int quantity = 0, card = 0, damage = -1, halves = 0, prevent = 0;
         // 按骰子位置标记合法选项，同点数的骰子仍能各自选中。
         int diceMask = 0, targetFace = 0;
+        // 选择一张牌不一定是在打出它。只有 card 参与费用与效果预估。
+        int cardFace = 0;
+        std::string cardAction;
+        void showCard(int id, std::string verb) {
+            cardFace = id;
+            cardAction = std::move(verb);
+        }
     };
     struct Decision {
         int who;
         std::string title;
         std::vector<Option> options;
+        Cards previewCards; // 仅选择方可看的整组牌，如隐蔽行动查看的牌顶。
     };
     std::deque<Decision> pending;
     std::vector<Option> actions;
@@ -181,11 +189,15 @@ struct Game {
     int straight();
     void counter(int i, int n);
     void finalise();
-    void offer(std::string name, Task run) { actions.push_back({name, run}); }
-    void offerCost(std::string key, int n, std::string name, Task run) {
-        offer(name, run);
-        actions.back().spend = key;
-        actions.back().quantity = n;
+    Option &offer(std::string name, Task run) {
+        actions.push_back({std::move(name), std::move(run)});
+        return actions.back();
+    }
+    Option &offerCost(std::string key, int n, std::string name, Task run) {
+        auto &choice = offer(std::move(name), std::move(run));
+        choice.spend = std::move(key);
+        choice.quantity = n;
+        return choice;
     }
     void cardOptions(int id, std::vector<Move> &out);
     bool canPlay(int i);

@@ -168,6 +168,11 @@ async function until(fn){
                             const n=j.effectDice.length, bits=j.moves[0][4].diceMask;
                             for(let i=0;i<n;i++)if(bits&(1<<i))click(720+(i-(n-1)/2)*(n>3?195:213),448);
                             click(992,620);
+                        }else if(j.choiceCards?.length)click(700,665);
+                        else if(j.moves.some(m=>m[4]?.card)){
+                            const count=new Set(j.moves.map(m=>m[4]?.card).filter(Boolean)).size;
+                            click(500,count>5?320:420);
+                            click(1030,750);
                         }else if(j.question.startsWith('幻象 · 从左'))click(720,730);
                         else if(j.question.startsWith('幻象 · 是否推荐'))click(720,730);
                         else if(j.question.startsWith('选择幻象'))click(720,744);

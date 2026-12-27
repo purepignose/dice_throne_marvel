@@ -236,7 +236,9 @@ void Game::contestProtection(int t, string key, Task spend, Task retry) {
                                                                    p[t].lostStatus(key, 1);
                                                                    retry();
                                                                }}});
-    pending.front().options.back().card = 7;
+    auto &remove = pending.front().options.back();
+    remove.card = 7;
+    remove.cardAction = "移除" + label;
 }
 void Game::payProtection(int who, int id) {
     auto &b = pile[who];
@@ -269,6 +271,7 @@ void Game::protectCardOptions(int t, int damage, int halves, int die, vector<Opt
                             }});
             auto &o = opts.back();
             o.card = id;
+            o.cardAction = heroId == Captain && id == 31 ? "花费 " + to_string(amount) + " 光辉" : "打出防护牌";
             o.damage = damage;
             o.halves = halves;
             o.prevent = n;
@@ -301,6 +304,7 @@ void Game::protectCardOptions(int t, int damage, int halves, int die, vector<Opt
                                 again(damage, halves, die);
                             }});
             opts.back().card = id;
+            opts.back().cardAction = "获得防护";
         }
     }
 }

@@ -7,14 +7,7 @@ bool UI::choiceDie(int face, int art, float cx, float cy, int size, bool picked,
     box(x - 3, top + 6, size + 6, size + 3, C(1, 5, 14, 168));
     pic(die(face, art), x, y, size, size, {}, enabled ? 255 : 82);
     if (enabled) dieGlow(x, y, size, picked, hot);
-    if (picked) {
-        float u = x + size - 8, v = y + 7;
-        C gold(255, 206, 82);
-        slant(u - 16, v - 16, 31, 32, 6, theme.bg);
-        slant(u - 14, v - 14, 27, 28, 5, gold);
-        line(u - 7, v, u - 2, v + 5, 3.5f, theme.bg);
-        line(u - 3, v + 5, u + 8, v - 6, 3.5f, theme.bg);
-    }
+    if (picked) choiceTick(x + size - 8, y + 7);
     return hot && clicked;
 }
 

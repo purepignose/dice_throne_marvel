@@ -288,8 +288,11 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         assert(await seen('黑豹  /  已升级'));
         await snap('status-upgrade');
         await close();
-        await show('食言 · 检索费用不超过 2 的牌',0,[[-7,'多美好啊',0,0],[-7,'欺天诳地',1,0]]);
-        await hover(418,260);
+        await show('食言 · 检索费用不超过 2 的牌',0,[[-7,'多美好啊',0,0,{card:28,seat:1,cardAction:'展示并拿取'}],
+            [-7,'欺天诳地',1,0,{card:29,seat:1,cardAction:'展示并拿取'}]]);
+        await hover(418,400);assert(await seen('多美好啊'));
+        await tap(650,400);await hover(838,189);
+        assert(await seen('欺天诳地') && await seen('展示并拿取'));
         await snap('status-search');
         assert.equal((await packets()).length,28);
         await close();
@@ -413,6 +416,20 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         assert(await seen('卡牌骰判定') && await seen('对方 · 雷神') && await seen('彩虹桥'));
         await snap('effect-card');
         delete j.effectCard;
+        Object.assign(j,{hand:[23,28,31],effectRolling:false,dice:[],active:1,actor:1});
+        const beforePick=(await packets()).length;
+        await show('',0,[[-6,'花费 4 驭电抽 1 张',0,0],
+            ...j.hand.map((card,k)=>[-6,'飞掷 · 弃牌',k+1,0,{card,seat:1,cardAction:'弃牌飞掷'}])]);
+        await tap(425,515);await tap(300,422);await tap(534,422);
+        await hover(838,189);assert(await seen('当之无愧') && await seen('弃牌飞掷'));
+        await snap('hammer-discard');
+        assert.equal((await packets()).length,beforePick);
+        await tap(1100,751);assert.equal((await packets()).at(-1),2);
+        j.heroes=[0,2];
+        await show('预感 · 归还一张新抽到的牌',0,[19,20].flatMap((card,k)=>
+            ['放回牌顶','放回牌底'].map((cardAction,i)=>[-7,cardAction,k*2+i,0,{card,seat:1,cardAction}])));
+        await tap(650,420);await tap(1199,750);
+        assert.deepEqual((await packets()).slice(beforePick),[2,3]);
         Object.assign(j,savedDesk);
         console.log('Effect roll ownership, held-dice packet, instant edit, confirmation and card source passed');
         j.heroes=[2,7];j.players[1].name='挑战者 · 洛基';j.players[0].up=[];

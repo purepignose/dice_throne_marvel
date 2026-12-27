@@ -67,7 +67,7 @@ void Game::thorActions(int a) {
                 b.hand.erase(find(b.hand.begin(), b.hand.end(), id));
                 b.discarded.push_back(id);
                 hammer(a);
-            });
+            }).showCard(id, away[a] ? "弃牌召回" : "弃牌飞掷");
     }
     if (a != active)
         return;

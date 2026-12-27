@@ -17,12 +17,14 @@ void Game::foresight(int i, int n) {
     vector<Option> opts;
     for (int k = start; k < int(pile[i].hand.size()); k++) {
         int id = pile[i].hand[k];
-        for (bool top : {true, false})
+        for (bool top : {true, false}) {
             opts.push_back({cardInfo(heroes[i], id).name + (top ? " · 放顶" : " · 放底"), [=] {
                                 auto &b = pile[i];
                                 b.hand.erase(b.hand.begin() + k);
                                 b.deck.insert(top ? b.deck.end() : b.deck.begin(), id);
                             }});
+            opts.back().showCard(id, top ? "放回牌顶" : "放回牌底");
+        }
     }
     ask(i, "预感 · 归还一张新抽到的牌", opts);
 }
@@ -136,6 +138,7 @@ void Game::chooseSpell(int a, int zone, int left, Cards exclude, Task done, bool
                             } else
                                 cast(a, id, zone == 1, next);
                         }});
+        opts.back().showCard(id, zone == 2 ? "准备法术" : "施放法术");
     }
     if (opts.empty()) {
         done();
@@ -219,6 +222,7 @@ void Game::eye(int a, Cards top, int left) {
             rest.erase(rest.begin() + k);
             opts.push_back({"准备 " + cardInfo(Doctor, id).name,
                             [=] { prepare(a, id, [=] { eye(a, rest, left - 1); }); }});
+            opts.back().showCard(id, "准备法术");
         }
     auto finish = [=] {
         orderDeck(a, top, [=] {

@@ -39,7 +39,10 @@ void UI::text(string s, float x, float y, int size, C color, bool strong, float 
     float icons = (icon + 5) * marks.size();
     float w = width > 0 ? min(natural, max(1.f, width - icons)) : natural;
     float left = centered ? x - (w + icons) / 2 : x;
-    if (hotButton || over(left, y - icon / 2, w + icons, icon))
+    // Keep the enlarged card readable while comparing its costs. The icon
+    // itself still opens the status details, just like the tray does.
+    if (!(hotButton && info == 11 && pickedCard >= 0) &&
+        (hotButton || over(left, y - icon / 2, w + icons, icon)))
         hotStatus = marks.back();
     if (marks.size() > 1 && natural > 0) {
         offsets.push_back(s.size());
@@ -214,16 +217,11 @@ int UI::namedCard(const string &title) const {
     return 0;
 }
 
-bool UI::hasChoicePanel() const {
-    auto &j = link.state;
-    if (j["effectRolling"]) return false;
-    for (const auto &move : j["moves"]) {
-        if (move[0] != -7 && move[0] != -6) continue;
-        if (j["question"] == "封印 · 选择敌方进攻能力")
-            return move.size() > 4 && move[4].contains("skill");
-        if (j["question"]=="选择防御能力") return false;
-        if (namedCard(str(move[1]))) return true;
-    }
+bool UI::hasSealPanel() const {
+    const auto &j = link.state;
+    if (j["question"] != "封印 · 选择敌方进攻能力") return false;
+    for (const auto &m : j["moves"])
+        if (m[0] == -7) return m.size() > 4 && m[4].contains("skill");
     return false;
 }
 
@@ -254,13 +252,12 @@ void UI::choicePreview(const json &move) {
     }
 }
 
-void UI::visualChoices(const vector<int> &ids) {
+void UI::sealChoices(const vector<int> &ids) {
     auto &j = link.state;
     auto &moves = j["moves"];
     int first = page * 12, end = min(int(ids.size()), first + 12);
     int focus = first;
     if (first >= end) return;
-    bool seal = j["question"] == "封印 · 选择敌方进攻能力";
     text(j["question"] == "" ? "英雄行动" : str(j["question"]), 275, 164, 27, theme.highlight, true, 550);
 
     for (int k = first; k < end; k++) {
@@ -274,34 +271,15 @@ void UI::visualChoices(const vector<int> &ids) {
         }
     }
     const auto &option = moves[ids[focus]];
-    if (!seal) {
-        int id = option.size()>4 && option[4].contains("card") ? option[4]["card"].get<int>() : namedCard(str(option[1]));
-        if(end-first<=10) {
-            int bottom=page || end<int(ids.size()) ? 687 : 758;
-            int top=250+70*((end-first+1)/2);
-            choiceHelp(option,top,bottom-60);
-            impactPreview(option,275,bottom-56,550);
-        }
+    int seat = option[4]["seat"];
+    int slot = slotFor(str(option[4]["skill"]));
+    if (slot >= 0 && slot <= 7) {
+        bool advanced = upgradedFor(slot, seat);
         box(854, 140, 330, 611, theme.bg, theme.edge, 2);
-        if (id) {
-            auto def = cardInfo(heroOf(), id);
-            text(def.name, 1019, 173, 23, theme.highlight, true, 306, true);
-            rawText(cardGuide(heroOf(), id).timing, 1019, 214, 17, teal, true, 300, true);
-            pic(card(id), 867, 246, 304, 486);
-        } else {
-            rawText("悬停在卡牌选项上查看牌面", 1019, 432, 19, soft, true, 298, true);
-        }
-    } else {
-        int seat = option[4]["seat"];
-        int slot = slotFor(str(option[4]["skill"]));
-        if (slot >= 0 && slot <= 7) {
-            bool advanced = upgradedFor(slot, seat);
-            box(854, 140, 330, 611, theme.bg, theme.edge, 2);
-            rawText(heroName[heroOf(seat)] + (advanced ? "  /  已升级" : "  /  基础技能"),
-                    1019, 175, 18, teal, true, 303, true);
-            rawText(str(option[1]), 1019, 214, 24, theme.highlight, true, 301, true);
-            skillImage(slot, 867, 246, 304, 486, advanced, seat);
-        }
+        rawText(heroName[heroOf(seat)] + (advanced ? "  /  已升级" : "  /  基础技能"),
+                1019, 175, 18, teal, true, 303, true);
+        rawText(str(option[1]), 1019, 214, 24, theme.highlight, true, 301, true);
+        skillImage(slot, 867, 246, 304, 486, advanced, seat);
     }
     if (page && button("上一页", 274, 700, 150, 48)) --page;
     if (end < int(ids.size()) && button("下一页", 671, 700, 150, 48)) ++page;
@@ -310,8 +288,7 @@ void UI::visualChoices(const vector<int> &ids) {
 void UI::choiceHelp(const json &m,float top,float bottom) {
     auto &j=link.state;
     string q=str(j["question"]), label=str(m[1]);
-    bool side=hasChoicePanel();
-    float x=side?275:268, width=side?550:906;
+    float x=268, width=906;
     if (bottom-top<62) return;
     auto starts=[&](const string &name){return q.rfind(name,0)==0;};
     string help, key;

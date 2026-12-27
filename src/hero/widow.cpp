@@ -105,6 +105,7 @@ void Game::findUpgrade(int i, bool put, int n, Task done) {
                                 else
                                     finish();
                             }});
+            opts.back().showCard(id, put ? "放置升级牌" : "加入手牌");
         }
     if (opts.empty()) {
         finish();
@@ -129,6 +130,7 @@ void Game::orderDeck(int i, Cards top, Task done) {
                             pile[i].deck.push_back(id);
                             orderDeck(i, rest, done);
                         }});
+        opts.back().showCard(id, "放到牌顶");
     }
     ask(i, "重排牌顶 · 最后选择的牌在最上方", opts);
 }
@@ -151,9 +153,9 @@ void Game::intel(int i, bool search) {
         string names;
         for (int id : top)
             names += cardInfo(heroes[i], id).name + " ";
-        // 选择标题会发给双方，牌名只能先显示在持有者的选项里。
+        // 选择标题会发给双方，牌面只在选择方的视图里预览。
         ask(i, "隐蔽行动 · 是否公开牌顶并检索？",
-            {{"展示并检索 · " + names,
+            {{"展示并检索",
               [=] {
                   note("展示牌顶  " + names);
                   auto &deck = pile[i].deck;
@@ -161,6 +163,7 @@ void Game::intel(int i, bool search) {
                   findUpgrade(i, false);
               }},
              {"不展示，重排牌顶", [=] { orderDeck(i, top); }}});
+        pending.front().previewCards = top;
     } else
         orderDeck(i, top);
 }
@@ -181,7 +184,7 @@ void Game::widowActions(int a) {
                     auto &b = pile[a];
                     b.hand.erase(find(b.hand.begin(), b.hand.end(), id));
                     install(a, id, false);
-                });
+                }).showCard(id, "放置升级牌");
     }
     if (phase == Final && countStatus(a, "agile") && exchange.incoming[a].preventable())
         offerCost("agile", 1, "敏捷 · 1–3 防止一半", [=] {

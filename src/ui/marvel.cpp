@@ -153,12 +153,13 @@ int UI::choiceShift(int count) const {
     const auto &j = link.state;
     const string q = str(j["question"]);
     if (q == "选择防御能力" || q.find("幻象 · ") == 0 || q.find("选择幻象") == 0 ||
-        j["illusion"] != -1 || j["effectRolling"] || hasChoicePanel() || count > 12)
+        j["illusion"] != -1 || j["effectRolling"] || hasSealPanel() || count > 12)
         return 0;
     return 27 * (6 - (count + 1) / 2);
 }
 
 #include "dice_choices.inc"
+#include "card_choices.inc"
 
 string UI::choiceLabel(int id) const {
     auto &m = link.state["moves"][id];
@@ -205,13 +206,18 @@ void UI::decisions() {
         pickStatusDice(edits.at(diceStatus));
         return;
     }
+    auto cards = cardMenu(ids);
+    if (!cards.tiles.empty()) {
+        pickCard(cards);
+        return;
+    }
     page = min(page, (int(ids.size()) - 1) / 12);
     const int shift = choiceShift(int(ids.size()));
     const int top = 107 + shift, height = 682 - 2 * shift;
     dialogPlate(224, top, 992, height);
     const string question = str(j["question"]);
-    if (hasChoicePanel()) {
-        visualChoices(ids);
+    if (hasSealPanel()) {
+        sealChoices(ids);
         return;
     }
     if (question.find("幻象 · 从左") == 0 || question.find("幻象 · 是否推荐") == 0) {

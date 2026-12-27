@@ -123,6 +123,7 @@ int main(int argc, char **argv) try {
             y = 436 + 45 * (k / 3);
         } else if (g == -6 || g == -7) {
             int choices = 0;
+            Cards ids;
             map<string,int> groups;
             for (int i = 0; i < int(m.size()); ++i) {
                 if (m[i][0] != -6 && m[i][0] != -7) continue;
@@ -132,6 +133,7 @@ int main(int argc, char **argv) try {
                     row = result.first->second;
                     if (result.second) ++choices;
                 } else ++choices;
+                if (choices > int(ids.size())) ids.push_back(i);
                 if (i == best) k = row;
             }
             if (u.info == 11 && !groups.empty()) frame();
@@ -157,7 +159,31 @@ int main(int argc, char **argv) try {
                 if (count > 1) frame(720 + (2*pos-count+1)*68, 543);
                 x = 992;
                 y = 688;
-            } else if (u.hasChoicePanel()) {
+            } else if (auto menu = u.cardMenu(ids); !menu.tiles.empty()) {
+                auto center = [&](sf::FloatRect r) {
+                    x = int(r.left + r.width / 2);
+                    y = int(r.top + r.height / 2);
+                };
+                int target = ids[k];
+                for (int t = 0; t < int(menu.tiles.size()); ++t) {
+                    const auto &options = menu.tiles[t].moves;
+                    auto it = find(options.begin(), options.end(), target);
+                    if (it == options.end()) continue;
+                    if (u.page != t / 10) {
+                        x = u.page < t / 10 ? 867 : 737;
+                        y = 148;
+                    } else if (u.pickedCard != t) center(menu.tileRect(t));
+                    else center(UI::CardMenu::confirmRect(it - options.begin(), options.size()));
+                }
+                for (int i = 0; i < int(menu.other.size()); ++i) {
+                    if (menu.other[i] != target) continue;
+                    if (u.otherPage == i / 3) center(menu.otherRect(i));
+                    else {
+                        x = u.otherPage < i / 3 ? 868 : 200;
+                        y = 666;
+                    }
+                }
+            } else if (u.hasSealPanel()) {
                 x = 400 + 282 * (k % 2);
                 y = 275 + 70 * (k / 2);
             } else if (title.find("幻象 · 从左") == 0) {

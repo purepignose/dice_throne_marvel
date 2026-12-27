@@ -236,7 +236,7 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
     if (id == 32) {
         vector<Option> opts;
         for (int c : pile[a].deck)
-            if (cardInfo(Loki, c).cp <= 2)
+            if (cardInfo(Loki, c).cp <= 2) {
                 opts.push_back({cardInfo(Loki, c).name, [=] {
                                     auto &b = pile[a];
                                     b.deck.erase(find(b.deck.begin(), b.deck.end(), c));
@@ -244,6 +244,8 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
                                     note("展示 " + cardInfo(Loki, c).name);
                                     shuffle(b.deck.begin(), b.deck.end(), rng);
                                 }});
+                opts.back().showCard(c, "展示并拿取");
+            }
         ask(a, "食言 · 检索费用不超过 2 的牌", opts);
     }
     if (id == 33)

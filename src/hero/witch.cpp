@@ -82,12 +82,14 @@ void Game::witchActions(int a) {
                     return;
                 }
                 vector<Option> opts = {{"允许获得", grant}};
-                for (int c : pile[d].hand)
+                for (int c : pile[d].hand) {
                     opts.push_back({"弃置 " + cardInfo(heroes[d], c).name, [=] {
                                         auto &b = pile[d];
                                         b.hand.erase(find(b.hand.begin(), b.hand.end(), c));
                                         b.discarded.push_back(c);
                                     }});
+                    opts.back().showCard(c, "弃牌阻止");
+                }
                 ask(d, "阻止对方获得" + name + "？", opts);
             });
         };

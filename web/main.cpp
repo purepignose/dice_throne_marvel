@@ -32,8 +32,13 @@ EMSCRIPTEN_KEEPALIVE void begin_match(int mode,int bot) {
     if(room.host)room.sync();
 }
 EMSCRIPTEN_KEEPALIVE int receive_packet(const char *packet) {
-    try {room.receive(packet);return 1;}
-    catch(...){return 0;}
+    try {
+        // A peer browsing the roster leaves our own targets unchanged. Never
+        // preserve input across our own acknowledgement or the start of play.
+        bool browsing = room.selecting() && !room.pending;
+        room.receive(packet);
+        return browsing && room.selecting() ? 2 : 1;
+    } catch (...) { return 0; }
 }
 EMSCRIPTEN_KEEPALIVE void input_key(int key,int wheel) {
     if(!ui || room.state.is_null())return;
