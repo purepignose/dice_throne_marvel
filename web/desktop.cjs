@@ -31,6 +31,8 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
                 await p.waitForSelector('#dialog',{state:'hidden'});
             }
             assert(await p.evaluate(()=>document.body.scrollHeight<=innerHeight && document.body.scrollWidth<=innerWidth));
+            assert.equal(await p.title(),'王权骰铸漫威版');
+            assert.equal(await p.locator('h1').innerText(),'王权骰铸\n——漫威版');
             // The room link disables the menu until its dialog has closed.
             if (process.env.SNAPSHOTS) await p.evaluate(()=>
                 Promise.all(document.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished)));

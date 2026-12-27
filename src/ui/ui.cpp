@@ -154,8 +154,9 @@ void UI::lobby() {
         box(650 + i, 0, 1, 900, opacityOf(theme.bg, 255 - i * 255 / 320));
     box(92, 108, 56, 5, theme.highlight);
     text("D I C E   T H R O N E    /    01", 92, 152, 20, theme.highlight, true);
-    text("漫威骰斗", 84, 242, 88, ink, true);
-    text("局域网双人对战     /     英雄专属牌组     /     50 生命", 94, 330, 21, soft);
+    text("王权骰铸", 84, 222, 88, ink, true);
+    text("——漫威版", 266, 295, 34, theme.highlight, true);
+    text("局域网双人对战     /     英雄专属牌组     /     50 生命", 94, 352, 21, soft);
     if (link.waiting) {
         text("等待挑战者加入", 94, 438, 30, ink, true);
         text(link.ip, 90, 516, 54, theme.highlight, true);

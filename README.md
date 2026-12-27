@@ -1,4 +1,4 @@
-# 漫威骰斗 · Marvel Dice Throne
+# 王权骰铸漫威版 · Marvel Dice Throne
 
 **[打开网页版，开始对战](https://purepignose.github.io/dice_throne_marvel/)** · [Windows 局域网原版](https://github.com/purepignose/dice_throne_marvel/tree/master) · [网页构建与测试](web/README.md) · [规则书](规则.PDF)
 
