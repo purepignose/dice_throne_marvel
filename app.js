@@ -62,12 +62,15 @@ Arena.send=body=>{
     else throw Error('连接已经关闭');
 };
 function receive(body){
-    // Pending clicks refer to the old view. Clear them even when the tab was in the background.
-    cancelDrag();
-    clicks.length=0;
+    const result=typeof body==='string' && body!=='bye' && body.length<=131072 &&
+        Module.ccall('receive_packet','number',['string'],[body]);
+    // Only a peer-only roster update leaves the local click targets intact.
+    if(result!==2){
+        cancelDrag();
+        clicks.length=0;
+    }
     if(body==='bye'){Arena.fail('对方已离开对局。',true);return;}
-    if(typeof body!=='string'||body.length>131072||!Module.ccall('receive_packet','number',['string'],[body]))
-        Arena.fail('双方版本或局面不一致，请重新连接。');
+    if(!result)Arena.fail('双方版本或局面不一致，请重新连接。');
 }
 function draw(){
     if(!playing)return;
@@ -278,11 +281,11 @@ dialog.onclick=e=>{
     const r=dialog.getBoundingClientRect();
     if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 };
-var Module={locateFile:file=>file+'?v=15'};
+var Module={locateFile:file=>file+'?v=16'};
 const engine=new Promise((resolve,reject)=>{
     Module.onRuntimeInitialized=resolve;
     Module.onAbort=reject;
-    const script=document.createElement('script');script.src='game.js?v=15';script.onerror=reject;
+    const script=document.createElement('script');script.src='game.js?v=16';script.onerror=reject;
     document.body.append(script);
 });
 function followInvite(){
