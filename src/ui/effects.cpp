@@ -32,7 +32,13 @@ void UI::sparks(float x, float y, float t, C tint, float power) {
     }
 }
 void UI::atmosphere() {
-    gradient(0, 0, 1440, 900, mixColor(theme.bg, theme.glow, 0.17f), theme.bg);
+    const C dark = mixColor(theme.bg, C(3, 5, 14), .45f);
+    gradient(0, 0, 1440, 900, mixColor(dark, theme.glow, .09f), dark);
+    if (link.state.contains("heroes")) {
+        // Cross-faded ink behind the cut-out hero board, away from the labels.
+        halftone(18, 128, 347, 218, 24);
+        halftone(524, 128, 328, 218, 25, false, true);
+    }
     if (reduced)
         return;
     for (int i = 0; i < 54; i++) {

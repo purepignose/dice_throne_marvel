@@ -37,6 +37,12 @@ void UI::journal() {
     auto &log = j["log"];
     bool meta = j.contains("history") && j["history"].size() == log.size();
     int end = min(int(log.size()), scroll + 12), focusRow = -1;
+    const C paper = mixColor(theme.bg,theme.panel,.48f);
+    // Leave the existing page controls above the table unobstructed.
+    slant(112,83,1216,36,0,paper);
+    slant(112,117,1216,2,0,theme.edge);
+    slant(96,38,6,34,10,theme.highlight);
+    slant(86,38,3,34,10,theme.glow);
     rawText("对局记录", 122, 56, 31, ink, true);
     rawText("最新在上    /    滚轮翻阅", 283, 60, 17, soft);
     if (j.contains("intel")) {
@@ -68,14 +74,20 @@ void UI::journal() {
                      has("投掷") || has("掷出") || has("骰") ? "投骰" : has("伤害") ? "攻击" : "流程";
         C tint = hit ? rose : tag == "技能" || tag == "攻击" ? theme.highlight :
                  tag == "出牌" || tag == "状态" || tag == "资源" ? teal : soft;
-        box(112, y, 1216, 46, mixColor(theme.panel, tint, k == focusRow ? .19f : k%2 ? .05f : .01f));
+        C row = k == focusRow ? mixColor(theme.panel,tint,.18f)
+                              : mixColor(paper,theme.panel,k%2 ? .76f : .26f);
+        box(112, y, 1216, 46, row);
+        if (k == focusRow) {
+            halftone(1054,y,274,46,36,false,true);
+            slant(1318,y,10,46,0,opacityOf(tint,105));
+        }
         box(112, y, k == focusRow ? 5 : 2, 46, tint);
         if (meta) {
             auto &r = j["history"][k];
             rawText("T " + num(r[0]), 131, y + 23, 17, r[2] == j["me"] ? teal : rose, true);
             rawText(r[1] == -1 ? "维持阶段" : phaseName[r[1].get<int>()], 216, y + 23, 16, soft, true, 134);
         }
-        box(365, y + 8, 78, 30, mixColor(theme.panel, tint, .16f));
+        bevel(364,y+8,73,30,8, mixColor(row,tint,.23f), mixColor(row,tint,.11f));
         rawText(tag, 404, y + 23, 16, tint, true, 72, true);
         for (int i : {0, 1}) {
             string who = str(j["players"][i]["name"]);
@@ -91,6 +103,9 @@ void UI::journal() {
         }
     }
     box(112, 732, 1216, 113, theme.panel, theme.edge, 1);
+    gradient(113,733,1214,111,mixColor(theme.panel,theme.glow,.1f),paper);
+    halftone(1024,734,303,110,38,false,true);
+    slant(112,732,189,3,2,theme.highlight);
     rawText("伤害明细", 135, 762, 21, theme.highlight, true);
     rawText("悬停查看  ·  点击固定", 262, 762, 16, soft);
     if (focusRow >= 0) {

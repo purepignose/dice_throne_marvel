@@ -169,11 +169,7 @@ void UI::decisions() {
     page = min(page, (int(ids.size()) - 1) / 12);
     const int shift = choiceShift(int(ids.size()));
     const int top = 107 + shift, height = 682 - 2 * shift;
-    box(224, top, 992, height, theme.panel, theme.edge, 1);
-    gradient(225, top+1, 990, 109, mixColor(theme.panel, theme.glow, .13f), theme.panel);
-    box(224, top, 992, 3, theme.glow);
-    for (int k = 0; k < 3; ++k)
-        slant(244 + 12*k, top, 5, 26, 9, k ? theme.glow : theme.highlight);
+    dialogPlate(224, top, 992, height);
     const string question = str(j["question"]);
     if (hasChoicePanel()) {
         visualChoices(ids);

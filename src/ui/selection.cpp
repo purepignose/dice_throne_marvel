@@ -79,11 +79,8 @@ void UI::selection() {
     const C red(229, 29, 51), paper(255, 249, 228), black(10, 11, 19), yellow(255, 209, 55);
     const C team[] = {C(55, 222, 255), C(255, 154, 55)};
     box(0, 0, 1440, 900, black);
-    auto stripe = [&](float x, float y, float w, float h, float skew, C color) {
-        sf::Vertex v[] = {
-            {{x + skew, y}, color}, {{x + w + skew, y}, color}, {{x + w, y + h}, color}, {{x, y + h}, color}};
-        screen.draw(v, 4, sf::Quads);
-    };
+    halftone(0,0,341,78,49);
+    halftone(1099,0,341,78,49,false,true);
     // 漫画分镜，上方对峙，下方保留完整的头像与姓名。
     for (int i = 0; i < 2; i++) {
         int id = j["cursor"][i];
@@ -102,26 +99,45 @@ void UI::selection() {
             255);
         gradient(x, 285, 720, 157, C(9, 9, 16, 0), C(9, 9, 16, 210));
         gradient(x, 442, 720, 119, C(9, 9, 16, 210), black);
+        // Ink fades into the portrait from the outside edge, leaving the eyes clear.
+        halftone(i ? 1112 : 0, 344, 328, 217, 41, false, i != 0);
         float label = i ? 1236 : 35;
-        stripe(label, 106, 158, 41, 13, black);
-        stripe(label + 4, 102, 158, 41, 13, accent);
+        slant(label, 106, 158, 41, 13, black);
+        bevel(label + 4, 102, 158, 41, 13, mixColor(accent,paper,.22f), accent);
+        slant(label + (i ? -5 : 166),102,4,41,13,accent);
         text(string(i ? "2P" : "1P") + (i == me ? "    我方" : "    对方"), label + 87, 122, 22, black, true,
              0, true);
         float center = i ? 1225 : 215;
+        text(fighters[id].title, center + 2, 401, 21, black, true, 355, true);
         text(fighters[id].title, center, 399, 21, accent, true, 355, true);
+        text(fighters[id].name, center + 4, 460, 60, black, true, 370, true);
         text(fighters[id].name, center, 455, 60, paper, true, 370, true);
-        stripe(center - 95, 500, 181, 34, 10, fixed ? accent : paper);
+        slant(center - 95, 500, 181, 34, 10, fixed ? accent : paper);
+        for (int k : {-1,1}) slant(center - 10 + k*101,500,5,34,10,accent);
         text(fixed ? "已锁定" : playable(id) ? "可出战" : "仅供预览", center, 517, 18, black, true, 0, true);
         if (fixed)
             sparks(center, 496, age, accent, 2);
     }
-    stripe(576, 82, 146, 479, 142, black);
-    stripe(571, 82, 5, 479, 142, paper);
-    stripe(722, 82, 5, 479, 142, paper);
-    stripe(616, 82, 66, 479, 142, red);
+    slant(576, 82, 146, 479, 142, black);
+    slant(571, 82, 5, 479, 142, paper);
+    slant(722, 82, 5, 479, 142, paper);
+    bevel(616, 82, 66, 479, 142, C(255,48,56), C(158,9,39));
+    slant(606,82,4,479,142,red);
+    slant(689,82,4,479,142,red);
     // 中央撞击爆花
     sf::VertexArray burst(sf::TriangleFan, 34);
     float cy = 312 + (reduced ? 0 : 4 * sin(now * 3));
+    // Tapered rays behind the burst follow its centre without moving the controls.
+    for (int k = 0; k < 24; ++k) {
+        float a = (k + .26f) * 3.14159265f / 12;
+        float dx = cos(a), dy = sin(a);
+        float r = 155 + k * 37 % 70;
+        C c = k%3 ? opacityOf(paper,196) : yellow;
+        sf::Vertex ray[] = {{{720+dx*60-dy*6,cy+dy*60+dx*6},c},
+                            {{720+dx*r,cy+dy*r},c}, {{720+dx*r,cy+dy*r},c},
+                            {{720+dx*60+dy*6,cy+dy*60-dx*6},c}};
+        screen.draw(ray,4,sf::Quads);
+    }
     burst[0] = {{720, cy}, yellow};
     for (int k = 0; k <= 32; k++) {
         float angle = k * 3.14159265f / 16, radius = k % 2 ? 83.f : k % 4 ? 114.f : 146.f;
@@ -140,9 +156,10 @@ void UI::selection() {
     vs.setFillColor(paper);
     screen.draw(vs);
     box(0, 78, 1440, 4, paper);
-    stripe(504, 0, 167, 78, 24, red);
+    bevel(504, 0, 167, 78, 24, C(255,50,57), red);
+    halftone(529,0,142,78,118,true);
     for (int k = 0; k < 3; k++)
-        stripe(463 + 14 * k, 0, 7, 78, 24, red);
+        slant(463 + 14 * k, 0, 7, 78, 24, red);
     text("漫威", 600, 38, 38, paper, true, 0, true);
     text("选择英雄", 791, 38, 35, paper, true, 0, true);
     soundControl(1252, 23);
@@ -152,7 +169,9 @@ void UI::selection() {
     }
     box(0, 561, 1440, 339, black);
     box(0, 561, 1440, 4, paper);
-    gradient(0, 565, 1440, 218, C(48, 50, 68), black);
+    gradient(0, 565, 1440, 218, C(34, 37, 56), black);
+    halftone(0,565,348,223,52);
+    halftone(1092,565,348,223,52,false,true);
     int id = shown[me], request = -1;
     for (int k = 0; k < Link::rosterSize; k++) {
         float x = 87 + k * 160, y = 590;
@@ -162,9 +181,16 @@ void UI::selection() {
             y -= reduced ? 0 : 5;
         box(x + 4, y + 6, 146, 159, black);
         art(k, x, y, 146, 146, Portrait::Face, active || hot ? 255 : 209);
-        box(x, y + 125, 146, 34, playable(k) ? yellow : black);
-        text(fighters[k].name, x + 73, y + 141, 18, playable(k) ? black : paper, true, 135, true);
-        box(x, y, 146, 159, C::Transparent, hot ? yellow : C(148, 144, 153), hot ? 4 : 2);
+        C band = hot ? yellow : active ? team[shown[me] == k ? me : 1 - me] : black;
+        gradient(x,y+96,146,29,opacityOf(black,0),opacityOf(black,164));
+        if (active || hot)
+            gradient(x, y+125, 146, 34, mixColor(band, paper, .28f), band);
+        else {
+            gradient(x, y+125, 146, 34, C(37,39,57), black);
+            box(x, y+125, 146, 1, C(89,90,105));
+        }
+        text(fighters[k].name, x + 73, y + 141, 18, active || hot ? black : paper, true, 135, true);
+        box(x, y, 146, 159, C::Transparent, hot ? yellow : C(92,95,113), hot ? 4 : 2);
         for (int i = 0; i < 2; i++)
             if (k == shown[i]) {
                 bool both = shown[0] == shown[1];
@@ -175,7 +201,8 @@ void UI::selection() {
                 if (!both)
                     box(i ? x : x + 141, y, 5, 159, team[i]);
                 float tag = x + (i ? 92 : 0);
-                box(tag, y - 10, 54, 28, team[i]);
+                slant(tag-3, y-7,54,28,8,black);
+                slant(tag-3, y-10,54,28,8,team[i]);
                 text(i ? "2P" : "1P", tag + 27, y + 4, 18, black, true, 0, true);
             }
         if (hot && clicked && id != k)
@@ -191,8 +218,12 @@ void UI::selection() {
                                  : "请选择可用英雄";
     text(hint, 720, 781, 18, soft, true, 0, true);
     bool hot = over(553, 810, 334, 61);
-    stripe(545, 815, 334, 61, 20, paper);
-    stripe(541, 810, 334, 61, 20, hot ? yellow : fixed ? team[me] : red);
+    slant(545, 815, 334, 61, 20, paper);
+    C actionInk = hot ? yellow : fixed ? team[me] : red;
+    bevel(541, 810,334,61,20, mixColor(actionInk,paper,.12f),actionInk);
+    halftone(562,810,166,61,103,true);
+    slant(529,810,6,61,20,actionInk);
+    slant(518,810,3,61,20,actionInk);
     text(fixed          ? "取消锁定   Esc"
          : playable(id) ? string("锁定") + fighters[id].name
                         : "返回黑豹",

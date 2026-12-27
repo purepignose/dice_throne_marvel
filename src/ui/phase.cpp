@@ -160,10 +160,12 @@ void UI::phaseHeader() {
         int x = 881 + i * 75;
         bool hot = over(x, 143, 73, 33);
         C color = i == step ? accent : hot ? ink : i < step ? mixColor(theme.glow, ink, .45f) : soft;
-        if (i == step)
-            slant(x-2, 143, 69, 33, 8, accent);
-        else {
-            if (hot) slant(x-2, 143, 69, 33, 8, opacityOf(theme.glow, 38));
+        if (i == step) {
+            slant(x-2, 143, 69, 33, 8, mixColor(accent, theme.bg, .33f));
+            bevel(x-2, 143, 69, 30, 8, mixColor(accent, ink, hot ? .42f : .18f), accent);
+            slant(x+6, 143, 68, 1, 0, opacityOf(ink, 155));
+        } else {
+            bevel(x-2,143,69,33,8,opacityOf(theme.glow,hot ? 55 : 17),opacityOf(theme.glow,hot ? 42 : 8));
             slant(x-2, 173, 69, 3, 1, hot ? ink : i < step ? theme.glow : theme.edge);
         }
         rawText(labels[i], x + 36, 159, 16, i == step ? theme.bg : color, i == step, 66, true);
@@ -185,6 +187,8 @@ void UI::phaseHeader() {
     }
     text(name, 885, 205, 26, ink, true, 205);
     rawText("第 " + num(j["turn"]) + " 回合 · " + (own ? "我方" : "对方"), 1107, 205, 17, soft, true, 136);
+    bevel(1269,188,131,34,9, opacityOf(accent,44),opacityOf(accent,15));
+    slant(1269,188,3,34,9,opacityOf(accent,165));
     rawText(can ? "轮到你操作" : "等待对方", 1341, 205, 20, accent, true, 122, true);
     // Keep the action and timing visible. Expand instructions on demand.
     bool help = over(881,185,524,77);
@@ -206,8 +210,13 @@ void UI::phaseHeader() {
         brief="出售 "+to_string(j["hand"].size()-6)+" 张";
     else if (can && j["passes"]!=0) brief="对方已确认";
     if (!brief.empty()) text(brief,886,244,18,can?ink:soft,can,477);
-    else box(886,244,465,1,theme.edge);
-    box(1368,230,28,28,help?theme.highlight:theme.panel,theme.edge,1);
+    else {
+        box(886,244,465,1,theme.edge);
+        slant(886,243,62,3,1,theme.glow);
+        slant(951,243,10,3,1,opacityOf(theme.glow,153));
+    }
+    slant(1366,230,26,28,6,help ? theme.highlight : theme.edge);
+    if (!help) bevel(1367,231,24,26,6,mixColor(theme.panel,theme.glow,.12f),theme.bg);
     rawText("?",1382,244,17,help?theme.bg:soft,true,24,true);
 }
 

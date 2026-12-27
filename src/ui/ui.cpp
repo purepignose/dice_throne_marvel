@@ -115,28 +115,36 @@ void UI::pic(string path, float x, float y, float w, float h, sf::IntRect crop, 
 bool UI::over(float x, float y, float w, float h) { return sf::FloatRect(x, y, w, h).contains(mouse); }
 bool UI::button(string s, float x, float y, float w, float h, bool bright, int size) {
     bool hot = over(x, y, w, h);
-    // Broad actions use the same diagonal cut as the selection screen. Compact
-    // controls stay rectangular to keep neighbouring hit areas predictable.
-    bool wide = w >= 116 && h >= 35;
-    float cut = wide ? min(12.f, h * .19f) : 0;
-    C fill = mixColor(theme.panel, theme.glow, hot ? .29f : .085f);
-    C edge = hot ? theme.highlight : theme.edge;
     if (checkingOutside && hot) inside = true;
+    bool wide = w >= 116 && h >= 35;
+    float cut = wide ? min(14.f, h * .22f) : 0;
+    float width = w - cut;
+    C base = mixColor(theme.bg, theme.panel, .70f);
+    C face = hot ? mixColor(theme.highlight, ink, .50f) : theme.highlight;
     if (bright) {
-        C face = hot ? mixColor(theme.highlight, ink, .58f) : theme.highlight;
-        slant(x, y, w - cut, h, cut, mixColor(theme.highlight, theme.bg, .5f));
-        slant(x, y, w - cut, h - 3, cut, face);
+        // A printed highlight on the leading edge, a deeper rim below the lettering.
+        slant(x, y, width, h, cut, mixColor(face, theme.bg, .58f));
+        bevel(x, y, width, h - 3, cut, mixColor(face, ink, .18f), mixColor(face, theme.glow, .12f));
+        box(x + cut, y, width - cut, 2, opacityOf(ink, 144));
         if (wide && w >= 200 && h >= 48) {
             float shift = hot && !reduced ? 3 : 0;
-            for (int k = 0; k < 2; ++k)
-                slant(x + 9 + k * 6 + shift, y + 6, 3, h - 15, cut * .74f, opacityOf(theme.bg, hot ? 122 : 70));
+            halftone(x + cut, y + 3, min(142.f, width * .43f), h - 7, 168, true);
+            slant(x + 7 + shift, y + 1, 4, h - 5, cut, opacityOf(theme.bg, 140));
+            slant(x + 14 + shift, y + 1, 2, h - 5, cut, opacityOf(theme.bg, 72));
         }
     } else {
-        slant(x, y, w - cut, h, cut, edge);
-        slant(x + 1, y + 1, w - cut - 2, h - 2, cut, fill);
+        C edge = hot ? theme.highlight : mixColor(theme.edge, theme.glow, .12f);
+        slant(x, y, width, h, cut, edge);
+        bevel(x + 1, y + 1, width - 2, h - 2, cut,
+              mixColor(base, theme.glow, hot ? .33f : .11f),
+              mixColor(base, theme.glow, hot ? .20f : .014f));
+        if (wide && h >= 40) {
+            halftone(x + w - cut - min(width*.45f,154.f), y + 1, min(width*.45f,154.f), h - 2, 69, false, true);
+            box(x + cut, y + 1, width - cut, 1, opacityOf(ink, 34));
+        }
     }
     hotButton = hot;
-    text(s, x + w / 2, y + h / 2, size, bright ? theme.bg : ink, true, w - 16, true);
+    text(s, x + w / 2, y + h / 2 - (bright ? 1 : 0), size, bright ? theme.bg : ink, true, w - 16, true);
     hotButton = false;
     return hot && clicked;
 }
@@ -190,17 +198,25 @@ void UI::player(int i, float x) {
     bool active = j["active"] == i;
     bool hot = !info && !selected && !leaving && over(x, 18, 188, 99);
     C accent = hot ? ink : colors.highlight;
-    C base = mixColor(colors.panel, colors.bg, .45f);
-    gradient(x, 18, 690, 99, mixColor(base, colors.glow, active ? .14f : .07f), base);
-    // The slanted edge repeats the cut between the two hero-select portraits.
-    art(heroOf(i), x, 18, 99, 99, Portrait::Face, active || hot ? 255 : 215);
-    slant(x + 75, 18, 191, 99, 25, base);
-    slant(x + 74, 18, 4, 99, 25, active ? accent : colors.glow);
-    box(x, 18, 690, 2, active ? colors.glow : colors.edge);
-    slant(x, 89, 65, 28, 8, active ? accent : base);
-    rawText(mine ? "你" : "对手", x + 36, 103, 16, active ? colors.bg : ink, true, 56, true);
-    rawText(heroName[heroOf(i)], x + 109, 44, 22, ink, true, 91);
-    rawText(num(b["cp"]) + " CP", x + 233, 44, 19, colors.highlight, true, 60, true);
+    C base = mixColor(colors.bg, colors.panel, .29f);
+    C light = active ? colors.glow : mixColor(colors.glow, base, .42f);
+    // The two player strips are independent colour plates, even in the opponent view.
+    gradient(x, 18, 690, 99, mixColor(base, colors.glow, active ? .165f : .085f), base);
+    halftone(x + 247, 19, 285, 97, active ? 40 : 24);
+    slant(x + 74, 18, 182, 99, 27, base);
+    slant(x + 255, 18, 3, 99, 27, opacityOf(light, 74));
+    art(heroOf(i), x, 18, 105, 99, Portrait::Face, active || hot ? 255 : 217);
+    gradient(x, 71, 105, 46, opacityOf(base, 0), opacityOf(base, 229));
+    slant(x + 75, 18, 32, 99, 29, base);
+    slant(x + 72, 18, 4, 99, 29, active ? accent : colors.glow);
+    slant(x + 79, 18, 2, 99, 29, colors.edge);
+    box(x, 18, 690, 2, light);
+    box(x, 115, 690, 2, opacityOf(colors.edge, 142));
+    slant(x, 89, 57, 28, 8, active ? accent : base);
+    rawText(mine ? "你" : "对手", x + 32, 103, 16, active ? colors.bg : ink, true, 51, true);
+    rawText(heroName[heroOf(i)], x + 108, 43, 23, ink, true, 90);
+    slant(x + 201, 29, 60, 27, 7, opacityOf(colors.highlight, 39));
+    rawText(num(b["cp"]) + " CP", x + 235, 42, 18, colors.highlight, true, 55, true);
     if (hot) {
         hint("查看" + heroName[heroOf(i)] + "面板");
         if (clicked) switchPanel(!mine);
@@ -208,15 +224,19 @@ void UI::player(int i, float x) {
     auto f = feedback[i];
     float hp = b["hp"].get<int>();
     C life = hp <= 10 ? rose : teal;
-    rawText(num(b["hp"]) + " HP", x + 104, 75, 22, life, true, 150);
+    rawText(num(b["hp"]) + " HP", x + 101, 74, 25, life, true, 150);
     float shown = reduced ? hp : hp - f.hp * (1 - easeOut((now - f.hpAt - .16f) / .58f));
     for (int k = 0; k < 6; ++k) {
-        float left = x + 99 + k * 27;
-        slant(left, 94, 25, 10, 3, colors.bg);
+        float left = x + 97 + k * 26;
+        slant(left - 1, 92, 26, 14, 4, C(3,6,13));
+        slant(left, 93, 24, 12, 4, mixColor(colors.bg, colors.edge, .25f));
         float a = clamp(max(hp, shown) - k * 10, 0.f, 10.f);
         float b = clamp(min(hp, shown) - k * 10, 0.f, 10.f);
-        if (a > b) slant(left, 94, a * 2.5f, 10, 3, f.hp > 0 ? ink : rose);
-        if (b > 0) slant(left, 94, b * 2.5f, 10, 3, life);
+        if (a > b) slant(left, 93, a * 2.4f, 12, 4, f.hp > 0 ? ink : rose);
+        if (b > 0) {
+            bevel(left, 93, b * 2.4f, 12, 4, mixColor(life, ink, .23f), mixColor(life, base, .22f));
+            slant(left + 3, 93, b * 2.4f, 2, 1, opacityOf(ink, 94));
+        }
     }
     tray(i, x + 272);
     glyph(Hand,x+490,43,.92f,soft);
@@ -224,9 +244,9 @@ void UI::player(int i, float x) {
     rawText(num(b["cards"]),x+514,43,19,ink,true);
     rawText(num(b["deck"]),x+614,43,19,ink,true);
     if (over(x+466,24,195,36)) hint(mouse.x<x+565?"手牌":"牌库");
-    if (iconButton(Upgrade,"已升级技能",x+466,65,94,36,b["up"].size()))
+    if (iconButton(Upgrade,"已升级技能",x+466,65,94,36,b["up"].size(),&colors))
         info = 3 + i;
-    if (iconButton(DiscardPile,"弃牌堆",x+570,65,100,36,b["used"].size()))
+    if (iconButton(DiscardPile,"弃牌堆",x+570,65,100,36,b["used"].size(),&colors))
         info = 5 + i;
 }
 
@@ -279,9 +299,7 @@ void UI::table() {
         info = 7;
     if (iconButton(Exit,"离开对局", 724, 146, 108, 40))
         leaving = true;
-    gradient(866, 132, 556, 510, mixColor(theme.panel, theme.glow, .07f), mixColor(theme.bg, theme.panel, .36f));
-    box(866, 641, 556, 1, theme.edge);
-    box(866, 132, 556 * (reduced ? 1 : easeOut((now - phaseAt) / .38f)), 3, mine ? teal : theme.glow);
+    actionPanel(mine);
     phaseHeader();
     auto d = j["dice"].get<Cards>();
     int pass = -1, roll = -1, shield = -1, endEdit = -1;
@@ -308,7 +326,10 @@ void UI::table() {
                 mask ^= 1 << k;
                 lockAt[k] = now;
             }
+            box(x-2,272,96,96,C(3,4,12,176));
+            box(x,357,92,8,mixColor(theme.edge,theme.bg,.50f));
             reel(k, d[k], x);
+            dieTrim(x, (running & (1 << k)) || (!reduced && now < stopAt && (spinBits & (1 << k))));
             shock(x + 46, 315, now - lockAt[k], 63, lock ? theme.highlight : teal);
             if (running & (1 << k))
                 continue;
@@ -393,6 +414,9 @@ void UI::table() {
         bool hot = original || (reply.empty() && slot >= 0 && over(886,414,512,130));
         C accent = changed ? rose : theme.highlight;
         gradient(886, 414, 512, 130, mixColor(theme.panel, theme.glow, hot || cardHot ? .34f : .19f), theme.panel);
+        halftone(1134,414,264,130,hot || cardHot ? 82 : 50,false,true);
+        slant(1367,534,25,10,6,opacityOf(accent,190));
+        slant(1358,534,5,10,6,opacityOf(accent,118));
         box(886, 414, 5, 130, accent);
         string title = !reply.empty() ? (mine ? "瞬时响应   /   等你确认" : "瞬时响应   /   等待对方")
                        : changed ? "骰面已改变   /   原技能待重选"
@@ -429,7 +453,7 @@ void UI::table() {
             int idx=k?second:0;
             float y=441+44*k;
             bool preview=inspectEvent(idx,886,y-21,512,42);
-            box(890,y-3,6,6,k?theme.edge:theme.highlight);
+            slant(888, y-6, 5, 12, 4, k ? theme.edge : theme.highlight);
             text(str(j["log"][idx]),911,y,k?16:18,k?soft:ink,k==0,preview?441:482);
         }
     }
@@ -475,6 +499,7 @@ void UI::table() {
             box(1115+k*22,592-(reduced?0:4*sin(now*5-k)),8,8,k==1?theme.highlight:theme.glow);
     auto hand = j["hand"].get<Cards>();
     handPage = min(handPage, max(0, (int(hand.size()) - 1) / 10));
+    const auto &handColors = battleTheme(heroOf());
     handMat(int(hand.size()));
     if (heroOf(viewing()) == Doctor && button("维山帝之书", 341, 429, 172, 43))
         info = 12;
@@ -508,10 +533,12 @@ void UI::table() {
         }
         int y = int(675 + 8 * pow((x - 662) / 600.f, 2) - 23 * hover[id]);
         if (arrival >= 1) {
-            box(x + 4, y + 6, 117, 189, C(4, 3, 10, 150));
+            box(x - 3, y + 4, 125, 193, C(3, 4, 12, 92));
+            box(x + 2, y + 5, 119, 189, C(3, 4, 12, 158));
             pic(card(id), x, y, 117, 189);
         }
-        box(x, y, 117, 189, C::Transparent, hot ? ink : playable ? theme.highlight : theme.edge, playable || hot ? 3 : 1);
+        box(x, y, 117, 189, C::Transparent, hot ? ink : playable ? handColors.highlight : handColors.edge,
+            playable || hot ? 3 : 1);
         if (playable) {
             int h = heroOf();
             auto def = cardInfo(h, id);
@@ -520,8 +547,9 @@ void UI::table() {
                          : id == 10 ? "减伤" : id == 15 || id == 17 ? "加投"
                          : Game::isInstant(h, id) ? "瞬时" : "打出";
             string cost = h == Captain && id == 27 ? "1–3" : h == Loki && id == 28 ? "1/3" : to_string(def.cp);
-            box(x, y + 162, 117, 27, theme.highlight);
-            text(tag + " · " + cost + " CP", x + 58, y + 175, 16, theme.bg, true, 112, true);
+            gradient(x, y+162, 117, 27, mixColor(handColors.highlight, ink, .17f), handColors.highlight);
+            box(x, y+162, 117, 1, opacityOf(ink, 154));
+            text(tag + " · " + cost + " CP", x + 58, y + 175, 16, handColors.bg, true, 112, true);
         }
         if (hot && clicked) {
             selected = id;
@@ -568,6 +596,10 @@ void UI::modal() {
 void UI::modalContent() {
     auto &j = link.state;
     if (leaving) {
+        gradient(407,305,626,279,mixColor(theme.panel,theme.glow,.105f),theme.bg);
+        halftone(777,306,255,120,43,false,true);
+        slant(407,305,626,3,0,rose);
+        slant(407,581,626,3,0,theme.edge);
         text("离开将结束双方的对局", 720, 380, 32, ink, true, 0, true);
         if (button("继续游戏", 495, 464, 210, 60, true))
             leaving = false;
@@ -596,7 +628,7 @@ void UI::modalContent() {
         }
     }
     if (info == 13) {
-        box(358, 287, 724, 313, theme.panel, theme.edge, 2);
+        dialogPlate(358, 287, 724, 313);
         text("放弃本次进攻？", 720, 354, 32, theme.highlight, true, 620, true);
         bool ready = any_of(j["moves"].begin(), j["moves"].end(), [](const json &m) { return m[0] == -2; });
         text(ready ? "还有技能可以宣告。放弃后，本次进攻不会发动技能。"
@@ -646,12 +678,14 @@ void UI::modalContent() {
         bool variable = h == Captain && selected == 27;
         bool continuing = j["extra"] == selected;
         string cost = variable ? "1–3" : h == Loki && selected == 28 ? "1 或 3" : to_string(def.cp);
+        cardStage(h);
         pic(card(selected, seat), 148, 65, 476, 768);
         text(def.name, 680, 78, 30, ink, true, 274);
         text(continuing ? "费用已付" : "费用  " + cost + " CP", 967, 78, 19, theme.highlight, true, 142);
         if (!inPile && !inBook && !continuing)
             text("现有  " + to_string(cp) + " CP", 1125, 78, 19, cp < (variable ? 1 : def.cp) ? rose : teal, true, 123);
         box(680, 112, 654, 83, theme.panel, theme.edge, 1);
+        gradient(682,113,651,81,mixColor(theme.panel,theme.glow,.09f),theme.panel);
         box(680, 112, 4, 83, theme.highlight);
         text(guide.timing, 699, 136, 21, theme.highlight, true, 621);
         text(guide.detail, 699, 173, 18, ink, false, 621);

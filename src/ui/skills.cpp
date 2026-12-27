@@ -226,8 +226,13 @@ void UI::skillDetail(int slot, int which, bool full) {
     float x = full ? 143 : 30, y = (full ? 102 : 144) + 22 * (1 - progress);
     float width = full ? 1154 : 813, height = full ? 696 : 485;
     box(x + 9, y + 13, width, height, C(2, 1, 12, 184));
-    gradient(x, y, width, height, mixColor(theme.panel, theme.glow, 0.18f), theme.bg);
-    box(x, y, width, height, C::Transparent, adv ? theme.highlight : theme.glow, 2);
+    const auto &owner = battleTheme(h);
+    C accent = adv ? owner.highlight : owner.glow;
+    gradient(x, y, width, height, mixColor(owner.panel, owner.glow, .14f), owner.bg);
+    halftone(x+width-302,y,302,165,42,false,true);
+    for (int k=0;k<3;k++)
+        slant(x+width-64+13*k,y,6,20,7,opacityOf(accent,115+65*k));
+    box(x, y, width, height, C::Transparent, accent, 2);
     float artH = wide ? (full ? 250 : 183) : height - 60;
     float artW = wide ? artH * 3.38f : artH * (adv ? .62f : .66f);
     float artX = wide ? x + (width - artW) / 2 : x + 30;
@@ -237,9 +242,10 @@ void UI::skillDetail(int slot, int which, bool full) {
     float room = x + width - left - 33;
     int font = full ? 27 : 20;
     text(name, left, top, full ? 46 : 31, ink, true, room);
-    text(req, left, top + (full ? 65 : 44), font, theme.highlight, true, room);
+    text(req, left, top + (full ? 65 : 44), font, owner.highlight, true, room);
     float baseline = top + (full ? 137 : 92);
-    box(left, baseline - 26, room, 1, theme.edge);
+    box(left, baseline - 26, room, 1, owner.edge);
+    slant(left, baseline-27, 58,3,1,accent);
     for (int k = 0; k < int(lines.size()); k++) {
         bool focus = h == Panther && which != 0 &&
                      ((slot == 0 || slot == 3) ? k == which - 1
@@ -289,10 +295,13 @@ void UI::previews() {
             text("升级后   ·   " + to_string(cardInfo(heroOf(), hoverCard).cp) + " CP", x + 169, y - 28, 20,
                  theme.highlight, true, 0, true);
         }
+        slant(x, y+3, 354, 560, 0, C(0,1,8,179));
         box(x - 8, y - 8, 354, 561, theme.bg, theme.highlight, 2);
         pic(card(hoverCard), x, y, 338, 545);
         if (cardInfo(heroOf(), hoverCard).slot < 0) {
             box(x - 8, y - 58, 354, 50, theme.panel, theme.highlight, 1);
+            gradient(x-7,y-57,352,48,mixColor(theme.panel,theme.glow,.16f),theme.panel);
+            halftone(x+153,y-57,192,48,45,false,true);
             text(cardGuide(heroOf(), hoverCard).timing, x + 169, y - 33, 18,
                  theme.highlight, true, 338, true);
         }

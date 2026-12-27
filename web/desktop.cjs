@@ -31,6 +31,9 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
                 await p.waitForSelector('#dialog',{state:'hidden'});
             }
             assert(await p.evaluate(()=>document.body.scrollHeight<=innerHeight && document.body.scrollWidth<=innerWidth));
+            // The room link disables the menu until its dialog has closed.
+            if (process.env.SNAPSHOTS) await p.evaluate(()=>
+                Promise.all(document.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished)));
             await snap('home');
             await p.click('#solo');await p.waitForSelector('#bots');
             const bots=p.getByRole('radio');

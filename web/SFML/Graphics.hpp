@@ -121,6 +121,7 @@ struct Image {
         return pixels.at(y*rect.width+x);
     }
     void setPixel(int x,int y,uint32_t c){pixels[y*rect.width+x]=c;}
+    void setPixel(int x,int y,Color c){setPixel(x,y,c.pack());}
 };
 struct Texture:Image {
     bool loadFromImage(const Image &im,IntRect crop={}){

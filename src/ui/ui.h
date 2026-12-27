@@ -89,14 +89,24 @@ struct UI {
     void tokenFx(const Flight &f, float x, float y, float p);
     enum class Portrait { Full, Face, Result };
     void art(int id, float x, float y, float w, float h, Portrait framing, int opacity);
+    void actionPanel(bool mine);
     void duelStrip();
+    void dieTrim(float x, bool moving);
     void resultScreen();
+    // Screen-print textures are shared by the roster, HUD and card frames.
+    sf::Texture dots[2];
+    void halftone(float x, float y, float w, float h, int opacity, bool dark = false, bool flip = false);
+    void bevel(float x, float y, float w, float h, float skew, sf::Color top, sf::Color bottom);
     void slant(float x, float y, float width, float height, float skew, sf::Color color);
     static float handX(int index, int count);
+    void skyline(int hero, float x, float y, float w, float h, int opacity);
     void handMat(int count);
+    void cardStage(int hero);
+    void dialogPlate(float x, float y, float w, float h);
     enum Glyph { Hand, Deck, Upgrade, DiscardPile, Expand, Book, Journal, Exit, Lock };
     void glyph(Glyph kind, float x, float y, float scale, sf::Color color);
-    bool iconButton(Glyph kind, std::string label, float x, float y, float w, float h, int count=-1);
+    bool iconButton(Glyph kind, std::string label, float x, float y, float w, float h, int count=-1,
+                    const BattleTheme *colors=nullptr);
     std::string tooltip;
     void hint(std::string label);
     void trackChanges();

@@ -29,6 +29,14 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await p.evaluate(()=>{
             window.sent=[];
             window.labels=new Map();
+            const sprite=Arena.sprite.bind(Arena);
+            Arena.sprite=(id,left,top,...args)=>{
+                const src=Arena.items[id].img.src;
+                if(src?.includes('/assets/ui/skylines-')){
+                    window.scene=[src.split('/').pop(), Math.floor(top/256)];
+                }
+                sprite(id,left,top,...args);
+            };
             const label=Arena.label.bind(Arena);
             Arena.label=(...args)=>{
                 labels.set(args[0],{bold:!!args[4],size:args[3]});
@@ -40,6 +48,8 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         let revision=0;
         const frames=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))));
         const packets=()=>p.evaluate(()=>sent.map(m=>m[2]));
+        const expectScene=async h=>assert.deepEqual(await p.evaluate(()=>window.scene),
+            ['skylines-'+(1+Math.floor(h/4))+'.webp',h%4]);
         async function show(question,n,moves){
             j.question=question;
             j.moves=Array.from({length:n},(_,i)=>[-7,'翻开第 '+(i+1)+' 张',i,0]);
@@ -321,6 +331,10 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await hover(652,165);assert(await seen('对局记录'));
         await hover(1382,244);assert(await seen('可出牌、升级或卖牌换 CP，准备好后进入投掷。'));
         await hover(10,630);await p.waitForTimeout(600);await snap('clean-table');
+        // The hand belongs to Thor even while looking at the other player's board.
+        await expectScene(0);
+        await tap(210,207);await hover(10,630);await expectScene(0);
+        await tap(80,207);await hover(10,630);await expectScene(0);
         j.hammerMoves[1]=2;
         await show('',0,[[0,'进入进攻投掷',0,0]]);
         await p.waitForTimeout(185);await snap('hammer-flight');
@@ -383,13 +397,13 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         assert(await seen('胜利') && !(await seen('伤害明细')));
         j.players[0].hp=7;j.players[1].hp=0;
         await show('',0,[]);await hover(500,160);assert(await seen('落败'));
-        if(process.env.SNAPSHOTS){
-            for(let h=0;h<8;h++){
-                j.heroes[0]=h;
-                await show('',0,[]);await hover(500,160);
-                await snap('winner-'+h);
-            }
+        for(let h=0;h<8;h++){
+            j.heroes[0]=h;
+            await show('',0,[]);await hover(500,160);
+            await expectScene(h);
+            await snap('winner-'+h);
         }
+        console.log('Hand ownership and all eight victory scenes passed');
         j.heroes[0]=2;j.players[0].hp=0;
         await show('',0,[]);await hover(500,160);assert(await seen('平局'));
         await p.evaluate(()=>receive('bye'));
