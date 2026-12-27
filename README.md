@@ -1,4 +1,4 @@
-# 漫威骰斗 · GitHub Pages 发布文件
+# 王权骰铸漫威版 · GitHub Pages 发布文件
 
 **[进入游戏](https://purepignose.github.io/dice_throne_marvel/)** · [查看源码](https://github.com/purepignose/dice_throne_marvel/tree/main) · [构建与发布说明](https://github.com/purepignose/dice_throne_marvel/blob/main/web/README.md)
 
