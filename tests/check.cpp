@@ -661,6 +661,7 @@ void render() {
 }
 // 以两个独立进程验证网络，不共享 Game 或随机数。
 #include "accept.inc"
+#include "effect_rolls.inc"
 int separate(bool host, int choice) {
     Link l;
     if (host)
@@ -723,7 +724,12 @@ int main(int argc, char **argv) {
         acceptHero(stoi(argv[2]));
         return 0;
     }
+    if (argc > 1 && string(argv[1]) == "effects") {
+        testEffectRolls();
+        return 0;
+    }
     if (argc > 1 && string(argv[1]) == "matrix") {
+        testEffectRolls();
         matrix();
         return 0;
     }

@@ -17,6 +17,12 @@ json Game::forecast(const Move &m) {
             row(seat, "cp", cp, min(p[seat].cp_max, cp + 2));
         }
         row(seat, key, old, n);
+        if (key == "bolt" && seat == active && bursts.empty()) {
+            auto hit = exchange.incoming[1 - seat];
+            int current = hit.total();
+            hit.syncBolts(n);
+            if (current != hit.total()) row(1 - seat, "hit", current, hit.total());
+        }
     };
     auto reduce = [&](int seat, int points, bool half = false) {
         Hit hit = exchange.incoming[seat];
@@ -107,7 +113,7 @@ json Game::forecast(const Move &m) {
         status(a, "break", 1);
         status(a, "bolt", 1);
     }
-    if (h == Thor && id == 32) status(a, "bolt", 2);
+    if (h == Thor && (id == 31 || id == 32)) status(a, "bolt", 2);
     if (h == Widow && id == 32) status(a, "agile", 2);
     return out;
 }

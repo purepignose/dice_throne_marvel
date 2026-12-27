@@ -10,18 +10,20 @@ string Game::cardBlock(int id) {
     };
     auto status = [&](const string &key) { return countStatus(a, key); };
     if (spinning) return "请先停骰，再查看可用的牌。";
-    if (!pending.empty()) return "请点「继续选择」，先处理当前效果。";
+    if (!rollDone && !pending.empty()) return "请点「继续选择」，先处理当前效果。";
     if (extraCard) return "请先完成上一张牌的骰子操作。";
     if (!canPlay(a)) return "深红系带生效，当前不能出牌。";
+    if (rollDone && !editsDie(h, id) && !(id >= 5 && id <= 9))
+        return "请先确认当前效果骰，再继续原来的操作。";
+    if (rollDone && editsDie(h, id) && !rollPhase() && !isInstant(h, id))
+        return "当前不在投掷阶段，只能用瞬时牌或可用的状态改骰。";
     if (inReply() && !isInstant(h, id)) return "当前是瞬时响应，暂时不能出这张牌。";
     if (phase == Discard && !isInstant(h, id))
         return canSell() ? "弃牌阶段只能出售这张牌。" : "手牌已符合上限，可以结束回合。";
     int cost = h == Captain && id == 27 ? 1 : def.cp;
     if (p[a].cp < cost) return "费用不足，还差 " + to_string(cost - p[a].cp) + " CP。";
-    if (rollingCard && !(rollingCard == 30 && editsDie(h, id)) && !isInstant(h, id))
-        return "正在结算卡牌投骰，先确认这次骰面。";
     if (def.slot >= 0) {
-        if (up(a, def.slot) && id <= upgradeId(h, def.slot))
+        if (!canUpgrade(a, id))
             return "该技能已安装同级或更高等级的升级。";
         if (h == Widow) return "请等到自己的主要阶段或可出牌的投掷阶段。";
         return "升级要等到自己的主要阶段。";
@@ -32,7 +34,7 @@ string Game::cardBlock(int id) {
         ((h == Panther && (id <= 28 || id == 33)) || (h == Thor && id == 34) ||
          (h == Miles && (id <= 26 || id == 33)) || (h == Loki && (id <= 28 || id >= 32)) ||
          ((h == Widow || h == Doctor || h == Witch || h == Captain) && (id <= 28 || id == 33))));
-    if (mainCard && (!main || maintaining || !bursts.empty() || rollingCard))
+    if (mainCard && (!main || maintaining || !bursts.empty() || rollDone))
         return "这张牌要在自己的主要阶段 I 或 II 打出。";
     if (id == 1) return "没有可转移到另一名玩家身上的状态。";
     if (id == 2 || id == 4 || id == 7) return "场上没有可移除的状态。";
@@ -44,11 +46,10 @@ string Game::cardBlock(int id) {
     if (h == Thor && id == 33) return "本回合已飞掷 " + to_string(flag("throws")) + " 次，需要 2 次。";
     if (h == Loki && id == 31) return "双方都没有诡计多端标记。";
     if (editsDie(h, id)) {
-        if (!bursts.empty()) return "正在处理动能爆发，此时不能改骰。";
-        if (rollingCard && rollingCard != 30 && id != 8) return "本次卡牌投骰不能用这张牌修改。";
-        if (!rollingCard && phase != Roll && phase != Declare && phase != Defense && phase != Extra)
+        if (!rollDone && !bursts.empty()) return "正在处理动能爆发，此时不能改骰。";
+        if (!diceOpen())
             return phase == Final || phase == Attack ? "改骰时机已过，请等下一次可修改的投掷。"
-                                                     : "请等进攻或防御骰停下后再用。";
+                                                     : "请等可修改的骰子停下后再用。";
         if (faces.empty()) return "还没有骰面，请先投骰并停骰。";
         if ((id == 12 || id == 14 || id == 18 || (h == Witch && id == 30) ||
              (h == Thor && id == 28)) && roller != a) return "现在是对方的骰子，这张牌只能用于己方。";

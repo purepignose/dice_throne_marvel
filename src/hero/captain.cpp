@@ -151,7 +151,7 @@ void Game::beam(int a, bool fresh) {
         q.pop_front();
     p[a].lostStatus("beam", 1);
     flags[a]["beam"] = 1;
-    rollFor(a, 2, [this, a](Cards v) {
+    rollFor(a, 2, "宇宙光束", [this, a](Cards v) {
         vector<Option> opts;
         for (int f : v)
             opts.push_back(
@@ -179,7 +179,7 @@ void Game::captainActions(int a) {
 }
 void Game::captainCard(int a, int id, bool options, vector<Move> &out, Move m) {
     if (options) {
-        bool main = a == active && bursts.empty() && !rollingCard && (phase == Main || phase == After);
+        bool main = a == active && bursts.empty() && !rollDone && (phase == Main || phase == After);
         if (id == 27 && main) {
             for (int n = 1; n <= min(p[a].cp, 3); n++)
                 out.push_back({id, "花费 " + to_string(n) + " CP", n});
@@ -217,7 +217,7 @@ void Game::captainCard(int a, int id, bool options, vector<Move> &out, Move m) {
     } else if (id == 32)
         add(a, "light");
     else
-        rollFor(a, 1, [this, a, id](Cards v) {
+        rollFor(a, 1, cardInfo(heroes[a], id).name, [this, a, id](Cards v) {
             int f = v[0];
             if (id == 33) {
                 if (f == 6) {

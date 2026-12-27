@@ -188,10 +188,6 @@ void Game::resolve() {
         stage(After, active);
 }
 void Game::advance() {
-    if (rollingCard && bursts.empty()) {
-        finishCardRoll();
-        return;
-    }
     if (!bursts.empty()) {
         resolve();
         return;
@@ -215,24 +211,8 @@ void Game::advance() {
             selectskill();
         }
         break;
-    case Extra: {
-        int bonus = 0;
-        bool vibranium = false, panther = false;
-        for (int f : faces) {
-            bonus += f <= 3;
-            vibranium |= f == 4 || f == 5;
-            panther |= f == 6;
-        }
-        if (vibranium)
-            gain(active, 2);
-        if (panther)
-            draw(active, 1);
-        startAttack(6 + bonus);
-        break;
-    }
     case Attack:
         clearSeal(active);
-        beginBands(d);
         if (exchange.incoming[d].canDefend())
             beginDefense(d);
         else if (!ultimate && exchange.incoming[d].attack && exchange.incoming[d].amount > 0 &&
@@ -282,7 +262,7 @@ vector<Move> Game::moves() {
         out.push_back({-5, "停骰", spinning});
         return out;
     }
-    if (!pending.empty()) {
+    if (!rollDone && !pending.empty()) {
         int k = 0;
         for (auto &o : pending.front().options)
             out.push_back({-7, o.first, k++});
@@ -296,13 +276,13 @@ vector<Move> Game::moves() {
             out.push_back({-4, "结束重投"});
         return out;
     }
+    if (rollDone)
+        return effectMoves();
     if (canPlay(actor))
         for (int id : pile[actor].hand)
             cardOptions(id, out);
     actions.clear();
-    if (rollingCard && bursts.empty())
-        witchActions(actor);
-    if (!rollingCard && phase != Discard && bursts.empty()) {
+    if (phase != Discard && bursts.empty()) {
         if (!ultimate)
             specialActions(actor);
         else if (actor == active && (phase == Attack || phase == Final)) {
@@ -315,7 +295,7 @@ vector<Move> Game::moves() {
         int a = actor;
         offerCost("agile", 1, "敏捷 · 掷 1–3 防止一半爆发伤害", [=] {
             p[a].lostStatus("agile", 1);
-            rollFor(a, 1, [=](Cards v) {
+            rollFor(a, 1, "敏捷", [=](Cards v) {
                 flags[a]["burstAgile"] = v[0];
                 if (v[0] <= 3)
                     ++burstHalves;
@@ -329,7 +309,7 @@ vector<Move> Game::moves() {
         if (actor != bursts.front() && p[actor].hasStatus(suit) && burstTotal())
             out.push_back({-3, "战甲抵挡 3 点"});
     } else {
-        if (!rollingCard && phase == Roll && actor == active && !passes) {
+        if (phase == Roll && actor == active && !passes) {
             if (rolls > 0)
                 out.push_back({-1, faces.empty() ? "投掷五骰" : "重投未锁定骰子"});
             if (!faces.empty()) {
@@ -351,7 +331,7 @@ vector<Move> Game::moves() {
             out.push_back({-1, faces.empty() ? "投掷防御骰" : "重投防御骰"});
         if (phase == Defense && faces.empty())
             return out;
-        if (!rollingCard && phase == Final && p[actor].hasStatus(suit) &&
+        if (phase == Final && p[actor].hasStatus(suit) &&
             exchange.incoming[actor].preventable())
             out.push_back({-3, "战甲抵挡 3 点"});
         if (phase == Discard && pile[active].hand.size() > 6)
@@ -360,14 +340,12 @@ vector<Move> Game::moves() {
     if (phase == Roll && !passes && faces.empty() && bursts.empty())
         return out;
     string label = "结束响应";
-    if (!passes && bursts.empty() && !rollingCard) {
+    if (!passes && bursts.empty()) {
         const string labels[] = {"进入投掷", "放弃进攻", "确认技能", "确认骰面", "继续结算",
                                  "确认防御", "确认伤害", "结束回合", "结束回合"};
         label = labels[phase];
     }
-    if (rollingCard && !passes)
-        label = "确认卡牌骰";
-    if (phase == Declare && changed && bursts.empty() && !rollingCard)
+    if (phase == Declare && changed && bursts.empty())
         label = !passes ? "确认改骰" : actor == active ? "重新选择技能" : "结束响应";
     out.push_back({0, label});
     return out;
@@ -399,8 +377,10 @@ bool Game::act(int who, int index, int mask) {
             line += to_string(f) + " ";
         note(line);
         actor = resumeActor;
-        if (rollDone)
-            completeRoll();
+        if (rollDone) {
+            actor = roller;
+            passes = 0;
+        }
         resume();
         return true;
     }
@@ -421,7 +401,7 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
     // Reject a stale hold mask before clearing public animation or announcement state.
     int size = 0;
     if (m.group == -1) {
-        size = phase == Roll ? hero.b.dicenum : defenseCount(roller);
+        size = rollDone ? int(faces.size()) : phase == Roll ? hero.b.dicenum : defenseCount(roller);
         if (mask < 0 || mask >= (1 << size) - 1 || mask >= (1 << int(faces.size())))
             return false;
     }
@@ -430,6 +410,13 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
     activated = false;
     spinning = played = sold = held = 0;
     declared.clear();
+    if (m.group == 0 && rollDone) {
+        if (++passes >= 2 || ultimate)
+            completeRoll();
+        else
+            actor = 1 - actor;
+        return true;
+    }
     if (m.group == 0 && inReply()) {
         finishReply();
         return true;
@@ -469,7 +456,9 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
         return true;
     }
     if (m.group == -1) {
-        if (phase == Roll)
+        if (rollDone)
+            effectReroll = false;
+        else if (phase == Roll)
             --rolls;
         else
             --defRolls;
@@ -486,7 +475,7 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
         changed = false;
         declared = announcedSkill = m.text;
         note(p[active].name + "宣告 " + m.text);
-        history.front().push_back({{"seat",active},{"skill",skill},{"up",pile[active].upgrades},
+        history.front().push_back({{"seat",active},{"skill",skill},{"up",visibleUpgrades(active)},
                                    {"title",m.text}});
         stage(Declare, 1 - active);
         return true;
@@ -519,17 +508,19 @@ json Game::view(int who) {
     json j = {{"effectDice", effectDice},
               {"effectRoller", effectRoller},
               {"effectRolling", bool(rollDone)},
+              {"effectName", effectName},
+              {"effectReroll", effectReroll},
               {"upkeep", maintaining},
               {"reply", inReply() ? replies.back().name : std::string()},
-              {"foreign", !rollDone && !rollingCard && !spinning && roller == active &&
+              {"foreign", !rollDone && !spinning && roller == active &&
                                   (phase == Roll || phase == Declare)
                               ? foreignDie
-                              : (spinning && !rollDone && !rollingCard && phase == Roll ? foreignDie : -1)},
+                              : (spinning && !rollDone && phase == Roll ? foreignDie : -1)},
               {"illusion", illusionResult},
               {"position", illusionIndex},
               {"heroes", heroes},
               {"by", lastPlayer},
-              {"question", pending.empty() ? std::string() : pending.front().title},
+              {"question", rollDone || pending.empty() ? std::string() : pending.front().title},
               {"me", who},
               {"actor", actor},
               {"active", active},
@@ -545,7 +536,7 @@ json Game::view(int who) {
               {"announcement", announcedSkill},
               {"changed", changed},
               {"passes", passes},
-              {"rolls", phase == Defense ? defRolls : rolls},
+              {"rolls", rollDone ? int(effectReroll) : phase == Defense ? defRolls : rolls},
               {"log", log},
               {"history", history},
               {"eventNumber", eventNumber},
@@ -570,10 +561,17 @@ json Game::view(int who) {
         int amount = bursts.empty() ? hit.total() : (i == bursts.front() ? 0 : burstTotal());
         json tray = json::array();
         std::map<std::string, int> ordered(b.statuses.begin(), b.statuses.end());
-        for (const auto &[id, count] : ordered)
-            if (count > 0)
+        for (const auto &[id, count] : ordered) {
+            if (count <= 0)
+                continue;
+            if (id == "hammer") {
+                for (int owner : {0, 1})
+                    if (heroes[owner] == Thor && (away[owner] ? 1 - owner : owner) == i)
+                        tray.push_back({{"id", id}, {"owner", owner}, {"count", 1}, {"max", 1}});
+            } else
                 tray.push_back(
                     {{"id", id}, {"count", count}, {"max", b.limits.count(id) ? b.limits.at(id) : 0}});
+        }
         j["players"].push_back({{"name", b.name},
                                 {"book", book[i]},
                                 {"bound", bound[i]},
@@ -587,7 +585,7 @@ json Game::view(int who) {
                                 {"cards", c.hand.size()},
                                 {"deck", c.deck.size()},
                                 {"used", c.discarded},
-                                {"up", c.upgrades},
+                                {"up", visibleUpgrades(i)},
                                 {"hit", amount},
                                 {"kind", !bursts.empty()                  ? "爆发"
                                          : hit.kind == Kind::Ultimate     ? "终极"
@@ -596,6 +594,15 @@ json Game::view(int who) {
                                          : hit.attack                     ? "攻击"
                                                                           : "反击"}});
     }
+    // Hover previews use the already played card, even after a second player
+    // has played a die modifier. Never look in a private hand for the source.
+    if (rollingCard)
+        j["effectCard"] = {{"seat", roller}, {"card", rollingCard}};
+    if (rollDone)
+        for (int seat : {0, 1})
+            for (int id : resolvingCards[seat])
+                if (cardInfo(heroes[seat], id).name == effectName)
+                    j["effectCard"] = {{"seat", seat}, {"card", id}};
     // The name of the pending card is already public. Never enumerate the other hand.
     if (inReply() && replies.back().intent.group > 0)
         j["replyCard"] = {{"seat",replies.back().owner},{"card",replies.back().intent.group}};

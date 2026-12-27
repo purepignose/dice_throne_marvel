@@ -1,3 +1,35 @@
+// At each real stop in the ability/card matrix, give the acting seat a
+// known hand for a read-only legality probe, then restore the original hand.
+static void checkEffectWindow(Game &g) {
+    assert(g.rollDone && !g.spinning && !g.effectName.empty() && !g.faces.empty());
+    int a = g.actor;
+    assert(a == (g.roller ^ g.passes) && option(g, 0) >= 0 && option(g, -7) < 0 && option(g, -2) < 0);
+    auto seat = g.view(a), other = g.view(1 - a);
+    assert(other["moves"].empty() && seat["effectRolling"] && seat["question"] == "");
+    for (auto key : {"dice", "roller", "effectName", "effectReroll", "players", "passes"})
+        assert(seat.at(key) == other.at(key));
+    int cp = g.p[a].cp;
+    Cards original = g.pile[a].hand;
+    g.p[a].cp = 15;
+    g.pile[a].hand = {8, 11, 12, 13, 15, 16, 17};
+    bool allowed = g.canPlay(a), orange = allowed && g.rollPhase();
+    assert((option(g, 8) >= 0) == allowed);
+    assert((option(g, 11) >= 0) == (orange && g.faces.size() >= 2));
+    assert((option(g, 12) >= 0) == (orange && a == g.roller));
+    assert((option(g, 13) >= 0) == orange);
+    assert((option(g, 16) >= 0) == (orange && a != g.roller));
+    assert(option(g, 15) < 0 && option(g, 17) < 0);
+    g.p[a].cp = cp;
+    g.pile[a].hand = std::move(original);
+}
+static void confirmEffect(Game &g) {
+    assert(g.rollDone && !g.spinning && !g.passes);
+    int seat = g.roller;
+    checkEffectWindow(g);
+    assert(g.act(seat, option(g, 0)));
+    checkEffectWindow(g);
+    assert(g.act(1 - seat, option(g, 0)));
+}
 void acceptHero(int h) {
     assert(playable(h));
     Game g(h, Panther);
@@ -29,6 +61,7 @@ void acceptHero(int h) {
         g.add(0, "beam");
         go(-6);
         go(-5);
+        confirmEffect(g);
         assert(countMoves(-7) == 2);
         go(-7);
         assert(g.exchange.incoming[1].amount > 7 && g.countStatus(0, "beam") == 1 && !countMoves(-6));
@@ -76,6 +109,7 @@ void acceptHero(int h) {
         g.heroSkill();
         g.resume();
         go(-5);
+        confirmEffect(g);
         assert(countMoves(-7) == 3);
         go(-7);
         assert(g.phase == Attack);
@@ -384,10 +418,14 @@ void exerciseCards() {
                                 assert(g.act(0, k));
                                 used = true;
                                 for (int step = 0;
-                                     step < 100 && (g.spinning || !g.pending.empty()) && g.phase != Over;
-                                     step++)
-                                    assert(g.act(g.actor, 0));
-                                assert(!g.spinning && g.pending.empty());
+                                     step < 100 && (g.spinning || g.rollDone || !g.pending.empty()) && g.phase != Over;
+                                     step++) {
+                                    bool stopping = g.spinning && g.rollDone;
+                                    if (g.rollDone && !g.spinning) checkEffectWindow(g);
+                                    assert(g.act(g.actor, g.rollDone && !g.spinning ? option(g, 0) : 0));
+                                    if (stopping) assert(g.rollDone && !g.spinning && g.actor == g.roller);
+                                }
+                                assert(!g.spinning && !g.rollDone && g.pending.empty());
                                 break;
                             }
                     }
@@ -430,7 +468,9 @@ void matrix() {
         cm.add(0, "beam");
         cm.resume();
         assert(cm.act(0, 1) && cm.spinning && cm.countStatus(0, "beam") == 2);
-        assert(cm.act(0, 0) && cm.act(0, 0) && cm.exchange.incoming[1].total() > 7);
+        assert(cm.act(0, 0));
+        confirmEffect(cm);
+        assert(cm.act(0, 0) && cm.exchange.incoming[1].total() > 7);
     }
     int matches = 0;
     for (int a = 0; a < 8; a++)

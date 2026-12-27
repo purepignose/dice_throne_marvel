@@ -49,7 +49,7 @@ void Game::defuse(int i, int one, int two) {
     }
     ask(i, one ? "定时炸弹 01 · 掷 6 拆除" : "定时炸弹 02 · 掷 6 拆除",
         {{"投掷拆弹骰", [=] {
-              rollFor(i, 1, [=](Cards v) {
+              rollFor(i, 1, "定时炸弹", [=](Cards v) {
                   p[i].lostStatus(one ? "bomb1" : "bomb2", 1);
                   auto nextBomb = [=] { defuse(i, max(0, one - 1), two - !one); };
                   if (v[0] != 6) {
@@ -186,7 +186,7 @@ void Game::widowActions(int a) {
     if (phase == Final && countStatus(a, "agile") && exchange.incoming[a].preventable())
         offerCost("agile", 1, "敏捷 · 1–3 防止一半", [=] {
             p[a].lostStatus("agile", 1);
-            rollFor(a, 1, [=](Cards v) {
+            rollFor(a, 1, "敏捷", [=](Cards v) {
                 flags[a]["agileRoll"] = v[0];
                 if (v[0] <= 3)
                     exchange.incoming[a].halve("敏捷");
@@ -337,7 +337,7 @@ void Game::widowCard(int a, int id, bool options, vector<Move> &out, Move) {
     if (id == 30)
         exchange.incoming[1 - a].modify(2 + flags[a]["upgrades"], cardInfo(heroes[a], id).name);
     if (id == 31)
-        rollFor(a, 2, [=](Cards v) {
+        rollFor(a, 2, cardInfo(heroes[a], id).name, [=](Cards v) {
             if (v[0] <= 2 || v[1] <= 2)
                 p[a].addCP(1);
             if (v[0] == 6 || v[1] == 6)
@@ -346,7 +346,7 @@ void Game::widowCard(int a, int id, bool options, vector<Move> &out, Move) {
     if (id == 32)
         add(a, "agile", 2);
     if (id == 33)
-        rollFor(a, 1, [=](Cards v) {
+        rollFor(a, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
             if (v[0] == 6) {
                 add(a, "covert");
                 bomb(a);

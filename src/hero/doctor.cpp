@@ -19,7 +19,7 @@ const bool initDoctor = [] {
                     {"预兆", "星际侵入", "宇宙感知", "秘术雷击", "束缚术", "瓦图姆魔杖", "维山帝之书",
                      "悬浮斗篷", "全知之眼"},
                     2};
-    tokens["bands"] = {"深红系带", "从下一投掷阶段起至防御投掷完全结束不能出牌，仍可使用能力和状态。", Doctor,
+    tokens["bands"] = {"深红系带", "持有者下次进攻投掷开始后不能出牌，仍可用能力和状态。该次投掷阶段结束时移除。", Doctor,
                        1, 13};
     tokens["foresight"] = {"预感", "收入时花费 1 或 3 预感抽取更多牌，将其中一张放在牌顶或牌底。", Doctor, 3,
                            21};
@@ -175,7 +175,7 @@ void Game::doctorCard(int a, int id, bool options, vector<Move> &out, Move) {
     if (id == 32)
         targetHero(a, "时间循环 · 选择获得即视感的英雄", [=](int i) { add(i, "again"); });
     if (id == 33)
-        rollFor(a, 1, [=](Cards v) {
+        rollFor(a, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
             if (v[0] == 6) {
                 add(a, "again");
                 add(a, "foresight", 2);
@@ -183,7 +183,7 @@ void Game::doctorCard(int a, int id, bool options, vector<Move> &out, Move) {
                 draw(a, 1);
         });
     if (id == 29 || id == 30)
-        rollFor(a, 2, [=](Cards v) {
+        rollFor(a, 2, cardInfo(heroes[a], id).name, [=](Cards v) {
             bool r = false, b = false, c = false, s = false;
             for (int f : v) {
                 r |= f <= 2;

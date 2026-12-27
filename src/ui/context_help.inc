@@ -78,9 +78,16 @@ void UI::statusHint() {
     string counts;
     for (int seat : {me, 1 - me})
         for (auto &item : j["players"][seat]["tray"])
-            if (item["id"] == hotStatus)
-                counts += string(seat == me ? "我方 " : "对方 ") + num(item["count"]) +
-                          (item["max"] > 0 ? " / " + num(item["max"]) : "") + "    ";
+            if (item["id"] == hotStatus) {
+                int owner = item.value("owner", -1);
+                if (owner >= 0) {
+                    if (hotOwner < 0 || owner == hotOwner)
+                        counts += string(owner == me ? "我方" : "对方") + "的锤 · " +
+                                  (owner == seat ? "在手" : "已飞掷") + "    ";
+                } else
+                    counts += string(seat == me ? "我方 " : "对方 ") + num(item["count"]) +
+                              (item["max"] > 0 ? " / " + num(item["max"]) : "") + "    ";
+            }
     if (selected == 1 || selected == 2 || selected == 4 || selected == 7) {
         int k = 0;
         for (auto &m : j["moves"]) {

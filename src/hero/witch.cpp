@@ -38,10 +38,9 @@ bool negative(string id) {
 }
 } // namespace
 void Game::witchActions(int a) {
-    if (a == roller && countStatus(a, "prob") &&
-        (rollingCard || phase == Roll || phase == Declare || phase == Defense || phase == Extra)) {
+    if (a == roller && countStatus(a, "prob") && diceOpen()) {
         bool any =
-            !rollingCard && phase == Defense && heroes[a] == Witch && up(a, 7) && !flags[a]["witchDef"];
+            !rollDone && phase == Defense && heroes[a] == Witch && up(a, 7) && !flags[a]["witchDef"];
         for (int k = 0; k < int(faces.size()); k++)
             for (int n = 1; n <= 6; n++) {
                 bool normal = faces[k] % 2 == 0 && abs(n - faces[k]) == 1;
@@ -55,7 +54,7 @@ void Game::witchActions(int a) {
                 });
             }
     }
-    if (active != a || !bursts.empty() || rollingCard)
+    if (rollDone || active != a || !bursts.empty())
         return;
     if (countStatus(a, "magic") && (phase == Main || phase == After) && !flags[a]["magic"]) {
         auto pay = [=] {
@@ -269,8 +268,7 @@ void Game::witchCard(int a, int id, bool options, vector<Move> &out, Move m) {
         if (id == 29 && phase == Final && active != a && exchange.incoming[a].attack &&
             exchange.incoming[a].preventable())
             out.push_back({id, "打出"});
-        if (id >= 30 && id <= 32 &&
-            (rollingCard == 30 || phase == Roll || phase == Declare || phase == Defense || phase == Extra)) {
+        if (id >= 30 && id <= 32 && rollPhase() && diceOpen()) {
             if ((id == 30 && roller != a) || (id == 31 && roller == a) || countStatus(a, "prob") < id - 30)
                 return;
             for (int i = 0; i < int(faces.size()); i++)
@@ -286,7 +284,7 @@ void Game::witchCard(int a, int id, bool options, vector<Move> &out, Move m) {
         p[a].lostStatus("prob", id - 30);
         edit(id, m.x, m.y);
     } else
-        rollFor(a, id == 29 ? 5 : 1, [=](Cards d) {
+        rollFor(a, id == 29 ? 5 : 1, cardInfo(heroes[a], id).name, [=](Cards d) {
             if (id == 27)
                 add(a, "blast", 1 + d[0] % 2);
             if (id == 29) {

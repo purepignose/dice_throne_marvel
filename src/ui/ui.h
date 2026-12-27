@@ -56,6 +56,7 @@ struct UI {
     int viewing() const;
     void switchPanel(bool other);
     void phaseHeader();
+    void effectPanel(const Cards &dice);
     void phaseTip();
     std::string prompt();
     void soundControl(float x, float y);
@@ -123,6 +124,7 @@ struct UI {
     void token(const json &s, float x, float y, float size);
     std::vector<std::pair<std::string, std::string>> statusNames;
     std::string hotStatus;
+    int hotOwner = -1;
     bool hotButton = false;
     void rawText(const std::string &s, float x, float y, int size, sf::Color color, bool strong = false,
                  float width = 0, bool centered = false);

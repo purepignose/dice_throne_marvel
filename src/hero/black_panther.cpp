@@ -47,15 +47,17 @@ vector<Strings> Game::rawMatches() {
         result.push_back({"reflex", "1"});
     return result;
 }
-void Game::startAttack(int amount, Kind kind) {
+void Game::startAttack(int amount, Kind kind, bool charged) {
     if (phase == Over)
         return;
     // 黑豹在技能激活时达到动能上限，先单独结算爆发。被爆发击败的目标不再受攻击。
     if (heroes[active] == Panther && !bursts.empty()) {
-        afterDamage([=] { startAttack(amount, kind); });
+        afterDamage([=] { startAttack(amount, kind, charged); });
         return;
     }
     int base = amount;
+    int bolts = charged ? countStatus(active, "bolt") : 0;
+    amount += bolts;
     if (heroes[active] == Widow && pile[active].upgrades.size() >= 5 && kind != Kind::Pure)
         amount++;
     if (kind == Kind::Normal && countStatus(1 - active, "web")) {
@@ -69,7 +71,8 @@ void Game::startAttack(int amount, Kind kind) {
     fireEvent(&event, false);
     hit.amount = event.cancelled ? 0 : event.amount;
     hit.base = base;
-    if (amount != base) hit.modifiers = "   升级奖励 +1";
+    if (charged) hit.boltBonus = bolts;
+    if (amount != base + bolts) hit.modifiers = "   升级奖励 +1";
     if (amount != hit.amount)
         hit.modifiers += hit.amount > amount ? "   动能 +" + to_string(hit.amount - amount) : "   取消";
     note("攻击伤害 " + to_string(hit.amount) + "  " +
@@ -118,10 +121,19 @@ void Game::selectskill() {
         gain(active, 4);
         stage(After, active);
     } else if (skill == "jack_of_all_trades") {
-        faces.assign(2 + upgrades.has(23), 0);
-        spinning = (1 << faces.size()) - 1;
-        roller = active;
         stage(Extra, active);
+        rollFor(active, 2 + upgrades.has(23), "多面手", [this](Cards result) {
+            int bonus = 0;
+            bool vibranium = false, panther = false;
+            for (int f : result) {
+                bonus += f <= 3;
+                vibranium |= f == 4 || f == 5;
+                panther |= f == 6;
+            }
+            if (vibranium) gain(active, 2);
+            if (panther) draw(active, 1);
+            startAttack(6 + bonus);
+        });
     } else if (skill == "wakanda_forever") {
         ultimate = true;
         armor(active);

@@ -7,7 +7,7 @@ struct CardGuide {
 static CardGuide cardGuide(int h, int id) {
     const string main = "我方主要阶段 I 或 II";
     const string quick = "瞬时行动 · 双方回合均可，轮到你响应时也可用";
-    const string dice = "投掷阶段 · 停骰后，确认进攻或防御骰之前";
+    const string dice = "投掷阶段 · 进攻、防御或效果骰停下后，确认前";
     const string attack = "我方进攻 · 攻击修正或伤害结算";
     const string protect = "投掷阶段 · 伤害结算，确认扣血前";
     const string incoming = "受到攻击 · 伤害结算，确认扣血前";
@@ -20,12 +20,12 @@ static CardGuide cardGuide(int h, int id) {
     case 5: return {quick, "直接抽三张牌，无需选择目标。"};
     case 6: return {quick, "直接抽两张牌，无需选择目标。"};
     case 7: return {quick, "移除一个可移除的状态，可在对方花费前响应。"};
-    case 8: return {quick, "进攻或防御停骰后，让一颗骰子加或减 1，不可越过 1 或 6。"};
+    case 8: return {quick, "任意投骰停下后，让一颗骰子加或减 1，不可越过 1 或 6。"};
     case 9: return {quick, "立即获得 2 CP。"};
     case 10: return {"投掷阶段 · 减伤，含可防止的独立伤害", "等到「伤害结算」，在确认扣血前选择要保护的玩家。"};
     case 11: return {dice, "需要至少两颗骰子，依次修改两颗不同的骰子。"};
     case 12: return {dice, "重投自己的骰子，第一次后可再重投一次，也可提前结束。"};
-    case 13: return {"投掷阶段 · 停骰后修改任一方的一颗骰子", "想改对方的进攻骰，在「技能响应」时出牌。"};
+    case 13: return {"投掷阶段 · 停骰后修改任一方的一颗骰子", "可在「技能响应」改进攻骰，也可在效果判定时修改效果骰。"};
     case 14: return {dice, "把自己的一颗骰子改成另一颗己方骰子的点数。"};
     case 15: return {"投掷阶段 · 进攻投掷或技能响应", "给当前进攻方增加一次投掷机会，宣告技能后也可使用。"};
     case 16: return {dice, "选择对方的一颗骰子，要求对方重投。"};
@@ -53,10 +53,10 @@ static CardGuide cardGuide(int h, int id) {
         break;
     case Thor:
         switch (id) {
-        case 28: return {dice, "只能改自己的进攻骰或防御骰，改为 4 或 5。"};
+        case 28: return {dice, "把己方一颗骰子改为 4 或 5，包括破防等效果骰。"};
         case 29: return {protect, "花费 2 枚驭电防止我方伤害，投掷阶段的独立伤害也可防止。"};
         case 30: return {incoming, "限本次攻击足以击倒你时使用，投出 4 或 5 保留 1 HP。"};
-        case 31: return {quick, "妙尔尼尔在外时，召回并获得 1 CP。"};
+        case 31: return {quick, "召回在外的妙尔尼尔，共获得 2 枚驭电和 1 CP。"};
         case 32: return {quick, "抽一张牌并获得 2 枚驭电。"};
         case 33: return {quick, "本回合至少飞掷过两次妙尔尼尔，召回不计入次数。"};
         case 34: return {main, rollOne};

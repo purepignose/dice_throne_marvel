@@ -175,7 +175,7 @@ void Game::milesCard(int a, int id, bool options, vector<Move> &out, Move) {
     if (id == 25)
         web(a);
     if (id == 26 || id == 33)
-        rollFor(a, 1, [=](Cards v) {
+        rollFor(a, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
             if (id == 33 && v[0] != 6) {
                 draw(a, 1);
                 return;

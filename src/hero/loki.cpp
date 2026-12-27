@@ -191,7 +191,7 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
     }
     if (id == 29) {
         flags[a]["lie"] = 1;
-        rollFor(a, 4, [=](Cards v) {
+        rollFor(a, 4, cardInfo(heroes[a], id).name, [=](Cards v) {
             int n = 0;
             bool b = false, s = false;
             for (int f : v) {
@@ -216,7 +216,7 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
             if (it != sources.end())
                 sources.erase(it);
             p[i].lostStatus("trick", 1);
-            rollFor(i, 1, [=](Cards v) {
+            rollFor(i, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
                 if (v[0] == 6)
                     p[i].addCP(4);
                 else
@@ -247,7 +247,7 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
         ask(a, "食言 · 检索费用不超过 2 的牌", opts);
     }
     if (id == 33)
-        rollFor(a, 1, [=](Cards v) {
+        rollFor(a, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
             if (v[0] == 6) {
                 add(a, "illusion");
                 seal(a, 3);

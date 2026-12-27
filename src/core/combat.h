@@ -16,6 +16,13 @@ struct Hit {
     // Record sources before settle() folds the hit into its final amount.
     int base = -1;
     std::string modifiers, shields, halfSources, fullSource;
+    // 只有按当前驭电数计伤的攻击才启用，保留其他增伤和防护。
+    int boltBonus = -1;
+    void syncBolts(int count) {
+        if (boltBonus < 0) return;
+        amount += count - boltBonus;
+        boltBonus = count;
+    }
     void halve(const std::string &source) {
         ++halves;
         halfSources += "   " + source + "减半";
@@ -30,6 +37,7 @@ struct Hit {
     }
     std::string breakdown(int hpBefore) const {
         std::string line = "基础 " + std::to_string(base < 0 ? amount : base);
+        if (boltBonus > 0) line += "   驭电 +" + std::to_string(boltBonus);
         line += modifiers + shields;
         if (blocked && shields.empty()) line += "   抵挡 −" + std::to_string(blocked);
         if (all) line += "   " + fullSource + "全部抵挡";

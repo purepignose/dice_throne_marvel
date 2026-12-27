@@ -27,10 +27,10 @@ void UI::trackChanges() {
     }
     // Only compare visible counters. Pair equal, opposite changes into one transfer.
     map<string, array<int, 2>> changes;
-    auto trayX = [&](const json &s, int i, string key) {
+    auto trayX = [&](const json &s, int i, string key, int owner = -1) {
         int col = 0;
         for (auto &item : s["players"][i]["tray"]) {
-            if (item["id"] == key) break;
+            if (item["id"] == key && (owner < 0 || item.value("owner", owner) == owner)) break;
             ++col;
         }
         return float((i == me ? 318 : 1032) + 53 * min(2, col));
@@ -60,7 +60,7 @@ void UI::trackChanges() {
             for (int k=max(old,end-4); k<end; ++k) {
                 bool recall=k%2;
                 int from=recall?1-owner:owner;
-                hammers.push_back({start,trayX(prior,from,"hammer"),trayX(j,1-from,"hammer"),recall});
+                hammers.push_back({start,trayX(prior,from,"hammer",owner),trayX(j,1-from,"hammer",owner),recall});
                 start+=.49f;
             }
         }

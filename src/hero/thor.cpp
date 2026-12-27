@@ -22,7 +22,7 @@ const bool initThor = [] {
                   3};
     tokens["hammer"] = {
         "妙尔尼尔", "飞掷造成独立 1 点伤害，召回获得驭电。主动移动需弃一张牌。", Thor, 2, 20, false, false};
-    tokens["bolt"] = {"驭电", "强化雷神能力，主要阶段每回合可花费四枚抽一张牌。", Thor, 4, 15};
+    tokens["bolt"] = {"驭电", "每枚令瓶中闪电和奥丁之力伤害 +1。主要阶段每回合可花费四枚抽一张牌。", Thor, 4, 15};
     tokens["break"] = {"破防", "结束进攻投掷时可花费并掷骰，4 或 5 将攻击改为不可防御。", Thor, 2, 16};
     return true;
 }();
@@ -60,7 +60,7 @@ void Game::throwsOf(int a, int times, Task done) {
          {"结束移动", done}});
 }
 void Game::thorActions(int a) {
-    if (heroes[a] == Thor && bursts.empty() && !rollingCard) {
+    if (heroes[a] == Thor && bursts.empty() && !rollDone) {
         for (int id : pile[a].hand)
             offer(string(away[a] ? "召回" : "飞掷") + " · 弃 " + cardInfo(Thor, id).name, [=] {
                 auto &b = pile[a];
@@ -80,7 +80,7 @@ void Game::thorActions(int a) {
     if (phase == Attack && exchange.incoming[1 - a].canDefend() && countStatus(a, "break"))
         offerCost("break", 1, "破防 · 掷出 4 或 5", [=] {
             p[a].lostStatus("break", 1);
-            rollFor(a, 1, [=](Cards d) {
+            rollFor(a, 1, "破防", [=](Cards d) {
                 if (d[0] == 4 || d[0] == 5)
                     exchange.incoming[1 - a].kind = Kind::Undefendable;
             });
@@ -120,27 +120,22 @@ void Game::thorMoves(vector<Strings> &out) {
         mv(5, 1, "连锁锤击");
 }
 void Game::odin(int a, bool retry) {
-    rollFor(a, 5, [=](Cards d) {
-        auto apply = [=] {
-            int h = 0, b = 0;
-            for (int f : d) {
-                h += f <= 3;
-                b += f == 6;
-            }
-            if (h >= 2)
-                hammer(a);
-            afterDamage([=] {
-                if (5 - h - b >= 2)
-                    p[a].addCP(1);
-                add(a, "bolt", b);
-                startAttack(5 + up(a, 6) + countStatus(a, "bolt"));
-            });
-        };
-        if (retry)
-            ask(a, "奥丁之力 · 是否重投全部？", {{"保留", apply}, {"重投", [=] { odin(a, false); }}});
-        else
-            apply();
+    rollFor(a, 5, retry ? "奥丁之力 II" : "奥丁之力", [=](Cards d) {
+        int h = 0, b = 0;
+        for (int f : d) {
+            h += f <= 3;
+            b += f == 6;
+        }
+        if (h >= 2)
+            hammer(a);
+        afterDamage([=] {
+            if (5 - h - b >= 2)
+                p[a].addCP(1);
+            add(a, "bolt", b);
+            startAttack(5 + up(a, 6), Kind::Normal, true);
+        });
     });
+    effectReroll = retry;
 }
 void Game::thorSkill() {
     int a = active, k = skill[4] - '0', u = up(a, k);
@@ -174,7 +169,7 @@ void Game::thorSkill() {
         break;
     }
     case 1:
-        rollFor(a, 3 + u, [=](Cards v) {
+        rollFor(a, 3 + u, "连锁闪电", [=](Cards v) {
             vector<Option> opts;
             for (int i = 0; i < int(v.size()); i++)
                 for (int j = 0; j < i; j++) {
@@ -214,7 +209,7 @@ void Game::thorSkill() {
     case 5:
         throwsOf(a, 2 + u, [=] {
             add(a, "break", 2);
-            startAttack(7 + u + countStatus(a, "bolt"));
+            startAttack(7 + u, Kind::Normal, true);
         });
         break;
     case 6:
@@ -243,7 +238,7 @@ void Game::thorDefense(int d) {
 void Game::thorCard(int a, int id, bool options, vector<Move> &out, Move m) {
     auto &hit = exchange.incoming[a];
     if (options) {
-        if (id == 28 && a == roller && (phase == Roll || phase == Defense || phase == Declare)) {
+        if (id == 28 && a == roller && rollPhase() && diceOpen()) {
             for (int k = 0; k < int(faces.size()); k++)
                 for (int f : {4, 5})
                     if (faces[k] != f)
@@ -263,7 +258,7 @@ void Game::thorCard(int a, int id, bool options, vector<Move> &out, Move m) {
         hit.cancel(cardInfo(heroes[a], id).name);
     }
     if (id == 30)
-        rollFor(a, 1, [=](Cards v) {
+        rollFor(a, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
             if (v[0] == 4 || v[0] == 5)
                 exchange.incoming[a].survivor = &p[a];
         });
@@ -282,7 +277,7 @@ void Game::thorCard(int a, int id, bool options, vector<Move> &out, Move m) {
         add(a, "bolt");
     }
     if (id == 34)
-        rollFor(a, 1, [=](Cards v) {
+        rollFor(a, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
             draw(a, 1);
             if (v[0] == 6) {
                 add(a, "break");

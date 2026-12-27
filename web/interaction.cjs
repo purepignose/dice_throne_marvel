@@ -178,7 +178,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         j.players[1].cp=3;
         await show('',0,[[13,'出售  +1 CP',-1,0],[10,'出售  +1 CP',-1,0]]);
         await touch(cardX(0),750);
-        assert(await seen('想改对方的进攻骰，在「技能响应」时出牌。'));
+        assert(await seen('可在「技能响应」改进攻骰，也可在效果判定时修改效果骰。'));
         await snap('timing13');await close();
         await touch(cardX(1),750);
         assert(await seen('等到「伤害结算」，在确认扣血前选择要保护的玩家。'));
@@ -375,6 +375,46 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await snap('history-card');await close();
         assert.equal((await packets()).length,sentBeforeHover);
         console.log('Defence choices, upgraded skill, interrupt card, original skill and historical previews passed');
+        const savedDesk=structuredClone(j);
+        Object.assign(j,{heroes:[0,0],phase:2,active:1,actor:1,roller:1,hand:[13],passes:0,
+            skill:'slot6',announcement:'奥丁之力',dice:[2,4,5,6,1],effectRolling:true,effectReroll:true,
+            effectName:'奥丁之力 II',rolls:1,log:['挑战者 · 雷神掷出  2 4 5 6 1'],history:[[1,2,1]]});
+        Object.assign(j.players[1],{name:'挑战者 · 雷神',up:[23],tray:[],cp:2,cards:1});
+        Object.assign(j.players[0],{name:'房主 · 雷神',up:[],tray:[
+            {...mark('hammer',1,1),owner:0},{...mark('hammer',1,1),owner:1}]});
+        await show('',0,[[-1,'重投未锁定骰子',0,0],[0,'确认效果骰',0,0]]);
+        await hover(1077,61);
+        assert(await seen('我方的锤 · 已飞掷    '));
+        await tap(1077,61);
+        assert(await seen('我方的妙尔尼尔') && await seen('对方的妙尔尼尔'));
+        await snap('hammer-owners');await close();
+        await hover(972,441);
+        assert(await seen('效果骰判定') && await seen('奥丁之力 II'));
+        for(const i of [0,2,4])await tap(930+i*104,315);
+        await hover(1422,600);await snap('effect-lock');
+        assert.equal((await packets()).length,sentBeforeHover);
+        await tap(981,590);
+        assert.deepEqual(await p.evaluate(()=>sent.at(-1).slice(2)),[0,21]);
+        Object.assign(j,{phase:4,active:0,roller:0,effectReroll:false,passes:1,effectName:'破防',
+            skill:'slot5',announcement:'瓶中闪电',dice:[2],rolls:0,log:['房主 · 雷神掷出  2']});
+        await show('',0,[[13,'骰 1 改为 4',0,4],[13,'骰 1 改为 5',0,5],[0,'结束响应',0,0]]);
+        await hover(144,610);
+        assert(await seen('破防') && await seen('对方已确认'));
+        await snap('effect-break');
+        await tap(930,315);
+        assert(await seen('骰 1    从 2 改为'));
+        await tap(736,616);
+        assert.equal((await packets()).length,sentBeforeHover+1);
+        await tap(1140,758);
+        assert.equal((await packets()).at(-1),0);
+        Object.assign(j,{effectName:'彩虹桥',phase:0,skill:'',announcement:'',effectCard:{seat:0,card:34}});
+        await show('',0,[[0,'结束响应',0,0]]);
+        await hover(992,448);
+        assert(await seen('卡牌骰判定') && await seen('对方 · 雷神') && await seen('彩虹桥'));
+        await snap('effect-card');
+        delete j.effectCard;
+        Object.assign(j,savedDesk);
+        console.log('Effect roll ownership, held-dice packet, instant edit, confirmation and card source passed');
         j.heroes=[2,7];j.players[1].name='挑战者 · 洛基';j.players[0].up=[];
         const ultimates=['为了阿斯加德','寡妇之怒','全知之眼','毒液冲击波','瓦坎达万岁！','汝命休矣','双星冲击','崇高使命'];
         for(let h=0;h<8;h++){

@@ -319,14 +319,16 @@ void UI::table() {
             endEdit = k;
     }
     int n = d.size();
-    if (n && ((phase >= Roll && phase <= Final) || j["rolling"] != 0 || running)) {
+    const bool effect = j["effectRolling"] || j["rolling"] != 0 || phase == Extra;
+    if (n && ((phase >= Roll && phase <= Final) || effect || running)) {
         for (int k = 0; k < n; k++) {
             float x = 886 + k * 104;
-            bool lock = mask & (1 << k);
-            if (roll >= 0 && clicked && over(x, 269, 92, 92)) {
+            bool hot = over(x, 269, 92, 92);
+            if (roll >= 0 && clicked && hot) {
                 mask ^= 1 << k;
                 lockAt[k] = now;
             }
+            bool lock = mask & (1 << k);
             box(x-2,272,96,96,C(3,4,12,176));
             box(x,357,92,8,mixColor(theme.edge,theme.bg,.50f));
             reel(k, d[k], x);
@@ -336,18 +338,37 @@ void UI::table() {
                 continue;
             if (!reduced && now < stopAt && (spinBits & (1 << k)))
                 continue;
-            bool canEdit = any_of(moves.begin(), moves.end(), [&](const json &move) {
+            int editCard = 0;
+            for (const auto &move : moves) {
                 int id = move[0];
-                return editsDie(heroOf(), id) && move[2] == k;
-            });
-            if (lock || canEdit)
-                dieGlow(x, 269, 92, lock, over(x, 269, 92, 92));
+                if (!editsDie(heroOf(), id) || move[2] != k) continue;
+                if (editCard && editCard != id) {
+                    editCard = -1;
+                    break;
+                }
+                editCard = id;
+            }
+            if (effect && roll < 0 && hot && editCard && !selected && !info) {
+                if (editCard < 0)
+                    hint("请选择亮边改骰牌");
+                else {
+                    hint("点骰选用「" + cardInfo(heroOf(), editCard).name + "」");
+                    if (clicked) {
+                        selected = editCard;
+                        page = 0;
+                        chosenDie = k;
+                        preview = -1;
+                    }
+                }
+            }
+            if (lock || editCard)
+                dieGlow(x, 269, 92, lock, hot);
             else
                 box(x, 269, 92, 92, C::Transparent, over(x, 269, 92, 92) ? theme.glow : theme.edge, 2);
             if (lock) {
                 box(x+66,335,26,26,theme.highlight);
                 glyph(Lock,x+79,348,.9f,theme.bg);
-                if (over(x,269,92,92)) hint("已锁定 · 点击解锁");
+                if (hot && roll >= 0) hint("已锁定 · 点击解锁");
             }
         }
     } else {
@@ -366,7 +387,7 @@ void UI::table() {
         }
     }
     int count = 0;
-    if (!spinning)
+    if (!spinning && !effect)
         for (int i : {me, 1 - me}) {
             auto &b = j["players"][i];
             if (b["hit"] != 0) {
@@ -379,11 +400,9 @@ void UI::table() {
     const bool declaring = phase == Declare && j["announcement"] != "" && j["rolling"] == 0 &&
                            !j["burst"] && j["question"] == "" && !j["effectRolling"];
     const bool notice = declaring || (!reply.empty() && j["question"] == "");
-    if (!count && !spinning && !notice) {
+    if (!count && !spinning && !notice && !effect) {
         string line;
-        if (j["rolling"] != 0)
-            line = cardInfo(heroOf(j["roller"]), j["rolling"]).name + "  ·  卡牌效果";
-        else if (phase == Declare || phase == Extra)
+        if (phase == Declare)
             line = "宣告技能   " + str(j["announcement"]);
         else if (n && (phase == Roll || phase == Defense)) {
             line = string(j["roller"] == me ? "我方" : "对方") + "   ·   剩余 " + num(j["rolls"]) + " 投";
@@ -392,8 +411,6 @@ void UI::table() {
                         to_string(count_if(d.begin(), d.end(), [](int v) { return v <= 3; })) + " 点";
         }
         if (!line.empty()) {
-            if (j["rolling"]!=0 && over(886,370,512,40))
-                publicPeek={{"seat",j["roller"]},{"card",j["rolling"]}};
             text(line,886,390,18,soft,false,510);
         }
     }
@@ -436,6 +453,8 @@ void UI::table() {
             previewSeat = seat;
             variant = j["skill"] == "reflex" ? -1 : 0;
         }
+    } else if (effect && !spinning && n) {
+        effectPanel(d);
     } else if (skills.empty() && !spinning) {
         // Secondary effects may push the play out of the two visible rows.
         int second=1;
@@ -843,6 +862,7 @@ void UI::tick(float time) {
     atmosphere();
     action = -1;
     hotStatus.clear();
+    hotOwner = -1;
     tooltip.clear();
     publicPeek = nullptr;
     hovered = previewSeat = -1;
@@ -882,7 +902,7 @@ void UI::tick(float time) {
             if (link.state["question"] != "" && link.state["actor"] == link.state["me"] &&
                 link.state["spin"] == 0)
                 info = 11;
-            if (running || spinBits)
+            if (running || (spinBits && !link.state["effectRolling"]))
                 mask = link.state["held"].get<int>();
         }
     }

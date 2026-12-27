@@ -148,6 +148,7 @@ static void auditTiming() {
                 play(g, 29);
                 assert(g.spinning && g.actor == b);
                 play(g, -5);
+                confirmEffect(g);
                 assert(g.faces == Cards({1,3,6}) && g.roller == b);
             } else if (h == Loki) {
                 play(g, -6);
@@ -196,7 +197,7 @@ static void auditTiming() {
             assert(!g.inReply() && !g.passes && g.actor == a && option(g, -1) >= 0);
         }
     }
-    // 深红系带在双方防御和最后确认期间保持，之后清理。防御中新增封印延至下回合。
+    // 深红系带只在持有者自己的投掷阶段生效，持续到伤害结算结束。防御中新增封印延至下回合。
     {
         Game g(Doctor, Loki);
         g.active = 0;
@@ -207,7 +208,7 @@ static void auditTiming() {
         g.enterRoll();
         g.startAttack(5);
         g.advance();
-        assert(g.phase == Defense && !g.canPlay(0) && !g.canPlay(1));
+        assert(g.phase == Defense && !g.canPlay(0) && g.canPlay(1));
         g.faces = {1};
         g.advance();
         assert(g.phase == Final && !g.canPlay(0));
@@ -216,6 +217,12 @@ static void auditTiming() {
         assert(!g.seals[0].empty());
         g.resolve();
         assert(g.canPlay(0) && g.canPlay(1) && !g.seals[0].empty());
+        assert(!g.countStatus(0, "bands") && g.countStatus(1, "bands"));
+        g.active = g.actor = 1;
+        g.enterRoll();
+        assert(g.canPlay(0) && !g.canPlay(1));
+        g.advance();
+        assert(g.canPlay(1) && !g.countStatus(1, "bands"));
     }
     {
         Game g(Captain, Loki);

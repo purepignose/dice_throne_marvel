@@ -9,8 +9,11 @@ void Game::ask(int who, string title, vector<Option> options) {
     actor = who;
 }
 void Game::resume() {
+    auto &attack = exchange.incoming[1 - active];
+    if (attack.boltBonus >= 0)
+        attack.syncBolts(countStatus(active, "bolt"));
     // 防护、独立伤害和由此触发的动能爆发全部结束，才能继续原先的技能或维护。
-    while (phase != Over && !spinning && !protecting && bursts.empty()) {
+    while (phase != Over && !spinning && !rollDone && !protecting && bursts.empty()) {
         if (!sideHits.empty()) {
             auto [target, damage] = sideHits.front();
             sideHits.pop_front();
@@ -31,8 +34,12 @@ void Game::resume() {
         continuations.clear();
         protecting = false;
         spinning = 0;
+        rollDone = nullptr;
         return;
     }
+    // 效果骰停下后仍在结算中，原先的选择、响应和弃牌暂时挂起。
+    if (rollDone && !spinning)
+        return;
     if (!spinning && phase == Attack && flags[active]["overflowBeam"]) {
         int a = active;
         flags[a]["overflowBeam"] = 0;
@@ -51,7 +58,7 @@ void Game::resume() {
     }
     if (inReply())
         actor = replies.back().seat;
-    if (!pending.empty())
+    if (!rollDone && !pending.empty())
         actor = pending.front().who;
     if (spinning) {
         resumeActor = actor;
@@ -62,46 +69,45 @@ void Game::resume() {
                 faces[i] = 0;
     }
 }
-void Game::rollFor(int i, int count, function<void(Cards)> done) {
+void Game::rollFor(int i, int count, string name, function<void(Cards)> done) {
     beforeRoll = {faces, roller, actor, passes};
+    effectDice.clear();
     faces.assign(count, 0);
-    roller = i;
+    roller = actor = i;
+    passes = held = 0;
     spinning = (1 << count) - 1;
+    effectName = name.empty() ? "效果判定" : std::move(name);
+    effectReroll = false;
     rollDone = std::move(done);
 }
-// 效果骰独立于进攻、防御骰。操控概率结算完才把结果交还给技能。
-void Game::completeRoll(bool allowChange) {
-    if (allowChange && countStatus(roller, "prob")) {
-        vector<Option> opts = {{"确认骰面", [=] { completeRoll(false); }}};
-        for (int k = 0; k < int(faces.size()); ++k) {
-            int old = faces[k];
-            if (old % 2)
-                continue;
-            for (int f : {old - 1, old + 1}) {
-                if (f < 1 || f > 6)
-                    continue;
-                opts.push_back(
-                    {"骰 " + to_string(k + 1) + " · " + to_string(old) + " 改为 " + to_string(f), [=] {
-                         p[roller].lostStatus("prob", 1);
-                         faces[k] = f;
-                         note("操控概率 · 效果骰 " + to_string(k + 1) + " 改为 " + to_string(f));
-                         completeRoll();
-                     }});
-            }
-        }
-        if (opts.size() > 1) {
-            ask(roller, "操控概率 · 效果骰", std::move(opts));
-            return;
-        }
-    }
+// 只让对当前骰子有效的操作进入窗口，不能重选进攻技能或继续外层结算。
+vector<Move> Game::effectMoves() {
+    vector<Move> out;
+    if (canPlay(actor))
+        for (int id : pile[actor].hand)
+            if ((id >= 5 && id <= 9) || (rollPhase() && editsDie(heroes[actor], id)))
+                cardOptions(id, out);
+    actions.clear();
+    witchActions(actor);
+    for (int k = 0; k < int(actions.size()); ++k)
+        out.push_back({-6, actions[k].first, k});
+    if (effectReroll && !passes && actor == roller)
+        out.push_back({-1, "重投未锁定骰子"});
+    out.push_back({0, passes ? "结束响应" : rollingCard ? "确认卡牌骰" : "确认效果骰"});
+    return out;
+}
+void Game::completeRoll() {
     auto done = std::move(rollDone);
     rollDone = nullptr;
+    effectName.clear();
+    effectReroll = false;
     effectDice = faces;
     effectRoller = roller;
-    faces = beforeRoll.faces;
+    faces = std::move(beforeRoll.faces);
     roller = beforeRoll.roller;
     actor = beforeRoll.actor;
     passes = beforeRoll.passes;
+    // 还原原骰池后才执行技能，回调可以继续发起下一次独立投掷。
     done(effectDice);
 }
 void Game::afterDamage(Task done) {
@@ -153,7 +159,7 @@ void Game::protectSideHitImpl(int target, int damage, int halves, int agileDie) 
                                 target, "agile",
                                 [=] {
                                     p[target].lostStatus("agile", 1);
-                                    rollFor(target, 1, [=](Cards result) {
+                                    rollFor(target, 1, "敏捷", [=](Cards result) {
                                         protectSideHitImpl(target, damage, halves + (result[0] <= 3),
                                                            result[0]);
                                     });
@@ -222,6 +228,8 @@ void Game::add(int i, string id, int amount) {
     const int before = countStatus(i, id);
     p[i].gotStatus(id, amount);
     int gained = countStatus(i, id) - before;
+    if (id == "bolt" && i == active)
+        exchange.incoming[1 - i].syncBolts(countStatus(i, id));
     if (gained > 0 && tokens.count(id))
         note(p[i].name + " 获得" + tokens.at(id).name + " ×" + to_string(gained));
 }
@@ -249,9 +257,7 @@ void Game::cardOptions(int id, vector<Move> &out) {
         cardMoves(out, id);
         return;
     }
-    if (rollingCard && !(rollingCard == 30 && editsDie(heroes[a], id)) && !isInstant(heroes[a], id))
-        return;
-    if (!bursts.empty() && !isInstant(heroes[a], id)) {
+    if (!rollDone && !bursts.empty() && !isInstant(heroes[a], id)) {
         if (!maintaining && phase >= Roll && phase <= Final && a != bursts.front() && burstTotal() &&
             id == 29 && p[a].cp >= cardInfo(heroes[a], id).cp &&
             ((heroes[a] == Thor && countStatus(a, "bolt") >= 2) ||
@@ -260,7 +266,7 @@ void Game::cardOptions(int id, vector<Move> &out) {
         return;
     }
     bool main =
-        !maintaining && bursts.empty() && !rollingCard && active == a && (phase == Main || phase == After);
+        !maintaining && bursts.empty() && !rollDone && active == a && (phase == Main || phase == After);
     if (canSell())
         out.push_back({id, p[a].cp == p[a].cp_max ? "出售  CP 已满" : "出售  +1 CP", -1});
     auto c = cardInfo(heroes[a], id);
@@ -268,7 +274,7 @@ void Game::cardOptions(int id, vector<Move> &out) {
         return;
     if (c.slot >= 0) {
         if ((main || (heroes[a] == Widow && phase >= Roll && phase <= Final)) &&
-            (!up(a, c.slot) || id > upgradeId(heroes[a], c.slot)))
+            canUpgrade(a, id))
             out.push_back({id, "升级"});
         return;
     }

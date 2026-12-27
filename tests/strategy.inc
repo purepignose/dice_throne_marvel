@@ -14,7 +14,7 @@ static int abilityScore(int h, const string &key, int sub) {
 
 static int choosePlay(const json &j, int hero, bool discardHammer = false) {
     const int active = j["active"], attacker = j["heroes"][active];
-    const bool offense = (j["phase"] == Roll || j["phase"] == Declare) && j["rolling"] == 0;
+    const bool offense = !j["effectRolling"] && (j["phase"] == Roll || j["phase"] == Declare);
     static Game probe;
     int original = -1;
     auto evaluate = [&](int index, int face) {

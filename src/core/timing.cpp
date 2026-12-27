@@ -22,12 +22,13 @@ bool Game::isInstant(int h, int id) {
     }
 }
 int Game::phaseOwner() const {
+    if (rollDone) return roller;
     if (!bursts.empty()) return bursts.front();
-    if (phase == Defense || rollingCard) return rollDone ? beforeRoll.roller : roller;
+    if (phase == Defense) return roller;
     return active;
 }
 bool Game::inReply() const {
-    return !replies.empty() && replies.back().burstCount == bursts.size() && phase != Over && !spinning &&
+    return !rollDone && !replies.empty() && replies.back().burstCount == bursts.size() && phase != Over && !spinning &&
            pending.empty() && !extraCard;
 }
 vector<Move> Game::interrupts() {
@@ -39,7 +40,7 @@ vector<Move> Game::interrupts() {
         out.erase(remove_if(out.begin(), out.end(), [](const Move &m) { return m.x == -1; }), out.end());
     }
     actions.clear();
-    if (!rollingCard && bursts.empty())
+    if (!rollDone && bursts.empty())
         specialActions(actor);
     for (int k = 0; k < int(actions.size()); ++k)
         out.push_back({-6, actions[k].first, k});
@@ -50,7 +51,7 @@ vector<Move> Game::interrupts() {
     return out;
 }
 bool Game::offerReply(const Move &m) {
-    if (ultimate || rollingCard || phase == Over || phase == Discard)
+    if (ultimate || rollDone || phase == Over || phase == Discard)
         return false;
     int owner = actor, seat = 1 - actor;
     // 当双方同时行动时，回合方的瞬时行动和状态优先。只有尚未开始的非瞬时行动允许对手插入。
@@ -202,7 +203,7 @@ void Game::protectUpkeep(int who, int damage, int halves, Task next) {
                                    who, "agile",
                                    [=] {
                                        p[who].lostStatus("agile", 1);
-                                       rollFor(who, 1, [=](Cards d) {
+                                       rollFor(who, 1, "敏捷", [=](Cards d) {
                                            protectUpkeep(who, damage, halves + (d[0] <= 3), next);
                                        });
                                    },

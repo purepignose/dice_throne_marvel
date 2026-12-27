@@ -128,11 +128,38 @@ struct Game {
                 return true;
         return false;
     }
+    bool canUpgrade(int i, int id) const {
+        int slot = cardInfo(heroes[i], id).slot;
+        for (int old : pile[i].upgrades)
+            if (old >= id && cardInfo(heroes[i], old).slot == slot)
+                return false;
+        return true;
+    }
+    // 被覆盖的升级仍在场上，面板和记录只展示每个技能最上方的牌。
+    Cards visibleUpgrades(int i) const {
+        Cards top;
+        std::set<int> seen;
+        const auto &stack = pile[i].upgrades;
+        for (auto it = stack.rbegin(); it != stack.rend(); ++it)
+            if (seen.insert(cardInfo(heroes[i], *it).slot).second)
+                top.insert(top.begin(), *it);
+        return top;
+    }
     int countStatus(int i, std::string id) { return p[i].getStatus(id); }
     void add(int i, std::string id, int amount = 1);
     void ask(int who, std::string title, std::vector<Option> options);
-    void rollFor(int i, int count, std::function<void(Cards)> done);
-    void completeRoll(bool allowChange = true);
+    void rollFor(int i, int count, std::string name, std::function<void(Cards)> done);
+    void rollFor(int i, int count, std::function<void(Cards)> done) {
+        rollFor(i, count, announcedSkill, std::move(done));
+    }
+    void completeRoll();
+    std::vector<Move> effectMoves();
+    bool rollPhase() const { return !maintaining && phase >= Roll && phase <= Final; }
+    bool diceOpen() const {
+        return rollDone || (bursts.empty() && (phase == Roll || phase == Declare || phase == Extra || phase == Defense));
+    }
+    std::string effectName;
+    bool effectReroll = false;
     void independent(int target, int damage, Task done = {});
     void afterDamage(Task done);
     std::deque<Task> continuations;
@@ -263,7 +290,7 @@ struct Game {
     std::mt19937 rng;
     int active = 0, actor = 0, turn = 1, rolls = 0, roller = 0, passes = 0;
     Phase phase = Main;
-    Cards faces, savedDice;
+    Cards faces;
     Cards resolvingCards[2];
     // 仅描述本次公开动作，动画不参与结算。
     int spinning = 0, played = 0, held = 0;
@@ -292,8 +319,8 @@ struct Game {
     void protectSideHitImpl(int target, int damage, int halves, int agileDie);
     std::string declared, announcedSkill;
     bool activated = false;
-    int rollingCard = 0, savedRoller = 0;
-    void finishCardRoll();
+    int rollingCard = 0;
+    void finishCardRoll(int seat, int id, const Cards &results);
     std::string skill, result;
     int burstDamage = 5, sub = 0, extraCard = 0, firstDie = -1, defRolls = 0;
     bool changed = false, ultimate = false;
@@ -317,7 +344,7 @@ struct Game {
     void stage(Phase next, int who);
     void nextTurn();
     void selectskill();
-    void startAttack(int amount, Kind kind = Kind::Normal);
+    void startAttack(int amount, Kind kind = Kind::Normal, bool charged = false);
     void resolve();
     bool finished();
     void advance();

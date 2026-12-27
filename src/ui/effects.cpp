@@ -116,7 +116,7 @@ void UI::observe() {
     }
     if (!prior.is_null() && !running && j["spin"] != 0)
         rollAt = now;
-    spinBits = j["effectDice"].empty() ? j["stopped"].get<int>() : 0;
+    spinBits = j["stopped"];
     running = j["spin"];
     for (int i = 0; i < int(j["dice"].size()); i++)
         if (spinBits & (1 << i)) {
@@ -198,15 +198,6 @@ void UI::feedbackLayer() {
     }
     signature();
     motion();
-    auto &result = link.state["effectDice"];
-    if (!running && !result.empty() && now - spinStart < 1.7f) {
-        int n = result.size();
-        float x = 431 - 34 * n;
-        box(x - 8, 253, 68 * n + 12, 99, theme.bg, theme.highlight, 2);
-        text("效果骰", 431, 269, 15, theme.highlight, true, 0, true);
-        for (int i = 0; i < n; i++)
-            pic(die(result[i], -2), x + 68 * i, 282, 62, 62);
-    }
     float time = now - playedAt;
     if (time < .85f && now - upgradeAt >= .85f) {
         float p = easeOut(time / .34f), end = unit((time - .55f) / .3f);
@@ -246,8 +237,10 @@ void UI::feedbackLayer() {
 
 void UI::token(const json &s, float x, float y, float size) {
     string id = str(s["id"]);
-    if (over(x, y, size, size) && catalog.contains(id))
+    if (over(x, y, size, size) && catalog.contains(id)) {
         hotStatus = id;
+        hotOwner = s.value("owner", -1);
+    }
     if (catalog.contains(id) && catalog[id].contains("icon"))
         pic(str(catalog[id]["icon"]), x, y, size, size);
     else {
@@ -256,6 +249,17 @@ void UI::token(const json &s, float x, float y, float size) {
         gem.setFillColor(theme.glow);
         screen.draw(gem);
         text("◆", x + size * .46f, y + size * .46f, int(size * .44f), theme.bg, true, 0, true);
+    }
+    if (id == "hammer" && s.contains("owner")) {
+        bool mine = s["owner"] == link.state["me"];
+        float w = size > 55 ? 30 : 22, right = x + size, bottom = y + size;
+        C tint = mine ? teal : rose;
+        box(right - w + 4, bottom - w + 5, w, w, theme.bg, tint, 1);
+        rawText(mine ? "我" : "敌", right - w / 2 + 4, bottom - w / 2 + 5, int(w * .72f), tint, true, w, true);
+        if (over(right - w + 4, bottom - w + 5, w, w)) {
+            hotStatus = id;
+            hotOwner = s["owner"];
+        }
     }
 }
 void UI::tray(int i, float x) {
@@ -306,11 +310,20 @@ void UI::trayFull(int i) {
         int y = 190 + (k - scroll) * 142;
         box(283, y, 874, 124, theme.panel);
         token(s, 303, y + 21, 79);
-        rawText(def.value("name", id), 408, y + 28, 23, ink, true, 500);
-        if (over(303, y + 12, 360, 36))
+        string title = def.value("name", id);
+        int owner = s.value("owner", -1);
+        if (owner >= 0)
+            title = string(owner == link.state["me"] ? "我方" : "对方") + "的" + title;
+        rawText(title, 408, y + 28, 23, ink, true, 500);
+        if (over(303, y + 12, 360, 36)) {
             hotStatus = id;
-        text(num(s["count"]) + (s["max"] > 0 ? " / " + num(s["max"]) : "") + " 层", 1005, y + 28, 20, teal,
-             true, 138);
+            hotOwner = owner;
+        }
+        if (owner >= 0)
+            rawText(owner == i ? "在手" : "已飞掷", 1005, y + 28, 20, owner == i ? teal : rose, true, 138);
+        else
+            text(num(s["count"]) + (s["max"] > 0 ? " / " + num(s["max"]) : "") + " 层", 1005, y + 28, 20, teal,
+                 true, 138);
         auto desc = def.value("description", string());
         auto u = sf::String::fromUtf8(desc.begin(), desc.end());
         for (int row = 0; row < 2 && row * 36 < int(u.getSize()); row++) {

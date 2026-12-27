@@ -164,7 +164,7 @@ void Game::trickRoll(int i, int change) {
                             if (it != queue.end())
                                 queue.erase(it);
                             p[i].lostStatus("trick", 1);
-                            rollFor(i, 1, [=](Cards v) {
+                            rollFor(i, 1, "诡计多端", [=](Cards v) {
                                 if (v[0] == 1 || v[0] == 6) {
                                     if (v[0] == 1)
                                         p[i].cp = max(0, p[i].cp - 1);

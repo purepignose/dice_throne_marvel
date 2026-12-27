@@ -25,6 +25,9 @@ static int stressFlow(int rounds, int start) {
                 if (g.spinning) {
                     if (g.actor != g.roller || moves.size() != 1 || moves[0].group != -5)
                         return fail("spin owner");
+                } else if (g.rollDone) {
+                    if (!g.extraCard && (moves.back().group != 0 || g.actor != (g.roller ^ g.passes)))
+                        return fail("effect roll priority");
                 } else if (!g.pending.empty()) {
                     ++decisions;
                     if (g.actor != g.pending.front().who || moves.size() != g.pending.front().options.size())
@@ -46,7 +49,7 @@ static int stressFlow(int rounds, int start) {
                     if (!other.at("moves").empty() || other.contains("cardBlocks") ||
                         own.at("moves").size() != moves.size()) return fail("private options");
                     for (auto key : {"players", "phase", "actor", "turn", "dice", "history", "log", "spin",
-                                     "question", "reply", "result"})
+                                     "question", "reply", "result", "effectRolling", "effectName", "effectReroll"})
                         if (own.at(key) != other.at(key)) return fail(string("snapshot mismatch ") + key);
                 }
                 // Mix ordinary play with unusual legal plays, including last-die rerolls, nested interrupts,
