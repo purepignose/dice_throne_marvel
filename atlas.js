@@ -1,0 +1,124 @@
+'use strict';
+// A read-only reader. Uses the same roster, skill bounds and card ids as the game.
+function setupAtlas(heroes){
+    const atlas=$('atlas'), detail=$('atlasDetail'), page=$('atlasPage'), content=$('detailPage');
+    const rail=$('atlasHeroes'), tabs=Array.from($('atlasTabs').children);
+    let hero=0, section=0;
+    const make=(tag,text)=>{
+        const el=document.createElement(tag);
+        if(text)el.textContent=text;
+        return el;
+    };
+    function button(name,action){
+        const el=make('button');
+        el.setAttribute('aria-label',name);
+        el.onclick=action;
+        return el;
+    }
+    function image(path,name){
+        const img=make('img');
+        img.alt=name;img.draggable=false;img.src=Arena.art[path][2];
+        return img;
+    }
+    function crop(path,name,[x,y,w,h]){
+        const frame=make('span'),img=image(path,name);
+        frame.className='crop';
+        const [width,height]=Arena.art[path];
+        frame.style.aspectRatio=(width*w)/(height*h);
+        Object.assign(img.style,{width:100/w+'%',height:100/h+'%',left:-100*x/w+'%',top:-100*y/h+'%'});
+        frame.append(img);
+        return frame;
+    }
+    function cardFace(book,card){
+        if(card.image)return crop(card.image,card.name,[0,0,1,1]);
+        const [w,h]=Arena.art[book.deck],rows=Math.round(h/(w/5*1.613));
+        const i=card.id-1;
+        return crop(book.deck,card.name,[i%5/5,Math.floor(i/5)/rows,1/5,1/rows]);
+    }
+    function expand(name,type,...items){
+        $('detailName').textContent=name;
+        $('compareUpgrade').hidden=true;
+        $('compareUpgrade').onclick=null;
+        content.className=type;
+        content.replaceChildren(...items);
+        detail.showModal();
+        content.scrollTop=0;
+    }
+    function skillInfo(book,skill,index){
+        const notes=make('div');
+        notes.append(make('b',skill.need));
+        for(const line of skill.effects)notes.append(make('p',line));
+        const original=crop(book.board,skill.name,skill.rect);
+        expand(skill.name,index===8?'ultimate':'skill',original,notes);
+        const upgrades=book.cards.filter(c=>c.slot===index);
+        if(!upgrades.length)return;
+        const toggle=$('compareUpgrade');
+        toggle.hidden=false;
+        toggle.textContent='对比升级';
+        toggle.onclick=()=>{
+            const show=content.className==='skill';
+            toggle.textContent=show?'技能说明':'对比升级';
+            content.className=show?'compare':'skill';
+            content.replaceChildren(original,...(show?upgrades.map(c=>cardFace(book,c)):[notes]));
+        };
+    }
+    function render(){
+        const [name,path,,,,book]=heroes[hero];
+        for(const node of [atlas,detail])node.style.setProperty('--accent','rgb('+book.accent.join(' ')+')');
+        $('atlasName').textContent=name;
+        $('atlasAlias').textContent=book.title;
+        Array.from(rail.children).forEach((b,i)=>b.setAttribute('aria-pressed',i===hero));
+        tabs.forEach((tab,i)=>tab.setAttribute('aria-pressed',i===section));
+        page.replaceChildren();
+        page.className=['panelView','guideView','deckView'][section];
+        if(section===0){
+            const panel=make('div');
+            panel.append(image(book.board,name+'人物面板'));
+            book.skills.forEach((skill,i)=>{
+                const b=button(skill.name,()=>skillInfo(book,skill,i));
+                const [x,y,w,h]=skill.rect;
+                Object.assign(b.style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'});
+                panel.append(b);
+            });
+            page.append(panel);
+        }else if(section===1){
+            for(const [file,label] of [[path,'人物与常见问题'],[book.reference,'状态与骰面']]){
+                const b=button(label,()=>expand(label,'guide',image(file,label)));
+                b.append(image(file,label),make('span',label));
+                page.append(b);
+            }
+        }else{
+            for(const card of book.cards){
+                const b=button(card.name,()=>expand(card.name,'single',cardFace(book,card)));
+                b.append(cardFace(book,card));
+                page.append(b);
+            }
+        }
+        page.scrollTop=0;
+    }
+    heroes.forEach(([name],i)=>{
+        const b=button(name,()=>{hero=i;render();});
+        b.append($('bots').children[i].querySelector('.portrait').cloneNode(),make('b',name));
+        rail.append(b);
+    });
+    tabs.forEach((tab,i)=>tab.onclick=()=>{section=i;render();});
+    $('openAtlas').onclick=()=>{render();atlas.showModal();rail.children[hero].focus();};
+    atlas.onkeydown=e=>{
+        if(e.altKey||e.metaKey||e.ctrlKey)return;
+        const dir={ArrowDown:1,ArrowUp:-1,ArrowLeft:-1,ArrowRight:1}[e.key];
+        if(!dir)return;
+        e.preventDefault();
+        const list=e.key==='ArrowLeft'||e.key==='ArrowRight'?tabs:rail.children;
+        const index=list===tabs?section:hero;
+        const next=list[(index+dir+list.length)%list.length];
+        next.focus();next.click();
+    };
+    for(const box of [atlas,detail]){
+        box.querySelector('.bookClose').onclick=()=>box.close();
+        box.onclick=e=>{
+            if(e.target!==box)return;
+            const r=box.getBoundingClientRect();
+            if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)box.close();
+        };
+    }
+}
