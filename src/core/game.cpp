@@ -608,9 +608,15 @@ json Game::view(int who) {
         j["replyCard"] = {{"seat",replies.back().owner},{"card",replies.back().intent.group}};
     if (revealedTo == who)
         j["intel"] = revealedHand;
+    if (!rollDone && !pending.empty()) {
+        const auto &d = pending.front();
+        if (d.shownBy >= 0) {
+            j["reveal"] = {{"seat", d.shownBy}, {"title", d.title}};
+            if (actor == who && d.who == who) j["reveal"]["shown"] = d.previewCards;
+        } else if (actor == who && d.who == who && !d.previewCards.empty())
+            j["choiceCards"] = d.previewCards;
+    }
     if (actor == who) {
-        if (!rollDone && !pending.empty() && pending.front().who == who && !pending.front().previewCards.empty())
-            j["choiceCards"] = pending.front().previewCards;
         vector<Strings> ready;
         set<int> usable;
         for (auto &m : moves()) {
@@ -629,6 +635,10 @@ json Game::view(int who) {
                 if (choice.diceMask && m.group == -6) {
                     option.push_back({{"diceMask", choice.diceMask}, {"targetFace", choice.targetFace},
                                       {"status", choice.spend}});
+                    if (choice.previewSeat >= 0) {
+                        option[4]["seat"] = choice.previewSeat;
+                        option[4]["skill"] = choice.skill;
+                    }
                 } else if (choice.diceMask) {
                     int value = 0;
                     for (int k = 0; k < int(effectDice.size()); ++k)

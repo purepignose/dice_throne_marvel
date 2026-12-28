@@ -76,15 +76,37 @@ void UI::pickEffectDice(const vector<int> &ids) {
     }
 }
 
-void UI::pickStatusDice(const vector<int> &ids) {
+void UI::pickStatusDice(const map<string, Cards> &groups) {
     auto &j = link.state;
     auto &moves = j["moves"];
     auto &dice = j["dice"];
     int n = dice.size();
     dialogPlate(268, 149, 904, 602);
-    token({{"id", diceStatus}}, 313, 189, 50);
-    rawText(str(catalog[diceStatus]["name"]), 379, 213, 30, theme.highlight, true, 450);
-    rawText("选择要改的骰子", 942, 213, 19, ink, true, 182);
+    bool defense = diceSource == "slot7";
+    bool inspectSkill = false;
+    if ((defense || diceSource == "prob") && groups.count("slot7") && groups.count("prob")) {
+        // Two different ways to spend the same token. A change of source
+        // must discard the old die and pending face, including single-face picks.
+        bool normalTab = button("操控概率", 312, 181, 226, 62, !defense, 23);
+        bool defenseTab = button("双重麻烦 II", 550, 181, 240, 62, defense, 23);
+        inspectSkill = over(550, 181, 240, 62);
+        if ((normalTab && defense) || (defenseTab && !defense)) {
+            defense = defenseTab;
+            diceSource = defense ? "slot7" : "prob";
+            chosenDie = preview = -1;
+        }
+    } else if (defense) {
+        glyph(Upgrade, 337, 213, 1.8f, theme.highlight);
+        rawText("双重麻烦 II", 379, 213, 30, theme.highlight, true);
+        inspectSkill = over(313, 182, 282, 60);
+    } else {
+        token({{"id", diceSource}}, 313, 189, 50);
+        rawText(str(catalog[diceSource]["name"]), 379, 213, 30, theme.highlight, true, 420);
+    }
+    const auto &ids = groups.at(diceSource);
+    string hint = defense ? "防御骰任意改点 · 仅限一次" :
+                  diceSource == "prob" ? "偶数 ±1 · 6 只能改为 5" : "选择要改的骰子";
+    rawText(hint, 971, 213, 19, ink, true, 304, true);
     box(316, 258, 808, 1, theme.edge);
     for (int k = 0; k < n; ++k) {
         bool valid = any_of(ids.begin(), ids.end(), [&](int i) { return moves[i][4]["diceMask"] == (1 << k); });
@@ -117,11 +139,12 @@ void UI::pickStatusDice(const vector<int> &ids) {
         if (button("确认修改", 862, 657, 260, 62, true, 22)) {
             action = preview;
             info = page = 0;
-            diceStatus.clear();
+            diceSource.clear();
             chosenDie = preview = -1;
         }
     } else {
         bevel(862, 657, 246, 62, 14, theme.edge, theme.bg);
         rawText("确认修改", 992, 688, 20, soft, true, 228, true);
     }
+    if (inspectSkill && !clicked) choicePreview(moves[groups.at("slot7").front()]);
 }

@@ -25,6 +25,8 @@ void UI::soundControl(float x, float y) {
 // 只使用客户端收到的公开信息和本人的合法操作，区分行动权与回合归属。
 string UI::prompt() {
     auto &j = link.state;
+    if (j.contains("reveal"))
+        return j["actor"] == j["me"] ? "对方已展示卡牌，查看后请点确定。" : "等待对方确认展示的卡牌";
     if (!running && j["question"] != "")
         return j["actor"] == j["me"] ? str(j["question"]) : "等待对方完成选择";
     bool mine = j["actor"] == j["me"], active = j["active"] == j["me"];
@@ -258,7 +260,7 @@ void UI::phaseHeader() {
     // Keep the action and timing visible. Expand instructions on demand.
     bool help = over(881,185,524,77);
     string brief;
-    if (help) brief=prompt();
+    if (help || j.contains("reveal")) brief=prompt();
     else if (can && j["question"]!="") brief=str(j["question"]);
     else if (can && j["players"][me]["bound"]==true) brief="深红系带 · 禁止出牌";
     else if (can && j["extra"]!=0) brief="继续改骰";

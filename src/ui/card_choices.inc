@@ -157,8 +157,8 @@ void UI::pickCard(const CardMenu &menu) {
     if (menu.reveal) {
         glyph(Lock, 1047, 752, 1.1f, soft);
         rawText("仅你可见", 1074, 752, 20, soft, true);
-        rawText(alternate == menu.other[0] ? "展示这组牌，然后从牌库检索升级牌。" :
-                alternate >= 0 ? "保密并自己决定这组牌的顺序。" : "展示后，对方可以在对局记录中看到这组牌。",
+        rawText(alternate >= 0 && alternate != menu.other.front() ? "保密并自己决定这组牌的顺序。" :
+                "对方确认牌顶后，你可以检索并展示 1 张升级牌。",
                 182, 752, 19, ink, false, 700);
         return;
     }
@@ -200,5 +200,64 @@ void UI::pickCard(const CardMenu &menu) {
         else hint = primary;
         if (alternate >= 0 || pickedCard < 0) text(hint, 182, 752, 19, alternate >= 0 ? ink : soft, true, 694);
         else rawText(hint, 182, 752, 20, gold, true, 694);
+    }
+}
+
+// A live reveal and its history entry use the same immutable card faces.
+// Only the live viewer can submit the acknowledgement.
+void UI::revealPanel(const json &data, int confirm) {
+    int seat = data["seat"], h = heroOf(seat);
+    const auto &shown = data["shown"];
+    const int total = shown.size(), limit = max(0, (total - 1) / 5);
+    const bool live = confirm >= 0;
+    const auto &owner = battleTheme(h);
+    const float width = total <= 1 ? 650 : total == 2 ? 824 : 1168;
+    const float x = 720 - width / 2, right = x + width - 36;
+    dialogPlate(x, 83, width, 738);
+    gradient(x+1, 86, width-2, 100, mixColor(theme.panel,owner.glow,.2f), theme.panel);
+    box(x+35, 108, 64, 64, owner.highlight);
+    art(h, x+37, 110, 60, 60, Portrait::Face, 255);
+    rawText(string(seat == link.state["me"] ? "我方 · " : "对方 · ") + heroName[h],
+            x+118, 117, 17, owner.highlight, true, width-362);
+    text(str(data["title"]), x+118, 155, 28, ink, true, width-286);
+    if (limit) {
+        int target = page + cardWheel;
+        if (page && button("<", right-176, 117, 46, 44)) --target;
+        if (page < limit && button(">", right-46, 117, 46, 44)) ++target;
+        page = clamp(target, 0, limit);
+        rawText(to_string(page+1)+" / "+to_string(limit+1), right-88, 139, 19, ink, true, 76, true);
+    } else {
+        page = 0;
+        glyph(Hand, right-78, 140, 1.24f, owner.highlight);
+        rawText(to_string(total)+" 张", right-47, 140, 21, ink, true, 50);
+    }
+    cardWheel = 0;
+    box(x+35, 192, width-70, 1, theme.edge);
+    box(x+35, 716, width-70, 1, theme.edge);
+    int start = page*5, count = min(total-start,5);
+    if (!count) {
+        rawText("没有手牌",720,454,29,soft,true,340,true);
+    } else {
+        float w = min(300.f, floor((width - 52) / count) - 20);
+        auto center = [&](int i) { return 720 + (i - (count-1)*.5f)*(w+20); };
+        int hot = -1;
+        for (int i=0; i<count; ++i)
+            if (over(center(i)-w/2, 454-w*.807f, w, w*1.614f)) hot = i;
+        auto draw = [&](int i) {
+            bool focus = i == hot;
+            float size = focus ? 313 : w, height = round(size*1.613f);
+            float left = round(clamp(center(i)-size/2, x+18, right+18-size));
+            float top = 454 - floor(height/2);
+            box(left-4,top+5,size+9,height+3,C(1,3,10,178));
+            if (focus) box(left-6,top-6,size+12,height+12,opacityOf(owner.glow,105));
+            pic(card(shown[start+i],seat),left,top,size,height);
+            box(left-2,top-2,size+4,height+4,C::Transparent,focus ? owner.highlight : theme.edge,focus ? 3 : 1);
+        };
+        for (int i=0; i<count; ++i) if (i != hot) draw(i);
+        if (hot >= 0) draw(hot);
+    }
+    if (button(live ? "确定" : "返回记录", 566, 737, 308, 59, true, 23)) {
+        if (live) choiceSelected(confirm);
+        else dismiss();
     }
 }

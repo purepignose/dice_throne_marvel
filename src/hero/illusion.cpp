@@ -89,10 +89,9 @@ void Game::illusion(int a) {
                                       hit.cancel("幻象");
                                       flags[a]["illusionDone"] = 1;
                                   }
-                                  note("幻象揭晓 · " + string(illusionResult == 0   ? "防止一半"
-                                                              : illusionResult == 1 ? "攻击者获得诡计多端"
-                                                                                    : "防止全部"));
-                                  ask(1 - a, "幻象揭晓", {{"继续结算", [] {}}});
+                                  string result = illusionResult == 0 ? "防止一半" :
+                                                  illusionResult == 1 ? "攻击者获得诡计多端" : "防止全部";
+                                  ask(1 - a, "幻象揭晓", {{"确定", [=] { note("幻象揭晓 · " + result); }}});
                               };
                               vector<Option> picks;
                               for (int k = 0; k < 3; k++)

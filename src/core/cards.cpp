@@ -118,10 +118,13 @@ void Game::cardMoves(vector<Move> &out, int id) {
     } else
         add();
 }
-void Game::edit(int id, int x, int y) {
+void Game::edit(int id, int x, int y, const string &source) {
+    int before = faces[x];
     faces[x] = y;
     if (!y)
         spinning = 1 << x;
+    else if (!source.empty())
+        note(source + " · 骰 " + to_string(x + 1) + "   " + to_string(before) + " → " + to_string(y));
     else
         note("骰 " + to_string(x + 1) + " 变为 " + to_string(faces[x]));
     if (!rollDone && phase == Declare)

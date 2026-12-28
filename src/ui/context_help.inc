@@ -232,6 +232,7 @@ void UI::choicePreview(const json &move) {
     if (move.size() > 4 && move[4].contains("skill")) {
         seat = move[4]["seat"];
         slot = slotFor(str(move[4]["skill"]));
+        if (move[4].contains("targetFace")) title = title.substr(0, title.find(" · "));
     } else {
         id = move.size()>4 && move[4].contains("card") ? move[4]["card"].get<int>() : namedCard(title);
         if (id) title = cardInfo(heroOf(), id).name;
@@ -302,7 +303,7 @@ void UI::choiceHelp(const json &m,float top,float bottom) {
         help=label.find("放顶")!=string::npos ? "放在牌库顶，下次抽牌时优先抽到。" : "放在牌库底，其余新牌留在手中。";
     } else if (starts("隐蔽行动 · 是否公开")) {
         key="covert";
-        help=label.rfind("展示",0)==0 ? "向对方展示这些牌，然后在牌库中检索升级牌。" : "不向对方展示，自己决定这些牌放回牌顶的顺序。";
+        help=label.rfind("展示",0)==0 ? "对方确认牌顶后，检索并展示 1 张升级牌。" : "不向对方展示，自己决定这些牌放回牌顶的顺序。";
     } else if (starts("阻止对方获得")) {
         help=label=="允许获得" ? "保留手牌，允许对方获得该状态。" : "弃置这张牌，阻止对方获得该状态。不会发动卡牌效果。";
     } else if (starts("对方准备花费")) {

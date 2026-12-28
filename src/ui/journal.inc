@@ -69,11 +69,11 @@ void UI::journal() {
         string line = str(log[k]);
         bool hit = meta && j["history"][k].size() > 3 && j["history"][k][3].contains("before");
         auto has = [&](string term) { return line.find(term) != string::npos; };
-        string tag = hit ? "结算" : has("宣告") ? "技能" : has("打出") || has("施放") || has("准备 ") ? "出牌" :
+        string tag = hit ? "结算" : has("展示") ? "展示" : has("宣告") ? "技能" : has("打出") || has("施放") || has("准备 ") ? "出牌" :
                      has("出售") || has("收入") ? "资源" : has("获得") || has("消耗") ? "状态" :
                      has("投掷") || has("掷出") || has("骰") ? "投骰" : has("伤害") ? "攻击" : "流程";
         C tint = hit ? rose : tag == "技能" || tag == "攻击" ? theme.highlight :
-                 tag == "出牌" || tag == "状态" || tag == "资源" ? teal : soft;
+                 tag == "出牌" || tag == "展示" || tag == "状态" || tag == "资源" ? teal : soft;
         C row = k == focusRow ? mixColor(theme.panel,tint,.18f)
                               : mixColor(paper,theme.panel,k%2 ? .76f : .26f);
         box(112, y, 1216, 46, row);
@@ -94,8 +94,9 @@ void UI::journal() {
             if (!who.empty() && line.find(who) == 0)
                 line.replace(0, who.size(), i == j["me"] ? "我方  " : "对方  ");
         }
-        if (meta && !hit) inspectEvent(k,112,y,1216,46);
-        text(line, 470, y + 23, 20, ink, hit || tag == "技能" || tag == "出牌", hit ? 608 : 790);
+        bool inspectable = meta && !hit && inspectEvent(k,112,y,1216,46);
+        text(line, 470, y + 23, 20, ink, hit || tag == "技能" || tag == "出牌" || tag == "展示",
+             hit ? 608 : inspectable ? 782 : 790);
         if (hit) {
             auto &d = j["history"][k][3];
             rawText("HP   " + num(d["before"]) + " → " + num(d["after"]), 1102, y + 23, 19,

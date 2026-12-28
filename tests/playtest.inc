@@ -129,7 +129,7 @@ int main(int argc, char **argv) try {
                 if (m[i][0] != -6 && m[i][0] != -7) continue;
                 int row = choices;
                 if (m[i].size() > 4 && m[i][4].contains("targetFace")) {
-                    auto result = groups.emplace(str(m[i][4]["status"]), row);
+                    auto result = groups.emplace(UI::dieEditSource(m[i]), row);
                     row = result.first->second;
                     if (result.second) ++choices;
                 } else ++choices;
@@ -140,19 +140,24 @@ int main(int argc, char **argv) try {
             if (u.info != 11) {
                 x = 425;
                 y = 515;
+            } else if (j.contains("reveal")) {
+                x = 720;
+                y = 766;
             } else if (g == -7 && choice.size() > 4 && choice[4].contains("diceMask")) {
                 int n = j["effectDice"].size(), bits = choice[4]["diceMask"];
                 for (int i = 0; i < n; ++i)
                     if (bits & (1 << i)) frame(720 + (2*i-n+1)*(n > 3 ? 195 : 213)/2, 448);
                 x = 992;
                 y = 620;
-            } else if (!u.diceStatus.empty() && choice.size() > 4 && choice[4].contains("targetFace")) {
+            } else if (!u.diceSource.empty() && choice.size() > 4 && choice[4].contains("targetFace")) {
+                if (u.diceSource != UI::dieEditSource(choice))
+                    frame(UI::dieEditSource(choice) == "prob" ? 420 : 670, 213);
                 int bits = choice[4]["diceMask"], n = j["dice"].size(), count = 0, pos = 0;
                 for (int i = 0; i < n; ++i)
                     if (bits & (1 << i)) frame(720 + (2*i-n+1)*153/2, 358);
                 for (int i = 0; i < int(m.size()); ++i) {
                     if (m[i].size() < 5 || !m[i][4].contains("targetFace") ||
-                        m[i][4]["status"] != u.diceStatus || m[i][4]["diceMask"] != bits) continue;
+                        UI::dieEditSource(m[i]) != u.diceSource || m[i][4]["diceMask"] != bits) continue;
                     if (i == best) pos = count;
                     ++count;
                 }

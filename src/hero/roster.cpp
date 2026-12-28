@@ -8,6 +8,29 @@ void Game::ask(int who, string title, vector<Option> options) {
     pending.push_front({who, title, std::move(options)});
     actor = who;
 }
+// 查看者确认之前，只保留本次展示的快照。记录、拿牌和洗牌都在确认后执行。
+void Game::showToOpponent(int owner, Cards cards, string title, Task next, bool hand) {
+    int viewer = 1 - owner;
+    ask(viewer, title, {{"确定", [=] {
+        json entry = {{"seat", owner}, {"title", title}};
+        string line = p[owner].name + "  " + title;
+        if (hand) {
+            // 双棍突击的手牌只在本回合对侦察者可见，不能放进双方共享的记录。
+            revealedTo = viewer;
+            revealedHand = cards;
+            entry["scouted"] = true;
+            line += "  " + to_string(cards.size()) + " 张";
+        } else {
+            entry["shown"] = cards;
+            for (int id : cards) line += "  " + cardInfo(heroes[owner], id).name;
+        }
+        note(line);
+        history.front().push_back(std::move(entry));
+        if (next) next();
+    }}});
+    pending.front().shownBy = owner;
+    pending.front().previewCards = std::move(cards);
+}
 void Game::resume() {
     auto &attack = exchange.incoming[1 - active];
     if (attack.boltBonus >= 0)

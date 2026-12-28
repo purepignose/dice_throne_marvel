@@ -464,7 +464,7 @@ void UI::table() {
                 auto &row=j["history"][k];
                 if (row[0]!=j["turn"] || row[1]!=j["phase"]) break;
                 if (row.size()>3) {
-                    if (row[3].contains("card") || row[3].contains("skill")) second=k;
+                    if (row[3].contains("card") || row[3].contains("skill") || row[3].contains("shown")) second=k;
                     break;
                 }
             }
@@ -508,7 +508,7 @@ void UI::table() {
     bool pendingChoice = mine && j["question"] != "" && !spinning &&
                          any_of(moves.begin(), moves.end(), [](const json &m) { return m[0] == -7; });
     if (pendingChoice && pass < 0) {
-        if (button("继续选择", 1150, 565, 248, 56, true)) {
+        if (button(j.contains("reveal") ? "查看展示" : "继续选择", 1150, 565, 248, 56, true)) {
             info = 11;
             page = 0;
         }
@@ -584,14 +584,17 @@ void UI::dismiss() {
     // 每次只收起最上层，保留下层列表的位置和已经提交的对局操作。
     if (leaving)
         leaving = false;
-    else if (selected) {
+    else if (info == 7 && !reviewedReveal.empty()) {
+        reviewedReveal = nullptr;
+        page = cardWheel = 0;
+    } else if (selected) {
         selected = page = 0;
         chosenDie = preview = -1;
     } else {
         if (info == 11) {
             pickedCard = -1;
             otherPage = cardWheel = 0;
-            diceStatus.clear();
+            diceSource.clear();
             chosenDie = preview = -1;
         }
         info = info == 10 ? originInfo : 0;
@@ -633,6 +636,10 @@ void UI::modalContent() {
             link.close();
             leaving = false;
         }
+        return;
+    }
+    if (info == 7 && !reviewedReveal.empty()) {
+        revealPanel(reviewedReveal, -1);
         return;
     }
     if (!selected && info >= 3 && info <= 7) {
@@ -762,7 +769,7 @@ void UI::modalContent() {
             if (selected == 10)
                 text("可保护任一玩家，最多防止 6 点。终极伤害不能防止。", 680, y + 96, 18, soft, false, 646);
             if (j["question"] != "" && j["actor"] == seat && !j["moves"].empty() && j["moves"][0][0] == -7 &&
-                button("继续选择", 680, y + 132, 244, 56, true)) {
+                button(j.contains("reveal") ? "查看展示" : "继续选择", 680, y + 132, 244, 56, true)) {
                 info = 11;
                 selected = page = 0;
             }
@@ -896,9 +903,10 @@ void UI::tick(float time) {
         last = link.rev;
         drag = swapFrom = suggestion = -1;
         pickedDice.clear();
+        reviewedReveal = nullptr;
         pickedCard = -1;
         otherPage = cardWheel = 0;
-        diceStatus.clear();
+        diceSource.clear();
         if (!link.state.is_null() && link.state.value("question", string()).find("幻象 · 从左") == 0)
             for (int i = 0; i < 3; ++i)
                 illusionOrder[i] = i;
@@ -1044,8 +1052,11 @@ void UI::key(sf::Event e) {
                 addr = s;
         }
     }
-    if (e.type == sf::Event::MouseWheelScrolled && info == 11 && !selected && !leaving)
+    if (e.type == sf::Event::MouseWheelScrolled && !selected && !leaving &&
+        (info == 11 || (info == 7 && !reviewedReveal.empty()))) {
         cardWheel = e.mouseWheelScroll.delta < 0 ? 1 : -1;
+        return;
+    }
     if (e.type == sf::Event::MouseWheelScrolled && info == 2 && zoom)
         cardScroll = clamp(cardScroll - int(e.mouseWheelScroll.delta * 177), 0, 1278);
     if (e.type == sf::Event::MouseWheelScrolled && (info == 8 || info == 9)) {

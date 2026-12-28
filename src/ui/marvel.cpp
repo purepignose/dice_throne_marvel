@@ -161,17 +161,26 @@ int UI::choiceShift(int count) const {
 #include "dice_choices.inc"
 #include "card_choices.inc"
 
+string UI::dieEditSource(const json &move) {
+    const auto &meta = move[4];
+    return meta.contains("skill") ? str(meta["skill"]) : str(meta["status"]);
+}
+
 string UI::choiceLabel(int id) const {
     auto &m = link.state["moves"][id];
-    if (m[0] == -6 && m.size() > 4 && m[4].contains("targetFace"))
-        return tokens.at(str(m[4]["status"])).name + " · 选择骰子";
+    if (m[0] == -6 && m.size() > 4 && m[4].contains("targetFace")) {
+        string source = dieEditSource(m);
+        if (source == "slot7") return "双重麻烦 II · 防御骰任选";
+        if (source == "prob") return "操控概率 · 偶数 ±1";
+        return tokens.at(source).name + " · 选择骰子";
+    }
     return str(m[1]);
 }
 
 void UI::choiceSelected(int id) {
     const auto &m = link.state["moves"][id];
     if (m[0] == -6 && m.size() > 4 && m[4].contains("targetFace")) {
-        diceStatus = str(m[4]["status"]);
+        diceSource = dieEditSource(m);
         chosenDie = preview = -1;
     } else {
         action = id;
@@ -188,22 +197,28 @@ void UI::decisions() {
         auto &m = moves[i];
         if (m[0] != -6 && m[0] != -7) continue;
         if (m[0] == -6 && m.size() > 4 && m[4].contains("targetFace")) {
-            auto &group = edits[str(m[4]["status"])];
+            auto &group = edits[dieEditSource(m)];
             group.push_back(i);
             if (group.size() > 1) continue;
         }
         ids.push_back(i);
     }
     if (ids.empty()) { info = page = 0; return; }
+    if (j.contains("reveal") && j["reveal"].contains("shown")) {
+        revealPanel(j["reveal"], ids.front());
+        return;
+    }
     if (!j["effectDice"].empty() && all_of(ids.begin(), ids.end(), [&](int i) {
             return moves[i][0] == -7 && moves[i].size() > 4 && moves[i][4].contains("diceMask");
         })) {
         pickEffectDice(ids);
         return;
     }
-    if (ids.size() == 1 && !edits.empty()) diceStatus = edits.begin()->first;
-    if (edits.count(diceStatus)) {
-        pickStatusDice(edits.at(diceStatus));
+    if (ids.size() == 1 && !edits.empty()) diceSource = edits.begin()->first;
+    if (ids.size() == 2 && edits.count("prob") && edits.count("slot7") && diceSource.empty())
+        diceSource = "prob";
+    if (edits.count(diceSource)) {
+        pickStatusDice(edits);
         return;
     }
     auto cards = cardMenu(ids);
@@ -252,7 +267,7 @@ void UI::decisions() {
         }
         if (j["illusion"] == -1 && moves.size() == 4 && button("随机翻一张", 577, 722, 286, 46))
             action = 3;
-        if (j["illusion"] != -1 && button("继续结算", 577, 660, 286, 56, true)) {
+        if (j["illusion"] != -1 && button("确定", 577, 660, 286, 56, true)) {
             action = 0;
             info = 0;
         }

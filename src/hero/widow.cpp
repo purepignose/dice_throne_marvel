@@ -19,7 +19,7 @@ const bool initWidow = [] {
                    {"双棍突击", "寡妇护手", "潜入", "侵入", "复仇", "格斗", "红房子训练", "破坏", "寡妇之怒"},
                    3};
     tokens["covert"] = {
-        "隐蔽行动", "主要阶段每回合一次，免费放置手牌升级或查看牌库顶三张。", Widow, 3, 11, false, false};
+        "隐蔽行动", "主要阶段每回合一次，免费放置手牌升级或查看牌顶 3 张。若没有升级牌，可展示这组牌，检索并展示 1 张升级牌，加入手牌后洗牌。否则自行重排。", Widow, 3, 11, false, false};
     tokens["agile"] = {"敏捷", "受到伤害时掷 1–3，防止一半伤害，向上取整。", Widow, 2, 5};
     tokens["bomb1"] = {"定时炸弹 01", "维护掷 6 拆除，否则受到独立 4 点伤害。", Widow, 2, 27};
     tokens["bomb2"] = {"定时炸弹 02", "维护掷 6 拆除，否则翻至 01。", Widow, 2, 26};
@@ -74,9 +74,8 @@ void Game::install(int i, int id, bool playedCard) {
         if (playedCard)
             flags[i]["upgrades"]++;
         if (playedCard && id == 19) {
-            revealedTo = i;
-            revealedHand = pile[1 - i].hand;
-            note("双棍突击 · 在对局记录查看对手手牌");
+            actor = phaseOwner();
+            showToOpponent(1 - i, pile[1 - i].hand, "双棍突击 II · 展示手牌", {}, true);
         }
     }
     pile[i].upgrades.insert(id);
@@ -93,19 +92,23 @@ void Game::findUpgrade(int i, bool put, int n, Task done) {
         if (cardInfo(heroes[i], id).slot >= 0) {
             string title = cardInfo(heroes[i], id).name;
             opts.push_back({title, [=] {
-                                auto &b = pile[i];
-                                b.deck.erase(find(b.deck.begin(), b.deck.end(), id));
-                                if (put)
-                                    install(i, id, false);
-                                else
-                                    b.hand.push_back(id);
-                                note(p[i].name + " 检索 " + title);
-                                if (n > 1)
-                                    findUpgrade(i, put, n - 1, done);
-                                else
-                                    finish();
+                                auto take = [=] {
+                                    auto &b = pile[i];
+                                    b.deck.erase(find(b.deck.begin(), b.deck.end(), id));
+                                    if (put) {
+                                        install(i, id, false);
+                                        note(p[i].name + " 检索 " + title);
+                                    } else
+                                        b.hand.push_back(id);
+                                    if (n > 1)
+                                        findUpgrade(i, put, n - 1, done);
+                                    else
+                                        finish();
+                                };
+                                if (put) take();
+                                else showToOpponent(i, {id}, "隐蔽行动 · 展示升级牌", take);
                             }});
-            opts.back().showCard(id, put ? "放置升级牌" : "加入手牌");
+            opts.back().showCard(id, put ? "放置升级牌" : "展示并拿取");
         }
     if (opts.empty()) {
         finish();
@@ -136,31 +139,34 @@ void Game::orderDeck(int i, Cards top, Task done) {
 }
 void Game::intel(int i, bool search) {
     auto &b = pile[i];
-    Cards top;
-    int found = 0;
+    Cards top, upgrades;
+    bool found = false;
     for (int n = search ? 3 : 5; n > 0 && !b.deck.empty(); --n) {
         int id = b.deck.back();
         b.deck.pop_back();
         bool upgrade = cardInfo(heroes[i], id).slot >= 0;
-        found += upgrade;
-        if (!search && upgrade) {
-            b.hand.push_back(id);
-            note("获得 " + cardInfo(heroes[i], id).name);
-        } else
+        found |= upgrade;
+        if (!search && upgrade)
+            upgrades.push_back(id);
+        else
             top.push_back(id);
     }
-    if (search && !found && !top.empty()) {
-        string names;
-        for (int id : top)
-            names += cardInfo(heroes[i], id).name + " ";
+    if (!upgrades.empty()) {
+        showToOpponent(i, upgrades, "诡诈 · 展示升级牌", [=] {
+            auto &hand = pile[i].hand;
+            hand.insert(hand.end(), upgrades.begin(), upgrades.end());
+            orderDeck(i, top);
+        });
+    } else if (search && !found && !top.empty()) {
         // 选择标题会发给双方，牌面只在选择方的视图里预览。
         ask(i, "隐蔽行动 · 是否公开牌顶并检索？",
             {{"展示并检索",
               [=] {
-                  note("展示牌顶  " + names);
-                  auto &deck = pile[i].deck;
-                  deck.insert(deck.end(), top.rbegin(), top.rend());
-                  findUpgrade(i, false);
+                  showToOpponent(i, top, "隐蔽行动 · 展示牌顶", [=] {
+                      auto &deck = pile[i].deck;
+                      deck.insert(deck.end(), top.rbegin(), top.rend());
+                      findUpgrade(i, false);
+                  });
               }},
              {"不展示，重排牌顶", [=] { orderDeck(i, top); }}});
         pending.front().previewCards = top;

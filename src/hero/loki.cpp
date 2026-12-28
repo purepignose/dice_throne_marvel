@@ -238,11 +238,12 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
         for (int c : pile[a].deck)
             if (cardInfo(Loki, c).cp <= 2) {
                 opts.push_back({cardInfo(Loki, c).name, [=] {
-                                    auto &b = pile[a];
-                                    b.deck.erase(find(b.deck.begin(), b.deck.end(), c));
-                                    b.hand.push_back(c);
-                                    note("展示 " + cardInfo(Loki, c).name);
-                                    shuffle(b.deck.begin(), b.deck.end(), rng);
+                                    showToOpponent(a, {c}, "食言 · 展示检索牌", [=] {
+                                        auto &b = pile[a];
+                                        b.deck.erase(find(b.deck.begin(), b.deck.end(), c));
+                                        b.hand.push_back(c);
+                                        shuffle(b.deck.begin(), b.deck.end(), rng);
+                                    });
                                 }});
                 opts.back().showCard(c, "展示并拿取");
             }

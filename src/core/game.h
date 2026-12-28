@@ -125,7 +125,8 @@ struct Game {
         int who;
         std::string title;
         std::vector<Option> options;
-        Cards previewCards; // 仅选择方可看的整组牌，如隐蔽行动查看的牌顶。
+        Cards previewCards; // 只发给当前查看者。展示时按出示方的英雄读取牌面。
+        int shownBy = -1;
     };
     std::deque<Decision> pending;
     std::vector<Option> actions;
@@ -158,6 +159,7 @@ struct Game {
     int countStatus(int i, std::string id) { return p[i].getStatus(id); }
     void add(int i, std::string id, int amount = 1);
     void ask(int who, std::string title, std::vector<Option> options);
+    void showToOpponent(int owner, Cards cards, std::string title, Task next, bool hand = false);
     void rollFor(int i, int count, std::string name, std::function<void(Cards)> done);
     void rollFor(int i, int count, std::function<void(Cards)> done) {
         rollFor(i, count, announcedSkill, std::move(done));
@@ -367,7 +369,7 @@ struct Game {
     bool canSell() const;
     void cardMoves(std::vector<Move> &out, int id);
     void play(Move m);
-    void edit(int id, int x, int y);
+    void edit(int id, int x, int y, const std::string &source = {});
     bool act(int who, int index, int mask = 0);
     json view(int who);
 };

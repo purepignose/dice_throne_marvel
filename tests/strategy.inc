@@ -76,7 +76,8 @@ static int choosePlay(const json &j, int hero, bool discardHammer = false) {
             int power = abilityScore(hero, str(m[i][4]), m[i][5]);
             v = power >= 15 ? 125 : power <= 3 ? 56 : 65 + power;
         }
-        bool probability = g == -6 && s.find("操控概率 · 骰 ") == 0;
+        bool probability = g == -6 && m[i].size() > 4 && m[i][4].contains("targetFace") &&
+                           m[i][4]["status"] == "prob";
         if (probability || (g > 0 && editsDie(hero, g) && m[i][2] != -1 && j["extra"] == 0)) {
             v = 0;
             if (offense) {

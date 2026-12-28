@@ -336,10 +336,19 @@ bool UI::inspectEvent(int k,float x,float y,float w,float h) {
     auto &j=link.state;
     if (!j.contains("history") || j["history"].size()!=j["log"].size()) return false;
     auto &row=j["history"][k];
-    if (row.size()<4 || (!row[3].contains("card") && !row[3].contains("skill"))) return false;
+    if (row.size()<4) return false;
+    const auto &entry = row[3];
+    bool scout = entry.contains("scouted") && j.contains("intel") &&
+                 row[0] == j["turn"] && entry["seat"] != j["me"];
+    if (!entry.contains("card") && !entry.contains("skill") && !entry.contains("shown") && !scout) return false;
     bool hot=over(x,y,w,h);
     if(hot) {
-        publicPeek=row[3];
+        publicPeek=entry;
+        if (scout) publicPeek["shown"] = j["intel"];
+        if (clicked && info == 7 && publicPeek.contains("shown")) {
+            reviewedReveal = publicPeek;
+            page = cardWheel = 0;
+        }
         box(x,y,w,h,opacityOf(theme.glow,36),theme.glow,1);
     }
     glyph(Expand,x+w-22,y+h/2,.72f,hot?theme.highlight:soft);
@@ -351,6 +360,24 @@ void UI::eventPreview(bool journal) {
     int seat=publicPeek["seat"];
     if(seat<0 || seat>1) return;
     int h=heroOf(seat), slot=-1, id=publicPeek.value("card",0);
+    if (publicPeek.contains("shown")) {
+        const auto &shown = publicPeek["shown"];
+        if (shown.size() == 1) id = shown[0];
+        else {
+            hotStatus.clear();
+            int n = min(5, int(shown.size()));
+            float w = max(440, 152*n+20), x = (journal ? 720 : 435) - w/2;
+            float y = journal ? (mouse.y < 452 ? mouse.y+36 : mouse.y-345) : 232;
+            box(x+6,y+8,w,302,C(0,0,0,169));
+            box(x,y,w,302,theme.bg,theme.highlight,2);
+            rawText(str(publicPeek["title"]), x+18, y+28, 21, ink, true, w-168);
+            rawText(journal ? "点击查看" : to_string(shown.size())+" 张", x+w-82,y+28,17,teal,true,122,true);
+            if (!n) rawText("没有手牌",x+w/2,y+157,24,soft,true,300,true);
+            for (int i=0; i<n; ++i)
+                pic(card(shown[i], seat), x+w/2+(i-(n-1)*.5f)*152-70, y+57, 140, 226);
+            return;
+        }
+    }
     string title;
     if (publicPeek.contains("skill")) {
         slot=slotFor(str(publicPeek["skill"]));

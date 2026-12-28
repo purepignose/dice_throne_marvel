@@ -23,10 +23,11 @@ struct UI {
     int illusionOrder[3] = {0, 1, 2};
     void arrangeIllusions(bool recommend);
     Cards pickedDice;
-    std::string diceStatus;
+    std::string diceSource;
     bool choiceDie(int face, int art, float cx, float cy, int size, bool picked, bool enabled);
     void pickEffectDice(const std::vector<int> &ids);
-    void pickStatusDice(const std::vector<int> &ids);
+    static std::string dieEditSource(const json &move);
+    void pickStatusDice(const std::map<std::string, Cards> &groups);
     void choiceSelected(int id);
     std::string choiceLabel(int id) const;
     int chosenDie = -1, preview = -1;
@@ -77,7 +78,8 @@ struct UI {
     void feedbackLayer();
     void impactPreview(const json &m, float x, float y, float width);
     void journal();
-    json publicPeek;
+    json publicPeek, reviewedReveal;
+    void revealPanel(const json &data, int confirm);
     bool inspectEvent(int index, float x, float y, float w, float h);
     void eventPreview(bool journal);
     void defensePreview(const json &option);

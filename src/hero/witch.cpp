@@ -21,7 +21,7 @@ const bool initWitch = [] {
                    5};
     tokens["twist"] = {"扭曲现实", "下次进攻投掷开始时移除，换用一颗女巫骰。点数照常，只有女巫能使用其符号。",
                        Witch, 1, 24};
-    tokens["prob"] = {"操控概率", "将一颗己方偶数骰调整 1 点，不能从 6 改到 1。", Witch, 2, 22};
+    tokens["prob"] = {"操控概率", "花费 1 枚，将自己的 2 或 4 增减 1 点，6 只能改为 5。", Witch, 2, 22};
     tokens["magic"] = {"终极魔法", "主要阶段选择场上英雄的正面状态或施加扭曲现实，每回合限一次。", Witch, 1,
                        8};
     tokens["blast"] = {"爆裂", "攻击时按持有的正负面状态数量加伤，单次最多 3，每回合最多两次。", Witch, 3,
@@ -39,22 +39,35 @@ bool negative(string id) {
 } // namespace
 void Game::witchActions(int a) {
     if (a == roller && countStatus(a, "prob") && diceOpen()) {
-        bool any =
-            !rollDone && phase == Defense && heroes[a] == Witch && up(a, 7) && !flags[a]["witchDef"];
-        for (int k = 0; k < int(faces.size()); k++)
-            for (int n = 1; n <= 6; n++) {
-                bool normal = faces[k] % 2 == 0 && abs(n - faces[k]) == 1;
-                if (!normal && (!any || n == faces[k]))
-                    continue;
-                offerCost("prob", 1, "操控概率 · 骰 " + to_string(k + 1) + " 改为 " + to_string(n), [=] {
-                    if (!normal)
-                        flags[a]["witchDef"] = 1;
-                    p[a].lostStatus("prob", 1);
-                    edit(0, k, n);
-                });
-                actions.back().diceMask = 1 << k;
-                actions.back().targetFace = n;
+        // 双重麻烦 II 花费相同的标记，但有独立的目标和次数。
+        // 例如 4 → 5 两种来源都可以选，只有选择升级技能才会用掉它的机会。
+        auto offerEdit = [&](int k, int n, bool defense) {
+            string source = defense ? cardInfo(Witch, 26).name : tokens.at("prob").name;
+            auto &opt = offerCost("prob", 1, source + " · 骰 " + to_string(k + 1) + " 改为 " + to_string(n), [=] {
+                if (defense) flags[a]["witchDef"] = 1;
+                p[a].lostStatus("prob", 1);
+                edit(0, k, n, p[a].name + "  " + source);
+                if (defense)
+                    history.front().push_back({{"seat", a}, {"skill", "slot7"}, {"up", visibleUpgrades(a)},
+                                               {"title", source}});
+            });
+            opt.diceMask = 1 << k;
+            opt.targetFace = n;
+            if (defense) {
+                opt.previewSeat = a;
+                opt.skill = "slot7";
             }
+        };
+        for (int k = 0; k < int(faces.size()); ++k) {
+            int face = faces[k];
+            if (face != 2 && face != 4 && face != 6) continue;
+            offerEdit(k, face - 1, false);
+            if (face < 6) offerEdit(k, face + 1, false);
+        }
+        if (!rollDone && phase == Defense && heroes[a] == Witch && up(a, 7) && !flags[a]["witchDef"])
+            for (int k = 0; k < int(faces.size()); ++k)
+                for (int n = 1; n <= 6; ++n)
+                    if (n != faces[k]) offerEdit(k, n, true);
     }
     if (rollDone || active != a || !bursts.empty())
         return;

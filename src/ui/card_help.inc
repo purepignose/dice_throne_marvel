@@ -88,7 +88,7 @@ static CardGuide cardGuide(int h, int id) {
         break;
     case Widow:
         switch (id) {
-        case 27: return {main, "查看自己牌库顶五张，取得升级牌，重排其余牌。"};
+        case 27: return {main, "查看牌顶 5 张，展示其中所有升级牌。对手确认后拿取升级牌，重排其余牌。"};
         case 28: return {main, "放置炸弹，已升级至少四项技能时还有额外效果。"};
         case 29: return {protect, "本次敏捷投出 5 或 6 后，防止我方剩余伤害。"};
         case 30: return {attack, "按本回合升级次数强化攻击。"};
@@ -125,7 +125,7 @@ static CardGuide cardGuide(int h, int id) {
         case 29: return {attack, "投四颗骰子，按结果强化攻击并分配诡计多端。"};
         case 30: return {attack, "本回合先使用「欺天诳地」可获得更高的伤害加成。"};
         case 31: return {quick, "选择一名持有诡计多端的玩家，移除一枚并投骰。"};
-        case 32: return {main, "从牌库中检索一张费用不超过 2 CP 的牌。"};
+        case 32: return {main, "检索并展示 1 张费用不超过 2 CP 的牌，对手确认后加入手牌并洗牌。"};
         case 33: return {main, rollOne};
         }
         break;

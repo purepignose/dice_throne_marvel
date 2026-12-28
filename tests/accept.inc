@@ -129,12 +129,30 @@ void acceptHero(int h) {
         go(-7);
         go(-7);
         assert(g.pile[0].deck.size() == 3);
+        g.pile[0].deck = {20, 1, 2, 3};
+        int before = g.eventNumber;
+        auto held = g.pile[0].hand;
+        g.intel(0, true);
+        assert(!g.view(1).contains("choiceCards"));
+        go(-7, 0);
+        assert(g.actor == 1 && g.view(1)["reveal"]["shown"] == json({3, 2, 1}));
+        assert(!g.act(0, 0) && g.eventNumber == before && g.view(0)["moves"].empty());
+        go(-7);
+        assert(g.actor == 0 && g.eventNumber == before + 1 && g.history.front()[3]["shown"] == json({3, 2, 1}));
+        go(-7);
+        assert(g.actor == 1 && g.view(1)["reveal"]["shown"] == json({20}));
+        assert(g.pile[0].hand == held && g.eventNumber == before + 1);
+        go(-7);
+        assert(g.actor == 0 && g.pile[0].hand.back() == 20 && g.eventNumber == before + 2);
         g.exchange.incoming[0] = {17, Kind::Normal, true};
         g.exchange.incoming[0].halves = 2;
         assert(g.exchange.incoming[0].total() == 0);
         g.pile[0].hand = {19};
         g.phase = Roll;
         go(19, 0);
+        assert(g.actor == 0 && g.view(0)["reveal"]["shown"] == g.pile[1].hand);
+        assert(!g.view(0).contains("intel") && !g.view(1)["reveal"].contains("shown"));
+        go(-7);
         assert(g.view(0).contains("intel") && !g.view(1).contains("intel"));
         auto snapshot = g.view(0)["intel"];
         g.draw(1, 1);
@@ -194,6 +212,37 @@ void acceptHero(int h) {
         assert(countMoves(-6) == 3);
         go(-6);
         assert(g.faces[1] == 1);
+        // 两种改法都消耗一枚操控概率，只有双重麻烦 II 可选奇数且本次防御限用一次。
+        Game w(Panther, Witch, 321);
+        w.active = 0;
+        w.pile[0].hand.clear();
+        w.pile[1].hand.clear();
+        w.pile[1].upgrades.insert(26);
+        w.beginDefense(1);
+        w.defRolls = 0;
+        w.faces = {1, 2, 3, 4, 6};
+        w.add(1, "prob", 2);
+        auto changes = w.view(1)["moves"];
+        set<pair<int, int>> normal;
+        int special = 0, oneToSix = -1;
+        for (int i = 0; i < int(changes.size()); ++i) {
+            if (changes[i][0] != -6) continue;
+            auto &meta = changes[i][4];
+            if (!meta.contains("skill"))
+                normal.emplace(meta["diceMask"].get<int>(), meta["targetFace"].get<int>());
+            else {
+                assert(meta["skill"] == "slot7" && meta["seat"] == 1);
+                ++special;
+                if (meta["diceMask"] == 1 && meta["targetFace"] == 6) oneToSix = i;
+            }
+        }
+        assert((normal == set<pair<int, int>>{{2, 1}, {2, 3}, {8, 3}, {8, 5}, {16, 5}}));
+        assert(special == 25 && oneToSix >= 0 && w.act(1, oneToSix));
+        assert(w.faces[0] == 6 && w.countStatus(1, "prob") == 1);
+        changes = w.view(1)["moves"];
+        for (auto &m : changes)
+            if (m[0] == -6) assert(!m[4].contains("skill"));
+        assert(w.act(1, option(w, -6)) && w.faces[0] == 5 && !w.countStatus(1, "prob"));
         g.add(0, "blast", 2);
         g.add(0, "magic");
         g.startAttack(5);
@@ -229,8 +278,11 @@ void acceptHero(int h) {
             g.illusion(0);
             go(-7, 0);
             go(-7, 0);
+            int events = g.eventNumber;
             go(-7, 0);
+            assert(g.eventNumber == events);
             go(-7);
+            assert(g.eventNumber == events + 1 && g.log.front().find("幻象揭晓") == 0);
         }
         assert(g.exchange.incoming[0].total() == 0);
         g.seal(0, 1);
