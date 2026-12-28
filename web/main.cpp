@@ -14,7 +14,25 @@ EMSCRIPTEN_KEEPALIVE const char* roster_info(){
             const auto &f=fighters[h];
             std::string path=h==Panther ? root+"skills/introduce.png"
                                         : "assets/marvel/"+folder[h]+"/portrait.png";
-            list.push_back({heroName[h],path,f.x,f.y,f.side});
+            const std::string art="assets/marvel/"+folder[h]+"/art/";
+            const auto accent=battleTheme(h).glow;
+            json book={{"title",f.title},{"accent",{int(accent.r),int(accent.g),int(accent.b)}},
+                       {"board",h==Panther ? root+"main.png" : art+"board.png"},
+                       {"reference",h==Panther ? root+"skills/skills.png" : art+"reference.png"}};
+            for(int slot=0;slot<9;++slot){
+                const auto &base=tilesBP[slot];
+                auto rect=areaFor(slot,0,0,1,1);
+                auto help=h==Panther ? AbilityHelp{base.need,base.base} : abilityHelp(h,slot,1);
+                book["skills"].push_back({{"name",h==Panther ? std::string(base.name) : kits[h].names.at(slot)},
+                    {"rect",{rect.left,rect.top,rect.width,rect.height}},{"need",help.need},{"effects",help.effects}});
+            }
+            if(h!=Panther) book["deck"]=art+"deck.png";
+            for(int id=19;id<=(h==Panther ? 33 : 18+int(kits[h].cards.size()));++id){
+                auto def=cardInfo(h,id);
+                book["cards"].push_back({{"id",id},{"name",def.name},{"slot",def.slot},
+                    {"image",h==Panther ? root+bpCard(id) : std::string()}});
+            }
+            list.push_back({heroName[h],path,f.x,f.y,f.side,std::move(book)});
         }
         return list.dump();
     }();

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="assets/charactors/black_panther/dice/6.webp"><title>王权骰铸漫威版</title>
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
 <main id="lobby">
@@ -20,10 +20,35 @@
         <button id="local"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h12v10h-3M3 9h12v11H3z"/></svg>同机双窗口</button>
         <button id="solo"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-1a8 6 0 0 1 16 0v1"/></svg>单人练习</button>
       </div>
+      <button id="openAtlas">英雄图鉴 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg></button>
     </fieldset>
     <p id="status" role="status">正在载入游戏引擎…</p>
   </section>
 </main>
+<dialog id="atlas" aria-labelledby="atlasTitle">
+  <aside>
+    <h2 id="atlasTitle">英雄图鉴</h2>
+    <div id="atlasHeroes" role="group" aria-label="切换英雄"></div>
+  </aside>
+  <div class="atlasBody">
+    <div class="atlasHead">
+      <div aria-live="polite"><strong id="atlasName"></strong><small id="atlasAlias"></small></div>
+      <div id="atlasTabs" role="group" aria-label="资料分类">
+        <button>人物面板</button><button>角色介绍</button><button>专属卡牌</button>
+      </div>
+      <button class="bookClose" aria-label="关闭图鉴" title="关闭图鉴 (Esc)">×</button>
+    </div>
+    <div id="atlasPage"></div>
+  </div>
+</dialog>
+<dialog id="atlasDetail" aria-labelledby="detailName">
+  <div class="atlasHead">
+    <strong id="detailName"></strong>
+    <button id="compareUpgrade" hidden>对比升级</button>
+    <button class="bookClose" aria-label="返回图鉴" title="返回图鉴 (Esc)">×</button>
+  </div>
+  <div id="detailPage"></div>
+</dialog>
 <dialog id="dialog" aria-labelledby="title" aria-describedby="hint">
  <button id="cancel" aria-label="关闭">×</button>
  <h2 id="title"></h2><p id="hint"></p>
@@ -51,5 +76,5 @@
   <button id="exit" aria-label="退出" title="退出"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-2-8h12m-5-5 5 5-5 5"/></svg></button>
  </div>
 </section>
-<script src="render.js?v=12"></script><script src="vendor/peerjs.min.js"></script><script src="rooms.js?v=11"></script><script src="app.js?v=17"></script>
+<script src="render.js?v=12"></script><script src="vendor/peerjs.min.js"></script><script src="rooms.js?v=11"></script><script src="atlas.js?v=1"></script><script src="app.js?v=18"></script>
 </body></html>

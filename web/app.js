@@ -25,6 +25,7 @@ function buildRoster(){
         label.append(input,portrait,title);
         $('bots').append(label);
     });
+    setupAtlas(heroes);
 }
 function teardown(){
     generation++;
@@ -281,15 +282,16 @@ dialog.onclick=e=>{
     const r=dialog.getBoundingClientRect();
     if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 };
-var Module={locateFile:file=>file+'?v=17'};
+var Module={locateFile:file=>file+'?v=18'};
 const engine=new Promise((resolve,reject)=>{
     Module.onRuntimeInitialized=resolve;
     Module.onAbort=reject;
-    const script=document.createElement('script');script.src='game.js?v=17';script.onerror=reject;
+    const script=document.createElement('script');script.src='game.js?v=18';script.onerror=reject;
     document.body.append(script);
 });
 function followInvite(){
     if(playing || $('modes').disabled || !/^#room=\d{8}$/.test(location.hash))return;
+    $('atlasDetail').close();$('atlas').close();
     const code=location.hash.slice(6);
     history.replaceState(null,'',location.pathname+location.search);
     openRoom(false,code);
