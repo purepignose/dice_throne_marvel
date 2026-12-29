@@ -10,7 +10,7 @@ async function until(fn){
     throw Error('Timeout: '+fn.toString());
 }
 (async()=>{
-    const browser=await chromium.launch({channel:'chrome',headless:true});
+    const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
     const errors=[];
     function monitor(page){
         page.on('pageerror',e=>{errors.push(String(e));console.error(e.message);});
@@ -84,8 +84,14 @@ async function until(fn){
         const pages=[host,guest];
         await Promise.all(pages.map(p=>p.waitForSelector('canvas')));
         await until(async()=>!!(await state(guest))?.selecting);
-        const roster=process.env.REVERSE?[2,7]:[7,2];
-        await Promise.all(pages.map((p,i)=>click(p,160+160*roster[i],650)));
+        const roster=process.env.ROSTER?process.env.ROSTER.split(',').map(Number):process.env.REVERSE?[2,7]:[7,2];
+        assert(roster.length===2 && roster.every(id=>Number.isInteger(id) && id>=0 && id<16));
+        const selectHeroes=()=>Promise.all(pages.map(async(p,i)=>{
+            await click(p,roster[i]<8?578:735,39);
+            await delay(150);
+            await click(p,160+160*(roster[i]%8),650);
+        }));
+        await selectHeroes();
         await until(async()=>(await state(guest)).cursor.join()===roster.join());
         await delay(350);await snap(host,'duel');
         await Promise.all(pages.map(p=>p.keyboard.press('Enter')));
@@ -127,7 +133,7 @@ async function until(fn){
         await until(async()=>!(await state(host)).spin && !(await state(guest)).spin);
         await delay(900);j=await check();
         assert(j.dice.length===5 && j.dice.every(n=>n>=1&&n<=6));
-        for(const [i,p] of pages.entries())await snap(p,roster[i]===7?'loki':'doctor');
+        for(const [i,p] of pages.entries())await snap(p,'seat-'+roster[i]);
         console.log('WebRTC: both seats agree after manual stop',j.dice);
         await click(pages[j.actor],933,308);
         await click(pages[j.actor],990,590);
@@ -180,6 +186,8 @@ async function until(fn){
                         else if(j.illusion!==-1)click(720,690);
                         else click(400,firstChoiceY??260);
                     }else if(has(-2))click(952,436);
+                    else if(has(-1) && j.singleReroll)click(935,309);
+                    else if(j.moves.some(m=>m[0]===-1 && m[3]>0)){click(935,309);click(990,594);}
                     else if(has(-1))click(990,594);
                     else if(has(0))click(1270,594);
                     else if(j.phase===8){
@@ -223,7 +231,7 @@ async function until(fn){
                     }
                     await delay(240);await snap(guest,'rematch-select');
                     roster.splice(0,2,0,5);
-                    await Promise.all(pages.map((p,i)=>click(p,160+160*roster[i],650)));
+                    await selectHeroes();
                     await until(async()=>(await state(guest)).cursor.join()===roster.join());
                     await delay(150);await Promise.all(pages.map(p=>p.keyboard.press('Enter')));
                     await until(async()=>!!(await state(guest)).heroes);
@@ -288,11 +296,14 @@ async function until(fn){
         await Promise.all([first.close(),second.close()]);
         console.log('Same-browser: two windows in game, reload returns both to a usable lobby');
         if(process.env.ALL_HEROES){
-            for(let i=0;i<8;i++){
+            for(let i=0;i<16;i++){
                 const p=await load();
-                await p.click('#solo');await p.locator('#bots input').nth((i+1)%8).check();
+                await p.click('#solo');
+                if(i>=8)await p.click('#botSeries1');
+                await p.getByRole('radio').nth((i+1)%8).check();
                 await p.click('#next');await p.waitForSelector('canvas');
-                await delay(150);await click(p,160+i*160,665);
+                await delay(150);if(i>=8){await click(p,735,39);await delay(150);}
+                await click(p,160+(i%8)*160,665);
                 await until(async()=>(await state(p)).cursor[0]===i);
                 await p.keyboard.press('Enter');
                 await until(async()=>!!(await state(p)).heroes);
@@ -305,7 +316,7 @@ async function until(fn){
                 assert(await p.locator('canvas').isVisible());
                 await p.close();
             }
-            console.log('Eight solo selections, panel switches and guides passed');
+            console.log('Sixteen solo selections, panel switches and guides passed');
         }
         assert.deepEqual(errors,[]);
     }finally{console.log('Browser errors:',errors);await browser.close();}

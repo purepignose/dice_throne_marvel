@@ -13,8 +13,8 @@ EMSCRIPTEN_KEEPALIVE const char* roster_info(){
         for(int h=0;h<Link::rosterSize;++h){
             const auto &f=fighters[h];
             std::string path=h==Panther ? root+"skills/introduce.png"
-                                        : "assets/marvel/"+folder[h]+"/portrait.png";
-            const std::string art="assets/marvel/"+folder[h]+"/art/";
+                                        : "assets/"+heroPath(h)+"portrait.png";
+            const std::string art="assets/"+heroPath(h)+"art/";
             const auto accent=battleTheme(h).glow;
             json book={{"title",f.title},{"accent",{int(accent.r),int(accent.g),int(accent.b)}},
                        {"board",h==Panther ? root+"main.png" : art+"board.png"},
@@ -29,7 +29,7 @@ EMSCRIPTEN_KEEPALIVE const char* roster_info(){
             if(h!=Panther) book["deck"]=art+"deck.png";
             for(int id=19;id<=(h==Panther ? 33 : 18+int(kits[h].cards.size()));++id){
                 auto def=cardInfo(h,id);
-                book["cards"].push_back({{"id",id},{"name",def.name},{"slot",def.slot},
+                book["cards"].push_back({{"id",id},{"cell",cardCell(h,id)},{"name",def.name},{"slot",def.slot},
                     {"image",h==Panther ? root+bpCard(id) : std::string()}});
             }
             list.push_back({heroName[h],path,f.x,f.y,f.side,std::move(book)});
@@ -52,7 +52,7 @@ EMSCRIPTEN_KEEPALIVE void begin_match(int mode,int bot) {
     room.host=mode!=1;
     room.solo=mode==2;
     if(room.solo){
-        room.cursor[1]=std::clamp(bot,0,7);
+        room.cursor[1]=std::clamp(bot,0,Link::rosterSize-1);
         room.locked[1]=true;
     }
     ui=std::make_unique<UI>(surface,room);

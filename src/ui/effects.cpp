@@ -321,6 +321,7 @@ void UI::trayFull(int i) {
         box(283, y, 874, 124, theme.panel);
         token(s, 303, y + 21, 79);
         string title = def.value("name", id);
+        if (s.contains("ready")) title += "    本回合可用于加伤 "+num(s["ready"])+" 枚";
         int owner = s.value("owner", -1);
         if (owner >= 0)
             title = string(owner == link.state["me"] ? "我方" : "对方") + "的" + title;

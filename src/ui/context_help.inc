@@ -17,6 +17,16 @@ void UI::text(string s, float x, float y, int size, C color, bool strong, float 
             if (!found)
                 break;
             pos = best + found->first.size();
+            if (found->second == "chi" && best >= 3 && s.compare(best - 3, 3, "大") == 0) continue;
+            if (found->second == "shadow" &&
+                (s.compare(best, 9, "暗影步") == 0 || s.compare(best, 9, "暗影贼") == 0 || s.compare(best, 9, "暗影币") == 0 ||
+                 s.compare(best, 12, "暗影操控") == 0 || s.compare(best, 12, "暗影之舞") == 0 ||
+                 s.compare(best, 12, "暗影防御") == 0 || s.compare(best, 12, "暗影刺杀") == 0))
+                continue;
+            if (found->second == "target" && (s.find("骰锁定") != string::npos || s.find("已锁定") != string::npos ||
+                s.find("锁定骰") != string::npos ||
+                s.find("锁定并") != string::npos || s.find("锁定后") != string::npos ||
+                s.find("锁定的骰") != string::npos || s.find("锁定重投") != string::npos)) continue;
             if ((found->second == "stealth" && s.compare(best, 12, "隐形突袭") == 0) ||
                 (found->second == "combo" && best >= 3 && s.compare(best - 3, 3, "连") == 0) ||
                 (found->second == "light" && s.compare(best, 12, "光辉闪耀") == 0))
@@ -89,7 +99,8 @@ void UI::statusHint() {
                                   (owner == seat ? "在手" : "已飞掷") + "    ";
                 } else
                     counts += string(seat == me ? "我方 " : "对方 ") + num(item["count"]) +
-                              (item["max"] > 0 ? " / " + num(item["max"]) : "") + "    ";
+                              (item["max"] > 0 ? " / " + num(item["max"]) : "") +
+                              (item.contains("ready") ? " · 可加伤 "+num(item["ready"]) : "") + "    ";
             }
     if (selected == 1 || selected == 2 || selected == 4 || selected == 7) {
         int k = 0;
@@ -172,8 +183,8 @@ bool UI::targetButton(const json &move, float x, float y) {
                 hotStatus = ids[k];
         }
     } else {
-        string id = key >= 2000 ? "trick" : key >= 1000 ? "seal" : key == 0 ? energy : key == 1 ? suit :
-                    key - 2 < int(tokens.size()) && key >= 2 ? next(tokens.begin(), key - 2)->first : "";
+        string id = move.size() > 4 && move[4].contains("targetStatus")
+                        ? str(move[4]["targetStatus"]) : statusTarget(key);
         if (!catalog.contains(id))
             return false;
         pic(str(catalog[id]["icon"]), x + 59, y + 7, 45, 45);

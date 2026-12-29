@@ -3,7 +3,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
 (async()=>{
-    const browser=await chromium.launch({channel:'chrome',headless:true});
+    const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true});
     try {
         const errors=[];
         async function load(){
@@ -247,8 +247,9 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
                                    tray:[mark('foresight',2,3),mark('again',1,1),mark('trick',1,2)]});
         Object.assign(j.players[1],{name:'挑战者 · 洛基',hit:0,cp:4,cards:4,up:[],used:[],book:[],
                                    tray:[mark('illusion',2,2),mark('bands',1,1)]});
-        await show('',0,[[4,'出售  +1 CP',-1,0],[4,'房主 · 即视感',0,2],[4,'房主 · 预感',0,14,{forecast:[[1,'cp',4,3],[0,'foresight',2,1]]}],
-                         [4,'房主 · 诡计多端',0,2001],[4,'挑战者 · 深红系带',1,4],
+        await show('',0,[[4,'出售  +1 CP',-1,0],[4,'房主 · 即视感',0,2,{targetStatus:'again'}],
+                         [4,'房主 · 预感',0,14,{targetStatus:'foresight',forecast:[[1,'cp',4,3],[0,'foresight',2,1]]}],
+                         [4,'房主 · 诡计多端',0,2001,{targetStatus:'trick'}],[4,'挑战者 · 深红系带',1,4,{targetStatus:'bands'}],
                          [27,'打出',0,0],[0,'进入投掷',0,0]]);
         await p.waitForTimeout(640);
         await hover(855,642);await snap('table-loki');
@@ -298,7 +299,10 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await close();
         const statuses = ['again','agile','bands','beam','blast','bolt','bomb1','bomb2','break','combo',
             'covert','flare','foresight','hammer','illusion','light','magic','prob','seal','stealth',
-            'trick','twist','web','kinetic_energy','vibranium_suit'];
+            'trick','twist','web','kinetic_energy','vibranium_suit',
+            'concussion','stun','blind','entangle','evade','target','fire','burn','knockdown',
+            'shadow','sneak','poison','parry','critical','guard','accuracy','blessing','chi','purify',
+            'delayedPoison','smoke','ninjutsu','seed','sapling','dryad','vines','well'];
         for(let start=0;start<statuses.length;start+=3){
             j.players[1].tray=statuses.slice(start,start+3).map(id=>mark(id,1,2));
             await show('',0,[[0,'进入投掷',0,0]]);
@@ -306,7 +310,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
             assert(await seen('我方 1 / 2    '));
         }
         assert.equal((await packets()).length,28);
-        console.log('25 status textures, tray, removal, base and upgraded seal targets and card previews passed');
+        console.log(statuses.length,'status textures, tray, removal, base and upgraded seal targets and card previews passed');
         Object.assign(j,{heroes:[2,7],phase:6,active:0,actor:1,hand:[10,7,28],dice:[],passes:1,
             log:[j.players[1].name+'  普通伤害   2 点',j.players[1].name+'打出 下次一定',
                  '攻击伤害 8  可防御',j.players[0].name+'宣告 秘术雷击','进攻投掷   4  4  4  5  6',
@@ -379,6 +383,30 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         assert.equal((await packets()).length,sentBeforeHover);
         console.log('Defence choices, upgraded skill, interrupt card, original skill and historical previews passed');
         const savedDesk=structuredClone(j);
+        // Two identical faces must still select the intended positions. The
+        // host supplies the allowed subsets for the upgraded Ninja defence.
+        Object.assign(j,{heroes:[7,14],phase:5,active:0,actor:1,roller:1,dice:[1,1,6],passes:0,
+                         hand:[],effectRolling:false,announcement:'嘲弄',defenseRerollLimit:2});
+        Object.assign(j.players[1],{up:[26],name:'挑战者 · 忍者',cards:0});
+        await show('',0,[...[1,2,3,4,5,6].map(x=>[-1,'重投所选',x,2]),[0,'确认防御',0,0]]);
+        await tap(930,315);await tap(1034,315);
+        assert.equal((await packets()).length,sentBeforeHover);
+        await hover(1360,645);assert(await seen('我方   ·   可重投至多 2 颗防御骰'));
+        await snap('ninja-reroll');await tap(981,590);
+        delete j.defenseRerollLimit;
+        assert.equal((await packets()).at(-1),2);
+        // The tax is an ability on a single die. Selection alone must not pay.
+        Object.assign(j,{heroes:[7,12],phase:0,active:1,dice:[2,4],effectRolling:true,effectName:'神佑'});
+        Object.assign(j.players[1],{up:[],name:'挑战者 · 圣骑士',cp:2});
+        await show('',0,[...[0,1].map(k=>[-6,'教会税',k,0,{diceMask:1<<k,seat:1,skill:'slot0',
+            targetFace:0,status:'cp',forecast:[[1,'cp',2,1]]}]),[0,'确认效果骰',0,0]]);
+        await tap(425,516);await tap(797,355);await hover(990,685);
+        assert(await seen('花费 1 CP 重投选中的骰子'));
+        assert.equal((await packets()).length,sentBeforeHover+1);
+        await snap('paladin-tax');await tap(990,685);
+        assert.equal((await packets()).at(-1),1);
+        Object.assign(j,structuredClone(savedDesk));
+        const beforeEffects=(await packets()).length;
         Object.assign(j,{heroes:[0,0],phase:2,active:1,actor:1,roller:1,hand:[13],passes:0,
             skill:'slot6',announcement:'奥丁之力',dice:[2,4,5,6,1],effectRolling:true,effectReroll:true,
             effectName:'奥丁之力 II',rolls:1,log:['挑战者 · 雷神掷出  2 4 5 6 1'],history:[[1,2,1]]});
@@ -395,7 +423,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         assert(await seen('效果骰判定') && await seen('奥丁之力 II'));
         for(const i of [0,2,4])await tap(930+i*104,315);
         await hover(1422,600);await snap('effect-lock');
-        assert.equal((await packets()).length,sentBeforeHover);
+        assert.equal((await packets()).length,beforeEffects);
         await tap(981,590);
         assert.deepEqual(await p.evaluate(()=>sent.at(-1).slice(2)),[0,21]);
         Object.assign(j,{phase:4,active:0,roller:0,effectReroll:false,passes:1,effectName:'破防',
@@ -407,7 +435,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await tap(930,315);
         assert(await seen('骰 1    从 2 改为'));
         await tap(736,616);
-        assert.equal((await packets()).length,sentBeforeHover+1);
+        assert.equal((await packets()).length,beforeEffects+1);
         await tap(1140,758);
         assert.equal((await packets()).at(-1),0);
         Object.assign(j,{effectName:'彩虹桥',phase:0,skill:'',announcement:'',effectCard:{seat:0,card:34}});
@@ -442,11 +470,12 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         Object.assign(j,savedDesk);
         console.log('Effect roll ownership, held-dice packet, instant edit, confirmation and card source passed');
         j.heroes=[2,7];j.players[1].name='挑战者 · 洛基';j.players[0].up=[];
-        const ultimates=['为了阿斯加德','寡妇之怒','全知之眼','毒液冲击波','瓦坎达万岁！','汝命休矣','双星冲击','崇高使命'];
-        for(let h=0;h<8;h++){
-            j.heroes[0]=h;j.announcement=ultimates[h];j.activated=false;
+        const roster=await p.evaluate(()=>JSON.parse(Module.ccall('roster_info','string',[],[])));
+        assert.equal(roster.length,16);
+        for(let h=0;h<roster.length;h++){
+            j.heroes[0]=h;j.announcement=roster[h][5].skills[8].name;j.activated=false;
             j.phase=4;j.players[1].cards=3;j.players[1].hp=23;
-            j.players[0].name='房主 · '+['雷神','黑寡妇','奇异博士','蜘蛛侠','黑豹','绯红女巫','惊奇队长','洛基'][h];
+            j.players[0].name='房主 · '+roster[h][0];
             await show('',0);j.activated=true;j.ultimate=true;
             await show('',0);await p.waitForTimeout(380);
             await snap('ultimate-'+h);
@@ -463,13 +492,13 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         assert(await seen('胜利') && !(await seen('伤害明细')));
         j.players[0].hp=7;j.players[1].hp=0;
         await show('',0,[]);await hover(500,160);assert(await seen('落败'));
-        for(let h=0;h<8;h++){
+        for(let h=0;h<roster.length;h++){
             j.heroes[0]=h;
             await show('',0,[]);await hover(500,160);
             await expectScene(h);
             await snap('winner-'+h);
         }
-        console.log('Hand ownership and all eight victory scenes passed');
+        console.log('Hand ownership and',roster.length,'victory scenes passed');
         j.heroes[0]=2;j.players[0].hp=0;
         await show('',0,[]);await hover(500,160);assert(await seen('平局'));
         await p.evaluate(()=>receive('bye'));

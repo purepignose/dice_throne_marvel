@@ -28,7 +28,15 @@ const BattleTheme &battleTheme(int hero) {
         {{13,12,25}, {28,25,47}, {72,64,98}, {171,133,255}, {255,211,106}}, // Panther
         {{28,7,22}, {57,17,42}, {125,48,84}, {255,78,143}, {255,178,214}},  // Witch
         {{27,15,9}, {57,32,21}, {129,76,38}, {255,139,60}, {255,224,118}},  // Captain
-        {{6,21,15}, {14,46,33}, {47,102,71}, {79,220,134}, {234,218,113}}   // Loki
+        {{6,21,15}, {14,46,33}, {47,102,71}, {79,220,134}, {234,218,113}},  // Loki
+        {{29,11,8}, {59,25,17}, {136,70,36}, {255,119,55}, {255,218,117}}, // Barbarian
+        {{7,17,31}, {18,38,58}, {51,95,135}, {102,207,254}, {215,242,255}}, // MoonElf
+        {{32,8,11}, {62,23,22}, {151,56,33}, {255,88,42}, {255,230,91}}, // Pyromancer
+        {{13,10,26}, {34,23,53}, {94,62,134}, {187,113,255}, {172,250,96}}, // ShadowThief
+        {{12,19,37}, {23,44,75}, {69,110,163}, {102,189,248}, {255,218,108}}, // Paladin
+        {{11,23,24}, {25,51,49}, {64,109,99}, {78,207,158}, {255,217,135}}, // Monk
+        {{7,16,19}, {16,38,39}, {43,104,98}, {57,209,182}, {210,255,102}}, // Ninja
+        {{11,24,18}, {27,49,32}, {77,123,71}, {151,217,91}, {250,214,115}}, // Treant
     };
     static_assert(sizeof(themes) / sizeof(*themes) == Link::rosterSize);
     return themes[hero];
@@ -45,7 +53,7 @@ UI::UI(sf::RenderTarget &target, Link &l) : theme(battleTheme(Panther)), screen(
     for (auto &entry : data["status_effects"])
         catalog[str(entry["id"])] = entry;
     for (auto &[id, t] : tokens) {
-        string icon = "../../marvel/" + folder[t.hero] + "/art/tokens/token_" + (t.icon < 10 ? "0" : "") +
+        string icon = "../../" + heroPath(t.hero) + "art/tokens/token_" + (t.icon < 10 ? "0" : "") +
                       to_string(t.icon) + ".png";
         catalog[id] = {{"name", t.name}, {"description", t.desc}, {"icon", icon}};
     }
@@ -319,13 +327,18 @@ void UI::table() {
             endEdit = k;
     }
     int n = d.size();
+    int limit = roll>=0 ? moves[roll][3].get<int>() : 0;
+    bool oneDie = roll >= 0 && j.value("singleReroll", false);
     const bool effect = j["effectRolling"] || j["rolling"] != 0 || phase == Extra;
     if (n && ((phase >= Roll && phase <= Final) || effect || running)) {
         for (int k = 0; k < n; k++) {
             float x = 886 + k * 104;
             bool hot = over(x, 269, 92, 92);
-            if (roll >= 0 && clicked && hot) {
-                mask ^= 1 << k;
+            if (roll >= 0 && !oneDie && clicked && hot) {
+                int next=mask^(1<<k);
+                if (limit && next && none_of(moves.begin(),moves.end(),[&](const auto &m){return m[0]==-1 && m[2]==next;}))
+                    next=1<<k;
+                mask=next;
                 lockAt[k] = now;
             }
             bool lock = mask & (1 << k);
@@ -361,11 +374,20 @@ void UI::table() {
                     }
                 }
             }
-            if (lock || editCard)
+            if (oneDie && hot && !info && !selected) {
+                hint(j.value("rerollChi",false) ? "花费 1 气重投这一颗" : "点击重投这一颗");
+                if (clicked) for (int i=0;i<int(moves.size());++i)
+                    if (moves[i][0]==-1 && moves[i][2]==k) action=i;
+            }
+            if (limit) {
+                dieGlow(x,269,92,lock,hot);
+                if (lock) choiceTick(x+83,280);
+                if (hot) hint(lock?"取消选择":"选中重投");
+            } else if (lock || editCard || oneDie)
                 dieGlow(x, 269, 92, lock, hot);
             else
                 box(x, 269, 92, 92, C::Transparent, over(x, 269, 92, 92) ? theme.glow : theme.edge, 2);
-            if (lock) {
+            if (lock && !limit) {
                 box(x+66,335,26,26,theme.highlight);
                 glyph(Lock,x+79,348,.9f,theme.bg);
                 if (hot && roll >= 0) hint("已锁定 · 点击解锁");
@@ -405,7 +427,9 @@ void UI::table() {
         if (phase == Declare)
             line = "宣告技能   " + str(j["announcement"]);
         else if (n && (phase == Roll || phase == Defense)) {
-            line = string(j["roller"] == me ? "我方" : "对方") + "   ·   剩余 " + num(j["rolls"]) + " 投";
+            line = string(j["roller"] == me ? "我方" : "对方") + "   ·   ";
+            int retry = j.value("defenseRerollLimit", 0);
+            line += retry ? "可重投至多 " + to_string(retry) + " 颗防御骰" : "剩余 " + num(j["rolls"]) + " 投";
             if (phase == Defense && heroOf(j["roller"]) == Panther)
                 line += "   ·   反击 " +
                         to_string(count_if(d.begin(), d.end(), [](int v) { return v <= 3; })) + " 点";
@@ -493,7 +517,15 @@ void UI::table() {
     };
     if (j["extra"] != 0 && !selected && button("继续选择骰子", 1150, 565, 248, 56, true))
         selected = j["extra"].get<int>();
-    if (roll >= 0 && (!n || mask != (1 << n) - 1))
+    if (limit && roll>=0) {
+        int wanted=-1;
+        for (int k=0;k<int(moves.size());++k)
+            if (moves[k][0]==-1 && moves[k][2]==mask) wanted=k;
+        if (wanted>=0) command(wanted,886,true);
+        else text(limit==1?"点选一颗重投":"点选至多两颗重投",886,592,18,theme.highlight);
+    } else if (oneDie && roll >= 0)
+        text("点骰重投一颗", 886, 592, 18, theme.highlight);
+    else if (roll >= 0 && (!n || mask != (1 << n) - 1))
         command(roll, 886, true);
     else if (roll >= 0)
         text("先解锁要重投的骰子", 886, 592, 17, theme.highlight);
@@ -562,6 +594,7 @@ void UI::table() {
         if (playable) {
             int h = heroOf();
             auto def = cardInfo(h, id);
+            def.cp = cardCost(h, id, j["players"][j["me"].get<int>()]["up"]);
             string tag = def.slot >= 0 ? "升级" : h == Doctor && id >= 19 && id <= 27 ? "准备"
                          : id == 12 || id == 16 ? "重投" : editsDie(h, id) ? "改骰"
                          : id == 10 ? "减伤" : id == 15 || id == 17 ? "加投"
@@ -706,6 +739,7 @@ void UI::modalContent() {
         int seat = inBook ? viewing() : inPile ? (info - 3) % 2 : j["me"].get<int>();
         int h = heroOf(seat);
         auto def = cardInfo(h, selected);
+        if (!inPile && !inBook) def.cp = cardCost(h, selected, j["players"][seat]["up"]);
         auto guide = cardGuide(h, selected);
         int cp = j["players"][seat]["cp"];
         bool variable = h == Captain && selected == 27;
@@ -931,13 +965,15 @@ void UI::tick(float time) {
                 info = 11;
             if (running || (spinBits && !link.state["effectRolling"]))
                 mask = link.state["held"].get<int>();
+            for (auto &m:link.state["moves"]) if (m[0]==-1 && m[3]!=0) mask=0;
         }
     }
     if (link.state.is_null()) {
         if (!sheets.empty()) {
             sheets.clear();
             for (auto it = textures.begin(); it != textures.end();) {
-                if (it->first.find("marvel/") != string::npos || it->first.find("#die") != string::npos)
+                if (it->first.find("marvel/") != string::npos || it->first.find("season1/") != string::npos ||
+                    it->first.find("#die") != string::npos)
                     it = textures.erase(it);
                 else
                     ++it;

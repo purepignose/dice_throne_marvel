@@ -37,7 +37,8 @@ function seriesTabs(prefix,series,show){
 function setupAtlas(heroes,series){
     const atlas=$('atlas'), detail=$('atlasDetail'), page=$('atlasPage'), content=$('detailPage');
     const rail=$('atlasHeroes'), tabs=Array.from($('atlasTabs').children);
-    let hero=0, section=0;
+    let hero=0, section=0, group=0;
+    const lastViewed=new Map();
     const make=(tag,text)=>{
         const el=document.createElement(tag);
         if(text)el.textContent=text;
@@ -66,7 +67,7 @@ function setupAtlas(heroes,series){
     function cardFace(book,card){
         if(card.image)return crop(card.image,card.name,[0,0,1,1]);
         const [w,h]=Arena.art[book.deck],rows=Math.round(h/(w/5*1.613));
-        const i=card.id-1;
+        const i=(card.cell??card.id)-1;
         return crop(book.deck,card.name,[i%5/5,Math.floor(i/5)/rows,1/5,1/rows]);
     }
     function expand(name,type,...items){
@@ -139,8 +140,10 @@ function setupAtlas(heroes,series){
     const showSeries=seriesTabs('atlas',series,({first,count})=>{
         if(!count)return;
         Array.from(rail.children).forEach((b,i)=>b.hidden=i<first || i>=first+count);
+        lastViewed.set(group,hero);
+        group=first;
         if(rail.children[hero].hidden){
-            hero=first;
+            hero=lastViewed.get(first)??first;
             render();
         }else if(!atlas.open)render();
     });

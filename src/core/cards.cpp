@@ -154,7 +154,7 @@ void Game::play(Move m) {
         noteCard(b.name + "出售 " + def.name, a, id);
         return;
     }
-    fireEvent(new SpendCP(&b, def.cp));
+    fireEvent(new SpendCP(&b, fee(a, id)));
     played = id;
     noteCard(b.name + "打出 " + def.name, a, id);
     if (!bursts.empty() && id == 29 && (heroes[a] == Thor || heroes[a] == Widow)) {
@@ -218,7 +218,8 @@ void Game::play(Move m) {
         }
         if (it->first == "bands")
             bound[x] = false;
-        p[x].lostStatus(it->first, 1);
+        if (it->first=="chi") spendChi(x,1);
+        else p[x].lostStatus(it->first, 1);
         if (id == 1 && it->first != "trick")
             add(1 - x, it->first);
         cards.discarded.push_back(id);
@@ -231,6 +232,7 @@ void Game::play(Move m) {
         break;
     case 2:
         bound[x] = false;
+        flags[x].erase("freshChi");
         seals[x].clear();
         trickOwners[x].clear();
         for (auto &[key, t] : tokens)

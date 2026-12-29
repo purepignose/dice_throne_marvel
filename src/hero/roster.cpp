@@ -35,6 +35,12 @@ void Game::resume() {
     auto &attack = exchange.incoming[1 - active];
     if (attack.boltBonus >= 0)
         attack.syncBolts(countStatus(active, "bolt"));
+    if (phase >= Attack && phase <= Final)
+        attack.syncTarget(countStatus(1 - active, "target"));
+    if (phase == Final) attack.shadowed = shadowsProtect(1 - active);
+    syncParry();
+    syncRecoil();
+    syncVines();
     // 防护、独立伤害和由此触发的动能爆发全部结束，才能继续原先的技能或维护。
     while (phase != Over && !spinning && !rollDone && !protecting && bursts.empty()) {
         if (!sideHits.empty()) {
@@ -100,7 +106,8 @@ void Game::rollFor(int i, int count, string name, function<void(Cards)> done) {
     passes = held = 0;
     spinning = (1 << count) - 1;
     effectName = name.empty() ? "效果判定" : std::move(name);
-    effectReroll = false;
+    effectReroll = singleReroll = rerollChi = false;
+    limitedReroll=0;
     rollDone = std::move(done);
 }
 // 只让对当前骰子有效的操作进入窗口，不能重选进攻技能或继续外层结算。
@@ -108,14 +115,21 @@ vector<Move> Game::effectMoves() {
     vector<Move> out;
     if (canPlay(actor))
         for (int id : pile[actor].hand)
-            if ((id >= 5 && id <= 9) || (rollPhase() && editsDie(heroes[actor], id)))
+            if ((id >= 5 && id <= 9) || (heroes[actor]==Monk && isInstant(Monk,id)) || (rollPhase() && editsDie(heroes[actor], id)))
                 cardOptions(id, out);
     actions.clear();
     witchActions(actor);
+    churchTax(actor);
+    treantActions(actor);
     for (int k = 0; k < int(actions.size()); ++k)
         out.push_back({-6, actions[k].first, k});
-    if (effectReroll && !passes && actor == roller)
-        out.push_back({-1, "重投未锁定骰子"});
+    if (effectReroll && !passes && actor == roller && (!rerollChi || countStatus(actor,"chi"))) {
+        if (limitedReroll) rerollChoices(out,limitedReroll);
+        else if (singleReroll) {
+            for (int k = 0; k < int(faces.size()); ++k)
+                out.push_back({-1, rerollChi ? "花费 1 气重投这一颗" : "重投这一颗", k});
+        } else out.push_back({-1, "重投未锁定骰子"});
+    }
     out.push_back({0, passes ? "结束响应" : rollingCard ? "确认卡牌骰" : "确认效果骰"});
     return out;
 }
@@ -123,7 +137,8 @@ void Game::completeRoll() {
     auto done = std::move(rollDone);
     rollDone = nullptr;
     effectName.clear();
-    effectReroll = false;
+    effectReroll = singleReroll = rerollChi = false;
+    limitedReroll=0;
     effectDice = faces;
     effectRoller = roller;
     faces = std::move(beforeRoll.faces);
@@ -142,11 +157,15 @@ void Game::afterDamage(Task done) {
         done();
 }
 void Game::independent(int target, int damage, Task done) {
+    if (damage > 0 && shadowsProtect(target)) {
+        note("暗影 · 免受 "+to_string(damage)+" 点附属伤害");
+        damage=0;
+    }
     if (damage > 0 && phase != Over) {
         vector<Option> cards;
         if (!ultimate)
             protectCardOptions(target, damage, 0, 0, cards, [](int, int, int) {});
-        if (!ultimate && (!cards.empty() || countStatus(target, suit) || countStatus(target, "agile") ||
+        if (!ultimate && !stunned(target) && (!cards.empty() || countStatus(target, suit) || countStatus(target, "agile") ||
                           protecting || !sideHits.empty() || !bursts.empty()))
             sideHits.push_back({target, damage});
         else
@@ -215,7 +234,7 @@ void Game::hitNow(int target, int damage, int halves) {
     p[target].loseHP(direct.total());
     reportHit(target, hp, direct, 0, "独立伤害");
     if (!direct.total()) return;
-    if (!finished() && !ultimate && heroes[target] == Panther)
+    if (!finished() && !ultimate && !stunned(target) && heroes[target] == Panther)
         gain(target, 1);
 }
 void Game::add(int i, string id, int amount) {
@@ -253,6 +272,20 @@ void Game::add(int i, string id, int amount) {
     int gained = countStatus(i, id) - before;
     if (id == "bolt" && i == active)
         exchange.incoming[1 - i].syncBolts(countStatus(i, id));
+    if (id=="chi") {
+        flags[i]["freshChi"]+=gained;
+        if (gained<amount && !protecting && bursts.empty()) chiOverflow(i,amount-gained);
+    }
+    if (id=="ninjutsu" && amount>gained && i==active && !rollDone &&
+        (phase==Attack || phase==Final) && exchange.incoming[1-i].kind!=Kind::Pure) {
+        ask(i,"忍术已满 · 先花费一枚再补充？",{
+            {"投一骰并补回忍术",[=]{useNinjutsu(i);add(i,"ninjutsu",amount-gained);}},
+            {"保留已有忍术",[]{}}
+        });
+    }
+    if (gained > 0 && id == "shadow") flags[i].erase("shadowStart");
+    if (gained > 0 && i != active && rollPhase() && phase != Roll)
+        inflicted[i][id] += gained;
     if (gained > 0 && tokens.count(id))
         note(p[i].name + " 获得" + tokens.at(id).name + " ×" + to_string(gained));
 }
@@ -266,7 +299,10 @@ int Game::straight() {
 }
 void Game::counter(int i, int n) { exchange.incoming[1 - i] = {n, Kind::Normal, false}; }
 int Game::defenseCount(int i) {
-    if (heroes[i] == Witch)
+    if (heroes[i] == Ninja) return 3;
+    if (heroes[i] == ShadowThief)
+        return defenseMode || up(i,5) ? 5 : 4;
+    if (heroes[i] == Witch || heroes[i] == MoonElf || heroes[i] == Pyromancer)
         return 5;
     if (heroes[i] == Miles)
         return defenseMode ? 2 : 3;
@@ -293,7 +329,7 @@ void Game::cardOptions(int id, vector<Move> &out) {
     if (canSell())
         out.push_back({id, p[a].cp == p[a].cp_max ? "出售  CP 已满" : "出售  +1 CP", -1});
     auto c = cardInfo(heroes[a], id);
-    if (p[a].cp < c.cp)
+    if (p[a].cp < fee(a, id))
         return;
     if (c.slot >= 0) {
         if ((main || (heroes[a] == Widow && phase >= Roll && phase <= Final)) &&
@@ -303,8 +339,9 @@ void Game::cardOptions(int id, vector<Move> &out) {
     }
     specialCard(a, id, true, out);
 }
-bool Game::canPlay(int i) { return !bound[i] || !countStatus(i, "bands"); }
+bool Game::canPlay(int i) { return !stunned(i) && (!bound[i] || !countStatus(i, "bands")); }
 void Game::specialActions(int a) {
+    seasonActions(a);
     doctorActions(a);
     lokiActions(a);
     witchActions(a);
@@ -314,6 +351,14 @@ void Game::specialActions(int a) {
     captainActions(a);
 }
 void Game::heroMoves(vector<Strings> &out) {
+    if (heroes[active] == MoonElf) return moonElfMoves(out);
+    if (heroes[active] == Pyromancer) return pyromancerMoves(out);
+    if (heroes[active] == ShadowThief) return shadowThiefMoves(out);
+    if (heroes[active] == Paladin) return paladinMoves(out);
+    if (heroes[active] == Monk) return monkMoves(out);
+    if (heroes[active] == Ninja) return ninjaMoves(out);
+    if (heroes[active] == Treant) return treantMoves(out);
+    if (heroes[active] == Barbarian) return barbarianMoves(out);
     if (heroes[active] == Doctor)
         return doctorMoves(out);
     if (heroes[active] == Loki)
@@ -330,6 +375,14 @@ void Game::heroMoves(vector<Strings> &out) {
         return captainMoves(out);
 }
 void Game::heroSkill() {
+    if (heroes[active] == MoonElf) return moonElfSkill();
+    if (heroes[active] == Pyromancer) return pyromancerSkill();
+    if (heroes[active] == ShadowThief) return shadowThiefSkill();
+    if (heroes[active] == Paladin) return paladinSkill();
+    if (heroes[active] == Monk) return monkSkill();
+    if (heroes[active] == Ninja) return ninjaSkill();
+    if (heroes[active] == Treant) return treantSkill();
+    if (heroes[active] == Barbarian) return barbarianSkill();
     if (heroes[active] == Doctor)
         return doctorSkill();
     if (heroes[active] == Loki)
@@ -346,6 +399,14 @@ void Game::heroSkill() {
         return captainSkill();
 }
 void Game::defend(int d) {
+    if (heroes[d] == MoonElf) return moonElfDefense(d);
+    if (heroes[d] == Pyromancer) return pyromancerDefense(d);
+    if (heroes[d] == ShadowThief) return shadowThiefDefense(d);
+    if (heroes[d] == Paladin) return paladinDefense(d);
+    if (heroes[d] == Monk) return monkDefense(d);
+    if (heroes[d] == Ninja) return ninjaDefense(d);
+    if (heroes[d] == Treant) return treantDefense(d);
+    if (heroes[d] == Barbarian) return barbarianDefense(d);
     if (heroes[d] == Doctor)
         return doctorDefense(d);
     if (heroes[d] == Loki)
@@ -362,6 +423,14 @@ void Game::defend(int d) {
         return captainDefense(d);
 }
 void Game::specialCard(int a, int id, bool options, vector<Move> &out, Move m) {
+    if (heroes[a] == MoonElf) return moonElfCard(a, id, options, out, m);
+    if (heroes[a] == Pyromancer) return pyromancerCard(a, id, options, out, m);
+    if (heroes[a] == ShadowThief) return shadowThiefCard(a, id, options, out, m);
+    if (heroes[a] == Paladin) return paladinCard(a, id, options, out, m);
+    if (heroes[a] == Monk) return monkCard(a, id, options, out, m);
+    if (heroes[a] == Ninja) return ninjaCard(a, id, options, out, m);
+    if (heroes[a] == Treant) return treantCard(a, id, options, out, m);
+    if (heroes[a] == Barbarian) return barbarianCard(a, id, options, out, m);
     if (heroes[a] == Doctor)
         return doctorCard(a, id, options, out, m);
     if (heroes[a] == Loki)
@@ -384,14 +453,37 @@ void Game::beginDefense(int d) {
     faces.clear();
     defRolls = 1 + (heroes[d] == Widow && pile[d].upgrades.size() >= 4);
     defenseMode = 0;
+    flags[d]["defended"] = 1;
+    flags[d].erase("ninjaRetry");
     stage(Defense, d);
+    if (heroes[d] == ShadowThief)
+        ask(d,"选择防御能力",
+            {{up(d,5)?"暗影防御 · 投五颗":"暗影防御 · 投四颗", [=]{defenseMode=0;},d,"slot5"},
+             {"后发制人 · 投五颗", [=]{defenseMode=1;},d,"slot7"}});
     if (heroes[d] == Miles)
         ask(d, "选择防御能力",
             {{"反击 · 投三颗", [=] { defenseMode = 0; }, d, "slot4"},
              {"蜘蛛感应 · 投两颗", [=] { defenseMode = 1; }, d, "slot7"}});
 }
 void Game::enterRoll() {
+    if (phase == Roll || phase == Declare) endRollPenalties();
     endBands();
+    int a = active;
+    if (countStatus(a, "knockdown")) {
+        auto skip = [=] {
+            removeOne(a, "knockdown");
+            note(p[a].name + " 倒地 · 跳过本次进攻投掷");
+            stage(After, a);
+        };
+        if (p[a].cp < 2) return skip();
+        ask(a, "倒地 · 是否支付 2 CP 起身？",
+            {{"支付 2 CP 进攻", [=] {
+                p[a].spendCP(2);
+                removeOne(a, "knockdown");
+                enterRoll();
+            }}, {"跳过进攻", skip}});
+        return;
+    }
     beginBands(active);
     foreignDie = -1;
     if (countStatus(active, "twist")) {
@@ -402,11 +494,14 @@ void Game::enterRoll() {
     faces.clear();
     skill.clear();
     roller = active;
-    rolls = 3;
+    flags[active]["tangledRoll"] = countStatus(active, "entangle");
+    rolls = 3 - flags[active]["tangledRoll"];
+    flags[active]["attempts"]=0;
+    if (rolls < 3) note(p[active].name + " 缠绕 · 本次只有两次进攻投掷");
     defenseMode = 0;
     for (int i : {0, 1})
         for (auto key : {"sense", "extraSense", "agileRoll", "webSense", "witchDef", "illusionDone",
-                         "torpedoBeam", "overflowBeam"})
+                         "torpedoBeam", "overflowBeam", "defended", "wardStatus", "newDryad", "vinesAdded", "parry", "recoil", "recoilApplied"})
             flags[i].erase(key);
     stage(Roll, active);
 }

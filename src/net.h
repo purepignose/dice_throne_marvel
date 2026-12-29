@@ -12,9 +12,9 @@ struct Link {
 #else
     static constexpr unsigned short port = 47826;
 #endif
-    static constexpr sf::Uint32 protocol = 0x4250310D;
+    static constexpr sf::Uint32 protocol = 0x4250310E;
     enum Pick { Browse = -10, Lock = -11, Unlock = -12 };
-    static constexpr int panther = 4, rosterSize = 8;
+    static constexpr int panther = 4, rosterSize = HeroCount;
     std::array<int, 2> cursor{panther, panther};
     std::array<bool, 2> locked{};
     bool selecting() const { return state.is_object() && state.value("selecting", false); }

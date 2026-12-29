@@ -5,6 +5,7 @@ using namespace std;
 bool Game::isInstant(int h, int id) {
     if (id <= 18)
         return id >= 5 && id <= 9;
+    if (h >= Barbarian) return cardInfo(h, id).timing == InstantAction;
     switch (h) {
     case Panther:
     case Captain:
@@ -32,6 +33,7 @@ bool Game::inReply() const {
            pending.empty() && !extraCard;
 }
 vector<Move> Game::interrupts() {
+    if (stunned(actor)) return {{0, "允许结算"}};
     vector<Move> out;
     if (canPlay(actor)) {
         for (int id : pile[actor].hand)
@@ -108,6 +110,10 @@ void Game::maintain(int i) {
     upkeepDelta[0] = upkeepDelta[1] = 0;
     maintenanceHit[0] = maintenanceHit[1] = {};
     upkeepEffects.clear();
+    if (heroes[i]==Treant) upkeepEffects.push_back(7);
+    if (countStatus(i, "burn")) upkeepEffects.push_back(4);
+    if (countStatus(i, "fire")) upkeepEffects.push_back(5);
+    if (countStatus(i, "poison")) upkeepEffects.push_back(6);
     if (countStatus(i, "flare"))
         upkeepEffects.push_back(0);
     if (countStatus(i, "trick"))
@@ -125,7 +131,7 @@ void Game::continueMaintenance(int i) {
         finishMaintenance(i);
         return;
     }
-    const char *labels[] = {"宇宙光耀", "诡计多端", "定时炸弹 01", "定时炸弹 02"};
+    const char *labels[] = {"宇宙光耀", "诡计多端", "定时炸弹 01", "定时炸弹 02", "灼烧", "火焰专精", "中毒", "默默耕耘"};
     vector<Option> opts;
     for (int k : set<int>(upkeepEffects.begin(), upkeepEffects.end())) {
         opts.push_back({labels[k], [=] {
@@ -136,7 +142,14 @@ void Game::continueMaintenance(int i) {
                                 continueMaintenance(i);
                             } else if (k == 1)
                                 trickRoll(i, 0);
-                            else
+                            else if (k==7)
+                                grow(i,1,[=]{continueMaintenance(i);});
+                            else if (k >= 4 && k <= 6) {
+                                if (k == 6) upkeepDelta[i] -= countStatus(i, "poison");
+                                if (k == 4 && countStatus(i, "burn")) upkeepDelta[i] -= 2;
+                                if (k == 5) removeOne(i, "fire");
+                                continueMaintenance(i);
+                            } else
                                 defuse(i, k == 2, k == 3);
                         }});
     }
@@ -230,10 +243,11 @@ void Game::contestProtection(int t, string key, Task spend, Task retry) {
     if (t == active || ultimate || !canPlay(active) || p[active].cp < cost[7] ||
         find(hand.begin(), hand.end(), 7) == hand.end())
         return spend();
-    string label = key == suit ? "振金战甲" : "敏捷";
+    string label = key == suit ? "振金战甲" : tokens.at(key).name;
     ask(active, "对方准备花费" + label, {{"允许结算", spend}, {"拜拜了您内 · 先移除" + label, [=] {
                                                                    payProtection(active, 7);
-                                                                   p[t].lostStatus(key, 1);
+                                                                   if (key=="chi") spendChi(t,1);
+                                                                   else p[t].lostStatus(key, 1);
                                                                    retry();
                                                                }}});
     auto &remove = pending.front().options.back();
@@ -252,8 +266,9 @@ void Game::payProtection(int who, int id) {
 }
 void Game::protectCardOptions(int t, int damage, int halves, int die, vector<Option> &opts,
                               function<void(int, int, int)> again) {
-    if (!canPlay(t) || ultimate)
-        return;
+    if (ultimate || stunned(t)) return;
+    extraProtection(t, damage, halves, die, opts, again);
+    if (!canPlay(t)) return;
     const bool orange = !maintaining && phase >= Roll && phase <= Final;
     int heroId = heroes[t];
     for (int id : pile[t].hand) {

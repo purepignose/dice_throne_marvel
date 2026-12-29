@@ -10,6 +10,7 @@ const keys=['ArrowLeft','ArrowRight','a','d','Enter','Escape','m','Tab',' ','F8'
 let playing=false, transport=null, peer=null, role='', generation=0;
 let mouse=[-1,-1], clicks=[];
 const dialog=$('dialog');
+const invitePrefix='DT'+protocol+'.';
 let showBotSeries;
 function buildRoster(){
     const heroes=JSON.parse(Module.ccall('roster_info','string',[],[]));
@@ -28,13 +29,16 @@ function buildRoster(){
     });
     const series=JSON.parse(Module.ccall('roster_series','string',[],[]));
     setupAtlas(heroes,series);
+    const lastBot=new Map([[0,7]]);
+    let botGroup=0;
     showBotSeries=seriesTabs('bot',series,({first,count})=>{
         $('next').disabled=!count;
         if(!count)return;
         const choices=Array.from($('bots').children);
         choices.forEach((label,i)=>label.hidden=i<first || i>=first+count);
-        if(!choices.some(label=>!label.hidden && label.firstChild.checked))
-            choices[first].firstChild.checked=true;
+        lastBot.set(botGroup,choices.findIndex(label=>label.firstChild.checked));
+        botGroup=first;
+        choices[lastBot.get(first)??first].firstChild.checked=true;
     });
 }
 function teardown(){
@@ -167,7 +171,8 @@ function localRoom(id,host){
         if(playing){receive(data);return;}
         if(data==='bye'){retry('另一个窗口已关闭。');return;}
         if(host){
-            if(data==='ready')play(0);
+            if(data===readyMessage)play(0);
+            else retry(versionMismatch);
         }else{
             play(1);
             receive(data);
@@ -176,7 +181,7 @@ function localRoom(id,host){
     setTimeout(()=>{
         if(channel===transport && !playing)retry('另一个窗口未就绪，请关闭它后重试。');
     },20000);
-    if(!host)channel.postMessage('ready');
+    if(!host)channel.postMessage(readyMessage);
 }
 window.addEventListener('pagehide',()=>{
     if(transport instanceof BroadcastChannel)transport.postMessage('bye');
@@ -219,7 +224,7 @@ async function signal(pc,offer){
         });
     }
     if(pc!==peer || playing)return;
-    $('outgoing').value='DT1.'+btoa(JSON.stringify(pc.localDescription));
+    $('outgoing').value=invitePrefix+btoa(JSON.stringify(pc.localDescription));
     $('outbox').hidden=false;
     $('note').textContent=offer?'把回执码发给房主，在这里等待对方确认。':'把邀请码发给朋友，然后粘贴对方的回执码。';
     $('incoming').hidden=!!offer;
@@ -230,8 +235,9 @@ async function signal(pc,offer){
 }
 function decode(type){
     const code=$('incoming').value.trim();
-    if(!code.startsWith('DT1.') || code.length>65536)throw Error('连接码格式无效');
-    const desc=JSON.parse(atob(code.slice(4)));
+    if(/^DT\d+\./.test(code) && !code.startsWith(invitePrefix))throw Error(versionMismatch);
+    if(!code.startsWith(invitePrefix) || code.length>65536)throw Error('连接码格式无效');
+    const desc=JSON.parse(atob(code.slice(invitePrefix.length)));
     if(desc.type!==type || typeof desc.sdp!=='string')throw Error('连接码类型不符');
     return desc;
 }
@@ -280,7 +286,7 @@ $('next').onclick=async()=>{
         }
     }catch(err){
         if(attempt!==generation)return;
-        $('note').textContent='无法建立连接，请检查连接码，或关闭后重试。';
+        $('note').textContent=err.message===versionMismatch?versionMismatch:'无法建立连接，请检查连接码，或关闭后重试。';
         $('next').disabled=false;
         console.warn(err);
     }
@@ -296,11 +302,11 @@ dialog.onclick=e=>{
     const r=dialog.getBoundingClientRect();
     if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 };
-var Module={locateFile:file=>file+'?v=20'};
+var Module={locateFile:file=>file+'?v=21'};
 const engine=new Promise((resolve,reject)=>{
     Module.onRuntimeInitialized=resolve;
     Module.onAbort=reject;
-    const script=document.createElement('script');script.src='game.js?v=20';script.onerror=reject;
+    const script=document.createElement('script');script.src='game.js?v=21';script.onerror=reject;
     document.body.append(script);
 });
 function followInvite(){

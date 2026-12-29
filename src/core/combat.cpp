@@ -19,7 +19,7 @@ void Hit::prevent(int points) {
 }
 void Exchange::apply(std::array<BattleState, 2> &players) const {
     for (int i = 0; i < 2; ++i) {
-        int loss = incoming[i].amount - healing[i];
+        int loss = incoming[i].amount + collateral[i] - healing[i];
         if (loss >= 0) {
             DealDamage d(&players[1 - i], &players[i], loss, kindName[int(incoming[i].kind)]);
             d.attack = incoming[i].attack;

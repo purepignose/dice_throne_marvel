@@ -8,19 +8,19 @@ int UI::heroOf(int seat) const {
 }
 string UI::board(int seat) {
     int h = heroOf(seat < 0 ? viewing() : seat);
-    return h == Panther ? "main.png" : "../../marvel/" + folder[h] + "/art/board.png";
+    return h == Panther ? "main.png" : "../../" + heroPath(h) + "art/board.png";
 }
 string UI::guidePath(bool back) {
     int h = link.state.is_null() ? Panther : heroOf(viewing());
     if (h == Panther)
         return back ? "skills/skills.png" : "skills/introduce.png";
-    return "../../marvel/" + folder[h] + (back ? "/art/reference.png" : "/portrait.png");
+    return "../../" + heroPath(h) + (back ? "art/reference.png" : "portrait.png");
 }
 string UI::card(int id, int seat) {
     int h = heroOf(seat);
-    if (h == Panther || id <= 18)
+    if (h == Panther || (id <= 18 && kits[h].commonCells.empty()))
         return bpCard(id);
-    auto path = "assets/marvel/" + folder[h] + "/art/deck.png";
+    auto path = "assets/" + heroPath(h) + "art/deck.png";
     auto key = path + "#" + to_string(id);
     auto &tex = textures[key];
     if (!tex.getSize().x) {
@@ -30,7 +30,8 @@ string UI::card(int id, int seat) {
         int w = im.getSize().x / 5, ht = round(w * 1.613);
         int rows = round(float(im.getSize().y) / ht);
         ht = im.getSize().y / rows;
-        if (!tex.loadFromImage(im, {(id - 1) % 5 * w, (id - 1) / 5 * ht, w, ht}))
+        int cell = cardCell(h, id) - 1;
+        if (!tex.loadFromImage(im, {cell % 5 * w, cell / 5 * ht, w, ht}))
             throw runtime_error(key);
         tex.setSmooth(true);
         tex.generateMipmap();
@@ -48,7 +49,7 @@ string UI::die(int n, int index) {
     auto &tex = textures[key];
     if (!tex.getSize().x) {
         sf::Image sheet, im;
-        auto path = "assets/marvel/" + folder[h] + (h == Widow ? "/art/dice.jpg" : "/art/dice.png");
+        auto path = "assets/" + heroPath(h) + (h == Widow ? "art/dice.jpg" : "art/dice.png");
         if (!sheet.loadFromFile(path))
             throw runtime_error(path);
         int size = sheet.getSize().x / 3;
@@ -170,6 +171,7 @@ string UI::choiceLabel(int id) const {
     auto &m = link.state["moves"][id];
     if (m[0] == -6 && m.size() > 4 && m[4].contains("targetFace")) {
         string source = dieEditSource(m);
+        if (source == "slot0") return "教会税 · 1 CP 重投一颗";
         if (source == "slot7") return "双重麻烦 II · 防御骰任选";
         if (source == "prob") return "操控概率 · 偶数 ±1";
         return tokens.at(source).name + " · 选择骰子";

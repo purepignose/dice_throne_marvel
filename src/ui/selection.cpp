@@ -12,13 +12,22 @@ constexpr Fighter fighters[] = {{"雷神", "THOR", "thor", 1468, 55, 36, 120},
                                 {"黑豹", "BLACK PANTHER", "black_panther", 1481, 84, 9, 104},
                                 {"绯红女巫", "SCARLET WITCH", "scarlet_witch", 1476, 17, 16, 114},
                                 {"惊奇队长", "CAPTAIN MARVEL", "captain_marvel", 1481, 47, 14, 120},
-                                {"洛基", "LOKI", "loki", 1468, 12, 12, 115}};
+                                {"洛基", "LOKI", "loki", 1468, 12, 12, 115},
+                                {"野蛮人", "BARBARIAN", "barbarian", 1528, 21, 9, 119},
+                                {"月精灵", "MOON ELF", "moon_elf", 1526, 6, 19, 100},
+                                {"火法", "PYROMANCER", "pyromancer", 1526, 37, 20, 122},
+                                {"暗影贼", "SHADOW THIEF", "shadow_thief", 1526, 46, 17, 114},
+                                {"圣骑士", "PALADIN", "paladin", 1526, 7, 9, 96},
+                                {"武僧", "MONK", "monk", 1526, 8, 6, 82},
+                                {"忍者", "NINJA", "ninja", 1526, 58, 47, 112},
+                                {"树精", "TREANT", "treant", 1526, 38, 45, 114}};
 // Hero IDs stay global. Empty series never create a network selection.
 struct HeroSeries {
     const char *name;
     int first, count;
 };
-constexpr HeroSeries heroSeries[] = {{"漫威版", 0, 8}, {"第一季", 8, 0}, {"第二季", 8, 0}, {"圣诞特别", 8, 0}};
+constexpr HeroSeries heroSeries[] = {{"漫威版", 0, Barbarian}, {"第一季", Barbarian, HeroCount - Barbarian},
+                                     {"第二季", HeroCount, 0}, {"圣诞特别", HeroCount, 0}};
 static_assert(std::size(fighters) == Link::rosterSize);
 static_assert(std::string_view(fighters[Link::panther].folder) == "black_panther");
 } // namespace
@@ -36,10 +45,10 @@ void UI::selectionKey(sf::Keyboard::Key key) {
         return;
     }
     if (key == K::Escape) {
-        if (selectedSeries != 0)
-            selectedSeries = 0;
-        else if (fixed)
+        if (fixed)
             link.move(Link::Unlock);
+        else if (selectedSeries != 0)
+            selectedSeries = 0;
         else
             link.close();
         return;
@@ -63,7 +72,7 @@ void UI::art(int id, float x, float y, float w, float h, Portrait framing, int o
     float s = f.width / 240.f;
     if (!tex.getSize().x) {
         string path = id == Panther ? root + "skills/introduce.png"
-                                    : "assets/marvel/" + string(f.folder) + "/portrait.png";
+                                    : "assets/" + heroPath(id) + "portrait.png";
         if (!tex.loadFromFile(path, {0, 0, f.width, int(207 * s)}))
             throw runtime_error("Missing portrait: " + path);
         tex.setSmooth(true);
@@ -92,6 +101,7 @@ void UI::art(int id, float x, float y, float w, float h, Portrait framing, int o
 void UI::selection() {
     const auto &j = link.state;
     int me = j["me"];
+    if (shown[me] == -1 && j["cursor"][me].get<int>() >= Barbarian) selectedSeries = 1;
     const C red(229, 29, 51), paper(255, 249, 228), black(10, 11, 19), yellow(255, 209, 55);
     const C team[] = {C(55, 222, 255), C(255, 154, 55)};
     box(0, 0, 1440, 900, black);
@@ -251,7 +261,10 @@ void UI::selection() {
         return;
     }
     bool fixed = ready[me];
-    if (!fixed && (id < series.first || id >= series.first + series.count)) return;
+    if (!fixed && (id < series.first || id >= series.first + series.count)) {
+        text("点击头像或按左右键选择英雄", 720, 815, 21, paper, true, 0, true);
+        return;
+    }
     string hint = fixed          ? "等待对方锁定，双方就绪后自动开局"
                   : playable(id) ? "点击头像或按左右键切换，按 Enter 锁定"
                                  : "请选择可用英雄";

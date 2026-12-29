@@ -82,7 +82,8 @@ void UI::pickStatusDice(const map<string, Cards> &groups) {
     auto &dice = j["dice"];
     int n = dice.size();
     dialogPlate(268, 149, 904, 602);
-    bool defense = diceSource == "slot7";
+    bool defense = diceSource == "slot7", tax = diceSource=="slot0";
+    bool reroll = tax || diceSource=="seed";
     bool inspectSkill = false;
     if ((defense || diceSource == "prob") && groups.count("slot7") && groups.count("prob")) {
         // Two different ways to spend the same token. A change of source
@@ -95,16 +96,16 @@ void UI::pickStatusDice(const map<string, Cards> &groups) {
             diceSource = defense ? "slot7" : "prob";
             chosenDie = preview = -1;
         }
-    } else if (defense) {
+    } else if (defense || tax) {
         glyph(Upgrade, 337, 213, 1.8f, theme.highlight);
-        rawText("双重麻烦 II", 379, 213, 30, theme.highlight, true);
+        rawText(tax ? "教会税" : "双重麻烦 II", 379, 213, 30, theme.highlight, true);
         inspectSkill = over(313, 182, 282, 60);
     } else {
         token({{"id", diceSource}}, 313, 189, 50);
         rawText(str(catalog[diceSource]["name"]), 379, 213, 30, theme.highlight, true, 420);
     }
     const auto &ids = groups.at(diceSource);
-    string hint = defense ? "防御骰任意改点 · 仅限一次" :
+    string hint = reroll ? "选择一颗自己的骰子" : defense ? "防御骰任意改点 · 仅限一次" :
                   diceSource == "prob" ? "偶数 ±1 · 6 只能改为 5" : "选择要改的骰子";
     rawText(hint, 971, 213, 19, ink, true, 304, true);
     box(316, 258, 808, 1, theme.edge);
@@ -120,7 +121,10 @@ void UI::pickStatusDice(const map<string, Cards> &groups) {
     if (chosenDie >= 0)
         for (int i : ids)
             if (moves[i][4]["diceMask"] == (1 << chosenDie)) targets.push_back(i);
-    if (targets.empty()) {
+    if (reroll) {
+        if (!targets.empty()) preview=targets.front();
+        rawText(preview>=0?(tax?"花费 1 CP 重投选中的骰子":"花费幼种树灵重投选中的骰子"):"点选亮边骰子",720,535,22,ink,true,646,true);
+    } else if (targets.empty()) {
         rawText("点选亮边骰子查看可改的骰面", 720, 535, 21, soft, false, 646, true);
     } else {
         if (targets.size() == 1) preview = targets.front();
@@ -136,7 +140,7 @@ void UI::pickStatusDice(const map<string, Cards> &groups) {
     box(316, 630, 808, 1, theme.edge);
     impactPreview(moves[ids.front()], 317, 657, 470);
     if (preview >= 0) {
-        if (button("确认修改", 862, 657, 260, 62, true, 22)) {
+        if (button(reroll ? "确认重投" : "确认修改", 862, 657, 260, 62, true, 22)) {
             action = preview;
             info = page = 0;
             diceSource.clear();
@@ -144,7 +148,7 @@ void UI::pickStatusDice(const map<string, Cards> &groups) {
         }
     } else {
         bevel(862, 657, 246, 62, 14, theme.edge, theme.bg);
-        rawText("确认修改", 992, 688, 20, soft, true, 228, true);
+        rawText(reroll ? "确认重投" : "确认修改", 992, 688, 20, soft, true, 228, true);
     }
-    if (inspectSkill && !clicked) choicePreview(moves[groups.at("slot7").front()]);
+    if (inspectSkill && !clicked) choicePreview(moves[groups.at(tax ? "slot0" : "slot7").front()]);
 }

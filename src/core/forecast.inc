@@ -17,6 +17,16 @@ json Game::forecast(const Move &m) {
             row(seat, "cp", cp, min(p[seat].cp_max, cp + 2));
         }
         row(seat, key, old, n);
+        if ((key == "target" || key == "shadow") && bursts.empty() && seat != active &&
+            phase >= Attack && phase <= Final && !ultimate) {
+            auto hit = exchange.incoming[seat];
+            hit.shadowed = shadowsProtect(seat);
+            int current = hit.shadowed ? 0 : hit.total() + exchange.collateral[seat];
+            if (key == "target") hit.syncTarget(n);
+            else hit.shadowed = n > 0;
+            int later = hit.shadowed ? 0 : hit.total() + exchange.collateral[seat];
+            if (current != later) row(seat, "hit", current, later);
+        }
         if (key == "bolt" && seat == active && bursts.empty()) {
             auto hit = exchange.incoming[1 - seat];
             int current = hit.total();
@@ -42,13 +52,27 @@ json Game::forecast(const Move &m) {
     }
     if (id == -6 || id == -7) {
         const auto &o = id == -6 ? actions.at(x) : pending.front().options.at(x);
-        if (o.quantity) status(a, o.spend, -o.quantity);
+        if (o.spend=="cp") row(a,"cp",p[a].cp,p[a].cp-o.quantity);
+        else if (o.quantity) status(a, o.spend, -o.quantity);
+        if (id==-6 && o.spend=="sapling")
+            row(a,"cp",p[a].cp,min(p[a].cp_max,p[a].cp+(o.first.find("抽")!=string::npos?-1:1)));
+        if (id==-6 && o.spend=="chi" && o.first.find("抵挡")!=string::npos) reduce(a,o.quantity);
+        if (id==-6 && o.spend=="guard") {
+            auto hit=exchange.incoming[a];
+            if (!bursts.empty()) {
+                hit={burstDamage,Kind::Undefendable,false};
+                hit.halves=burstHalves;
+            }
+            int start=hit.total();
+            hit.halves++;
+            row(a,"hit",start,hit.total());
+        }
         if (o.damage >= 0) {
             Hit hit{o.damage, Kind::Collateral, false};
             hit.halves = o.halves;
             int start = hit.total();
             hit.blocked = o.prevent;
-            if (o.spend == "agile") hit.halves++;
+            if (o.spend == "agile" || o.spend == "guard") hit.halves++;
             row(a, o.spend == "agile" ? "chance" : "hit", start, hit.total());
         }
         if (o.spend == "agile" && id == -6) reduce(a, 0, true);
@@ -56,19 +80,35 @@ json Game::forecast(const Move &m) {
     }
     if (id <= 0 || extraCard) return out;
     int cp = p[a].cp;
-    int fee = cardInfo(h, id).cp;
+    int fee = this->fee(a, id);
     if (x == -1) {
         row(a, "cp", cp, min(cp + 1, p[a].cp_max));
         return out;
     }
     if (h == Captain && id == 27) fee += x;
     if (h == Loki && id == 28) fee += x;
+    if (h == Pyromancer && id == 30) fee += x;
     int gain = id == 9 ? 2 : h == Panther && id == 27 ? 3 : 0;
     if (h == Thor && (id == 31 || id == 33)) gain++;
+    if (h == ShadowThief && id == 30) gain = 2 + countStatus(a,"shadow");
     if (id == 3) {
         row(a, "cpRange", cp, min(p[a].cp_max, cp - fee + 1));
         out.back().push_back(min(p[a].cp_max, cp - fee + 3));
     } else if (fee || gain) row(a, "cp", cp, min(cp - fee + gain, p[a].cp_max));
+    if (h==ShadowThief) {
+        if (id==29) status(a,"shadow",1);
+        if (id==32) status(1-a,"poison",1);
+        if (id==33) status(a,"sneak",1);
+    }
+    if (h==Monk) {
+        if (id==29 || id==30) status(a,"chi",id==29?5:2);
+        if (id==31 || id==32) status(1-a,"knockdown",1);
+        if (id==32) for (auto key:{"chi","purify","evade"}) status(a,key,1);
+    }
+    if (h==Treant && id==28) status(x,"well",1);
+    if (h==Ninja && id==27) status(a,"ninjutsu",1);
+    if (h==Ninja && id==30) status(1-a,"delayedPoison",1);
+    if (h==Ninja && id==32 && m.group==-7) status(a,"smoke",1);
     if (m.group == -7 && id != 32) return out;
     if (id == 10 || (id == 31 && h == Panther)) reduce(x, 6);
     if (id == 31 && h == Panther) status(a, suit, -1);
@@ -77,9 +117,7 @@ json Game::forecast(const Move &m) {
         if (id == 32) status(a, suit, 1);
     }
     if (id == 1 || id == 4 || id == 7) {
-        int k = m.y;
-        string key = k >= 2000 ? "trick" : k >= 1000 ? "seal" : k == 0 ? energy :
-                     k == 1 ? suit : next(tokens.begin(), k - 2)->first;
+        const auto key = statusTarget(m.y);
         status(x, key, -1);
         if (id == 1) status(1 - x, key, 1);
     }
@@ -99,6 +137,12 @@ json Game::forecast(const Move &m) {
         }
         if (id == 32) status(a, "light", 1);
     }
+    if (h==Paladin && (id==31 || id==32)) {
+        status(x,"critical",1);
+        if (id==32) for (auto key:{"guard","parry","accuracy"}) status(x,key,1);
+    }
+    if (h == Pyromancer && id == 30) status(a, "fire", 1 + x);
+    if (h == MoonElf && id == 32 && m.group != -7) status(x, "evade", 1);
     if (h == Miles) {
         if (id == 28 || id == 30) status(a, "stealth", -1);
         if (id == 30) reduce(a, 3);

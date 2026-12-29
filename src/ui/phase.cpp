@@ -58,10 +58,15 @@ string UI::prompt() {
         return str(j["result"]);
     if (running)
         return mine ? "点击停骰或按空格，所有骰子同时停下。" : "对方正在摇骰，等待对方停骰。";
+    if (!running && mine)
+        for (auto &m:j["moves"]) if (m[0]==-1 && m[3]!=0)
+            return m[3]==1 ? "点选一颗骰子重投，或直接确认。" : "点选一到两颗骰子重投，或直接确认。";
     if (j["effectRolling"] || j["rolling"] != 0 || phase == Extra) {
         if (!mine) return j["passes"] != 0 ? "你已确认，等待对方响应。" : "等待对方处理这次投骰。";
         if (j["extra"] != 0) return "继续本次改骰，完成后再确认骰面。";
-        if (has(-1)) return "点击要保留的骰子，可重投其余骰子一次。";
+        if (has(-1) && j.value("rerollChi",false)) return "点选一颗骰子花费 1 气重投，也可直接确认。";
+        if (has(-1)) return j.value("singleReroll",false) ? "点选一颗骰子重投，或直接确认当前结果。"
+                                                           : "点击要保留的骰子，可重投其余骰子一次。";
         if (has(-6)) return "可用「英雄行动」修改骰面，双方确认后结算。";
         if (canEdit) return "可打出亮边牌改骰或重投，双方确认后结算。";
         return j["passes"] != 0 ? "对方已确认，结束响应后按当前骰面结算。" : "确认这组骰面，再由对方响应。";
@@ -125,7 +130,7 @@ string UI::prompt() {
         return "可出牌、升级或卖牌换 CP，准备好后进入投掷。";
     case Roll:
         if (empty)
-            return "点击「投掷五骰」开始进攻，最多投 3 次。";
+            return "点击「投掷五骰」开始进攻，最多投 " + num(j["rolls"]) + " 次。";
         if (has(-1))
             return has(-2) ? "点骰锁定后重投，或直接选择下方技能。" : "点击保留的骰子，再重投其余骰子。";
         if (has(-2))
@@ -165,8 +170,9 @@ void UI::effectPanel(const Cards &dice) {
     if (name.empty() && j["announcement"] != "") name = str(j["announcement"]);
     if (name.empty()) name = "效果判定";
     bool odin = name == "奥丁之力" || name == "奥丁之力 II";
-    string status = name == "破防" ? "break" : name == "敏捷" ? "agile" :
-                    name == "宇宙光束" ? "beam" : name == "诡计多端" ? "trick" : "";
+    string status;
+    for (const auto &[key, def] : tokens)
+        if (name == def.name) { status = key; break; }
     bool source = j.contains("effectCard") || j["rolling"] != 0;
     bool ability = !source && status.empty() && j["skill"] != "" &&
                    (name == j["announcement"] || odin || name == "连锁闪电" || j["phase"] == Extra);
@@ -205,6 +211,9 @@ void UI::effectPanel(const Cards &dice) {
             pic(die(faces[k], k), x, 429, 39, 39, {}, on ? 255 : 155);
             rawText("×" + to_string(seen[k]), x + 45, 448, 20, on ? teal : soft, true, 43);
         }
+    } else if (status == "evade" || status == "blind") {
+        bool evade = status == "evade";
+        rawText(evade ? "1–2  避免伤害" : "1–2  能力失效",1177,448,20,(dice[0]<=2)==evade?teal:rose,true,194);
     } else if (status == "break" || status == "agile") {
         bool pierce = status == "break";
         bool success = pierce ? dice[0] == 4 || dice[0] == 5 : dice[0] <= 3;
@@ -266,11 +275,16 @@ void UI::phaseHeader() {
     else if (can && j["extra"]!=0) brief="继续改骰";
     else if (effect) {
         if (running) brief=j.value("effectName", string());
+        else if (can && j.value("effectReroll",false) && j["roller"]==me &&
+                 any_of(j["moves"].begin(),j["moves"].end(),[](const auto &m){return m[0]==-1 && m[3]!=0;}))
+            brief=prompt();
         else if (can && j.value("effectReroll", false) && j["roller"]==me)
-            brief="点骰锁定 · 可重投其余骰子一次";
+            brief=j.value("rerollChi",false) ? "点选一颗 · 花费 1 气重投" : j.value("singleReroll",false) ? "点选一颗重投 · 也可直接确认" : "点骰锁定 · 可重投其余骰子一次";
         else if (can) brief=prompt();
         else brief=j["passes"]!=0 ? "已确认 · 等待对方响应" : "等待对方确认骰面";
     }
+    else if (can && phase == Defense && j.value("defenseRerollLimit", 0))
+        brief = "点选要重投的骰子，或直接确认防御";
     else if (can && phase==Roll && !running && !j["dice"].empty()) {
         bool roll=false,skill=false;
         for (auto &m:j["moves"]) {

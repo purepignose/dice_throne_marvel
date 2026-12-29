@@ -29,12 +29,13 @@ const bool initWitch = [] {
     return true;
 }();
 bool positive(string id) {
-    return id == "agile" || id == "bolt" || id == "break" || id == "light" || id == "flare" || id == "prob" ||
+    return id == "well" || id == "smoke" || id == "ninjutsu" || id == "chi" || id == "purify" || id == "guard" || id == "parry" || id == "critical" || id == "accuracy" ||
+           id == "shadow" || id == "sneak" || id == "fire" || id == "evade" || id == "agile" || id == "bolt" || id == "break" || id == "light" || id == "flare" || id == "prob" ||
            id == "magic" || id == "blast" || id == "foresight" || id == "again" || id == "trick" ||
            id == energy;
 }
 bool negative(string id) {
-    return id == "twist" || id == "web" || id == "bomb1" || id == "bomb2" || id == "bands";
+    return id == "vines" || id == "delayedPoison" || id == "poison" || id == "burn" || id == "knockdown" || id == "blind" || id == "entangle" || id == "target" || id == "concussion" || id == "stun" || id == "twist" || id == "web" || id == "bomb1" || id == "bomb2" || id == "bands";
 }
 } // namespace
 void Game::witchActions(int a) {
@@ -108,7 +109,8 @@ void Game::witchActions(int a) {
         };
         // 从本局两张英雄提示卡中选取，无需该英雄已持有此标记。
         for (auto &[id, t] : tokens)
-            if ((heroes[0] == t.hero || heroes[1] == t.hero) && positive(id))
+            if ((heroes[0] == t.hero || heroes[1] == t.hero ||
+                 (id=="evade" && (heroes[0]==Monk || heroes[1]==Monk))) && positive(id))
                 choose(id, t.name);
         if (heroes[0] == Panther || heroes[1] == Panther)
             choose(energy, "动能");

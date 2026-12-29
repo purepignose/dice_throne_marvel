@@ -6,7 +6,7 @@
 // Same UI contract as src/net.h. The host owns the Game; the guest gets view(1) only.
 struct Link {
     enum Pick { Browse=-10, Lock=-11, Unlock=-12 };
-    static constexpr int panther=Panther, rosterSize=8;
+    static constexpr int panther=Panther, rosterSize=HeroCount;
     std::array<int,2> cursor{Panther,Panther};
     std::array<bool,2> locked{};
     std::unique_ptr<Game> game;

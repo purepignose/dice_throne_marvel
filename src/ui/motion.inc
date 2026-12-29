@@ -181,14 +181,15 @@ void UI::signature() {
     static const C colors[] = {{92,203,255},{255,68,65},{255,166,43},{210,237,255},
                                {190,117,255},{255,45,101},{255,215,92},{83,255,154}};
     static const string motifs[] = {"hammer","bomb1","seal","web",suit,"twist","beam","illusion"};
+    C c = castHero < Barbarian ? colors[castHero] : battleTheme(castHero).glow;
+    const auto &motif = castHero < Barbarian ? motifs[castHero] : kits[castHero].motif;
     if (finale) {
-        if(age<.94f)ultimatePortrait(age,colors[castHero]);
+        if(age<.94f)ultimatePortrait(age,c);
         if(age<.80f)return;
         age-=.80f;
     }
     float p = age/duration, alpha = unit((1-p)*4)*unit(p*12), rise = easeOut(p*2);
     float cx = 435, cy = 389, r = (finale ? 210 : 157)*rise;
-    C c = colors[castHero];
     box(18,128,834,509,fade(C(5,9,21),alpha*(finale ? .82f : .56f)));
     auto line = [&](float x,float y,float u,float v,float w,float opacity) {
         float dx = u-x, dy = v-y, scale = w / max(1.f, sqrt(dx*dx+dy*dy));
@@ -214,6 +215,74 @@ void UI::signature() {
     }
     float iconX = cx, iconY = cy-58;
     switch(castHero) {
+    case Treant:
+        for(int k=0;k<7;++k) {
+            float a=k*.8976f+.3f*p, x=cx+.6f*r*cos(a), y=cy+.6f*r*sin(a);
+            line(cx,cy,x,y,5,.75f);
+            for (float b:{a-.38f,a+.38f})
+                line(x,y,x+.53f*r*cos(b),y+.53f*r*sin(b),3,.85f);
+            sparks(x,y,age-.03f*k,c,.4f);
+        }
+        break;
+    case Ninja:
+        for(int k=0;k<4;++k) {
+            float a=k*1.5708f+7*p, b=a+.7854f;
+            line(cx+r*cos(a),cy+r*sin(a),cx+.29f*r*cos(b),cy+.29f*r*sin(b),5,.96f);
+            line(cx+r*cos(a),cy+r*sin(a),cx+.29f*r*sin(a+.7854f),cy-.29f*r*cos(a+.7854f),3,.74f);
+        }
+        ring(.24f*r,24,-2*p,4,.86f);
+        break;
+    case Monk:
+        for (int k=0;k<3;++k) {
+            float a=2.094f*k+4*p, d=r*(.65f+.16f*k);
+            ring(d,40,a,1.8f,.68f);
+            for (int j=0;j<12;++j) {
+                float b=a-j*.07f;
+                line(cx+d*cos(b),cy+d*sin(b),cx+d*cos(b+.08f),cy+d*sin(b+.08f),7-.5f*j,.9f);
+            }
+        }
+        break;
+    case Paladin:
+        for(int k=0;k<8;++k) {
+            float a=k*.785398f;
+            float d=k%2 ? r*.78f : r*1.46f;
+            line(cx+cos(a)*r*.28f,cy+sin(a)*r*.28f,cx+cos(a)*d,cy+sin(a)*d,k%2 ? 3 : 7,.9f);
+        }
+        ring(r*.93f,48,p,3,.86f);
+        ring(r*.8f,8,.39f,3,.65f);
+        break;
+    case ShadowThief:
+        for(int k=-1;k<=1;++k) {
+            float x=cx-140+280*easeOut(p)+k*37, y=cy+90-180*easeOut(p);
+            line(x-165,y+142,x,y,4,.65f);
+            line(x-51,y+47,x,y,9,.86f);
+            sparks(x,y,age-.033f*(k+1),c,.32f);
+        }
+        break;
+    case Pyromancer:
+        for (int k=0;k<16;++k) {
+            float a=k*.3927f+2*p;
+            float x=cx+r*cos(a), y=cy+r*.82f*sin(a);
+            line(x,y,x+13*sin(19*p+k),y-34-20*cos(a),6, .69f);
+            sparks(x,y,age-.028f*k,c,.33f);
+        }
+        break;
+    case MoonElf:
+        ring(.77f*r,48,0,2,.8f);
+        for (int k=-1;k<=1;++k) {
+            float x=cx-240+480*easeOut(p),y=cy-72+k*46;
+            line(x-142,y,x,y,3,.9f);
+            line(x-18,y-10,x,y,4,1);
+            line(x-18,y+10,x,y,4,1);
+        }
+        break;
+    case Barbarian:
+        for(int k=0;k<12;++k) {
+            float a=k*.523599f, d=r*(1.f+.24f*(k%2));
+            line(cx+.35f*r*cos(a),cy+.35f*r*sin(a),cx+d*cos(a),cy+d*sin(a),6-4*p,.89f);
+        }
+        ring(.86f*r,12,.26f,4,.7f);
+        break;
     case Thor:
         iconX += 277*sin(6.283185f*p);
         for(int i=-2;i<=2;i++) {
@@ -281,8 +350,8 @@ void UI::signature() {
         }
         break;
     }
-    if(catalog.contains(motifs[castHero]))
-        pic(str(catalog[motifs[castHero]]["icon"]),iconX-44,iconY-44,88,88,{},int(255*alpha));
+    if(catalog.contains(motif))
+        pic(str(catalog[motif]["icon"]),iconX-44,iconY-44,88,88,{},int(255*alpha));
     sparks(cx,cy,age-.18f,c,finale ? 1.65f : 1.f);
     box(cx-199,cy+11,398,78,fade(theme.bg,.96f*alpha),fade(c,alpha),2);
     rawText(heroName[castHero] + (finale ? "   /   终极技能" : "   /   技能发动"),cx,cy+31,16,fade(c,alpha),true,360,true);

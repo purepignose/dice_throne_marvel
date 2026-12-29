@@ -1,6 +1,17 @@
 // Rank only visible combinations. No access to either deck, hidden dice or the other hand.
 static int abilityScore(int h, const string &key, int sub) {
     if (key == "slot8" || key == "wakanda_forever") return 15;
+    // Distinguish attacks from setup abilities on the first-season boards.
+    if (h == Barbarian && key == "slot4") return 12;
+    if (h == Barbarian && key == "slot6") return 3;
+    if (h == MoonElf && key == "slot2" && sub) return 3;
+    if (h == Pyromancer && key == "slot4" && !sub) return 10;
+    if (h == ShadowThief && (key == "slot4" || key == "slot6")) return 3;
+    if (h == Paladin && key == "slot3") return sub == 5 ? 10 : 8;
+    if (h == Paladin && (key == "slot4" || (key == "slot2" && !sub))) return 3;
+    if (h == Monk && key == "slot2" && !sub) return 3;
+    if (h == Monk && key == "slot1") return 10;
+    if (h == Treant && key == "slot2") return 3;
     if (key == "claw_strike") return 3 + sub;
     if (key == "meteor_strike") return 4 + 2 * sub;
     if (key == "heart_shaped_herb" || key == "reflex") return 3;
@@ -37,6 +48,11 @@ static int choosePlay(const json &j, int hero, bool discardHammer = false) {
     const int me = j["me"];
     const string question = j["question"];
     const bool myDice = j["roller"] == me;
+    auto harmful = [](const string &key) { return key == "seal" || negative(key); };
+    const auto &tray = j["players"][me]["tray"];
+    const bool afflicted = any_of(tray.begin(), tray.end(), [&](const json &t) {
+        return harmful(str(t["id"]));
+    });
     int best = -1, score = -1;
     for (int i = 0; i < int(m.size()); i++) {
         int g = m[i][0], v = 0;
@@ -72,24 +88,50 @@ static int choosePlay(const json &j, int hero, bool discardHammer = false) {
             v = 0;
         if (!discardHammer && hero == Thor && g == -6 && s.find(" · 弃 ") != string::npos)
             v = 0; // keep cards for their printed effects
+        if (g == -6 && s.find("净化 · ") == 0 && !afflicted) v = 0;
+        if (g == -7 && (question.find("净化 · ") == 0 || question.find("百折不挠 · ") == 0)) {
+            v = s == "不移除" ? 102 : 0;
+            if (s.find("解封 ") == 0) v = 110;
+            for (const auto &[key,t] : tokens)
+                if (harmful(key) && s == "移除" + t.name) v = 108;
+        }
+        if (g == -6 && hero == Paladin && s.find("教会税 · 花费") == 0 &&
+            (j["phase"] != Main || active != me || j["hand"].size() >= 3)) v = 0;
+        // Avoid giving the other player a beneficial status, including when
+        // the acting player is seat 1 and the target list starts with seat 0.
+        if (hero >= Barbarian && (g == 1 || g == 4 || g == 7) && m[i][2] != -1 &&
+            m[i].size() > 4 && m[i][4].contains("targetStatus")) {
+            const string key = m[i][4]["targetStatus"];
+            if ((m[i][2] == me) != harmful(key)) v = 0;
+        }
+        if (g == -1 && j.value("singleReroll",false)) {
+            int f = j["dice"][m[i][2].get<int>()];
+            if (hero == Monk || hero == Ninja) v = f <= 3 ? 65 - f : 0;
+            if (hero == Pyromancer) v = f > 3 ? 60 : 0;
+        }
         if (g == -2) {
             int power = abilityScore(hero, str(m[i][4]), m[i][5]);
             v = power >= 15 ? 125 : power <= 3 ? 56 : 65 + power;
         }
-        bool probability = g == -6 && m[i].size() > 4 && m[i][4].contains("targetFace") &&
-                           m[i][4]["status"] == "prob";
-        if (probability || (g > 0 && editsDie(hero, g) && m[i][2] != -1 && j["extra"] == 0)) {
+        bool editAction = g == -6 && m[i].size() > 4 && m[i][4].contains("targetFace");
+        if (editAction || (g > 0 && editsDie(hero, g) && m[i][2] != -1 && j["extra"] == 0)) {
             v = 0;
             if (offense) {
                 if (original < 0) original = evaluate(-1, 0);
-                int index = probability ? stoi(s.substr(s.find("骰 ") + string("骰 ").size())) - 1
-                                        : m[i][2].get<int>();
-                int value = probability ? s.back() - '0' : m[i][3].get<int>();
+                int index = m[i][2], value = m[i][3];
+                if (editAction) {
+                    int bits = m[i][4]["diceMask"];
+                    index = 0;
+                    while (bits > 1) { bits >>= 1; ++index; }
+                    value = m[i][4]["targetFace"];
+                    // Keep the seed or CP until free rolls are exhausted.
+                    if (!value && j["rolls"] != 0) continue;
+                }
                 int delta = 0;
                 for (int f = 1; f <= 6; ++f)
                     delta += evaluate(index, value ? value : f) - original;
                 if (!myDice) delta = -delta;
-                if (delta > 0) v = 94 + delta / 6;
+                if (delta > 0 && (!editAction || value || delta >= 6)) v = 94 + delta / 6;
             }
         }
         // Some cards enumerate seat 0 first. Break target ties relative to the acting player.

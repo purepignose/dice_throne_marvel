@@ -12,6 +12,7 @@ string Game::cardBlock(int id) {
     if (spinning) return "请先停骰，再查看可用的牌。";
     if (!rollDone && !pending.empty()) return "请点「继续选择」，先处理当前效果。";
     if (extraCard) return "请先完成上一张牌的骰子操作。";
+    if (stunned(a)) return "眩晕中，攻击结束前不能行动。";
     if (!canPlay(a)) return "深红系带生效，当前不能出牌。";
     if (rollDone && !editsDie(h, id) && !(id >= 5 && id <= 9))
         return "请先确认当前效果骰，再继续原来的操作。";
@@ -20,13 +21,28 @@ string Game::cardBlock(int id) {
     if (inReply() && !isInstant(h, id)) return "当前是瞬时响应，暂时不能出这张牌。";
     if (phase == Discard && !isInstant(h, id))
         return canSell() ? "弃牌阶段只能出售这张牌。" : "手牌已符合上限，可以结束回合。";
-    int cost = h == Captain && id == 27 ? 1 : def.cp;
+    int cost = h == Captain && id == 27 ? 1 : fee(a, id);
     if (p[a].cp < cost) return "费用不足，还差 " + to_string(cost - p[a].cp) + " CP。";
     if (def.slot >= 0) {
         if (!canUpgrade(a, id))
             return "该技能已安装同级或更高等级的升级。";
         if (h == Widow) return "请等到自己的主要阶段或可出牌的投掷阶段。";
         return "升级要等到自己的主要阶段。";
+    }
+    if (h >= Barbarian && id >= 19 && !editsDie(h,id)) {
+        if (def.timing==RollAction && !rollPhase()) return "请等到投掷阶段再使用。";
+        if (h==Treant && id==28) return "双方都已拥有生命源泉。";
+        if (h==Treant && id==29 && !spirits(a)) return "需要先养成一个树灵。";
+        if (h==Treant && id==31 && main) return "现在没有可升级的树灵。";
+        if (h==Ninja && id==32 && pile[a].hand.size()<2) return "雾隐还需要弃掉另一张手牌。";
+        if (h==ShadowThief && id==29 && status("shadow")) return "暗影无法叠加，也不能延长已有暗影。";
+        if (def.timing == MainAction && (!main || maintaining || !bursts.empty()))
+            return "请等到自己的主要阶段 I 或 II。";
+        if (def.timing == AttackBoost && (!mine || (phase != Attack && phase != Final) || !bursts.empty()))
+            return "在自己的攻击修正或伤害结算阶段使用。";
+        if (def.timing == AttackBoost && exchange.incoming[1 - a].kind == Kind::Pure)
+            return "真实伤害不能进行攻击修正。";
+        return def.detail;
     }
     if (h == Doctor && id >= 19 && id <= 27 && flag("prepared"))
         return "本回合已准备过法术，请等到下个自己的回合。";
@@ -57,7 +73,7 @@ string Game::cardBlock(int id) {
             return "现在是己方骰子，这张牌只能用于对方。";
         if (h == Witch && id >= 31 && status("prob") < id - 30)
             return "还差 " + to_string(id - 30 - status("prob")) + " 枚操控概率。";
-        if (id == 11) return "需要至少两颗可以修改的骰子。";
+        if (id == 11 || (h==ShadowThief && id==31 && status("shadow"))) return "需要至少两颗可以修改的骰子。";
         if (id == 14) return "需要两颗点数不同的己方骰子。";
         if (id == 18) return "己方骰子已经全部是 6。";
         if (h == Witch && id == 31) return "对方骰子已经全部是 1。";

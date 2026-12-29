@@ -230,10 +230,10 @@ void UI::skillDetail(int slot, int which, bool full) {
     int h = heroOf(seat);
     int tier = adv ? 2 : 1;
     if (h != Panther) {
-        if (h == Thor && slot == 0)
+        if (adv)
             for (auto &id : link.state["players"][seat]["up"])
-                if (id == 20)
-                    tier = 3;
+                if (cardInfo(h, id).slot == slot)
+                    tier = upgradeTier(h, id);
         name = kits[h].names.at(slot);
         auto help = abilityHelp(h, slot, tier);
         req = help.need;
@@ -339,6 +339,21 @@ void UI::previews() {
 void UI::defensePreview(const json &m) {
     if (m.size()<5 || !m[4].contains("skill")) return;
     int seat=m[4]["seat"], slot=slotFor(str(m[4]["skill"]));
+    if (heroOf(seat)==ShadowThief && (slot==5 || slot==7)) {
+        bool adv=upgradedFor(slot,seat);
+        auto details=abilityHelp(ShadowThief,slot,adv?2:1);
+        gradient(268,319,906,445,mixColor(theme.panel,theme.glow,.09f),theme.bg);
+        box(268,319,906,445,C::Transparent,theme.edge,1);
+        box(268,319,906,3,theme.glow);
+        skillImage(slot,290,340,265,402,adv,seat);
+        rawText(kits[ShadowThief].names[slot],595,381,32,ink,true);
+        rawText(details.need,595,426,21,theme.glow,true);
+        pic(die(1,0),595,460,64,64);
+        pic(die(6,0),670,460,64,64);
+        for(int i=0;i<int(details.effects.size());++i)
+            text(details.effects[i],595,563+42*i,21,i?soft:ink,!i,540);
+        return;
+    }
     if (heroOf(seat)!=Miles || (slot!=4 && slot!=7)) return;
     bool counter=slot==4, adv=upgradedFor(slot,seat);
     auto details=abilityHelp(Miles,slot,adv?2:1);

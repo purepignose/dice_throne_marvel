@@ -75,6 +75,7 @@ void Game::startAttack(int amount, Kind kind, bool charged) {
     if (amount != base + bolts) hit.modifiers = "   升级奖励 +1";
     if (amount != hit.amount)
         hit.modifiers += hit.amount > amount ? "   动能 +" + to_string(hit.amount - amount) : "   取消";
+    hit.syncTarget(countStatus(1 - active, "target"));
     note("攻击伤害 " + to_string(hit.amount) + "  " +
          (kind == Kind::Normal ? "可防御" : kindName[int(kind)]));
     stage(Attack, active);

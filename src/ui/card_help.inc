@@ -35,8 +35,19 @@ static CardGuide cardGuide(int h, int id) {
     int slot = cardInfo(h, id).slot;
     if (slot >= 0)
         return {h == Widow ? "我方主要阶段或双方的投掷阶段" : main,
-                h == Thor && id == 20 ? "可直接升级至 III，已安装的 II 会进入弃牌堆。" :
+                upgradeTier(h, id) == 3 ? "可直接升至 III。已有 II 时只需补足差价，旧牌保留在下方。" :
                 "升级对应技能，不能重复安装或降低等级。"};
+    if (h >= Barbarian) {
+        const auto def = cardInfo(h, id);
+        switch (def.timing) {
+        case MainAction: return {main, def.detail};
+        case InstantAction: return {quick, def.detail};
+        case AttackBoost: return {attack, def.detail};
+        case ReceiveHit: return {protect, def.detail};
+        case PostHit: return {"攻击伤害生效后 · 符合条件时自动询问", def.detail};
+        default: return {"投掷阶段", def.detail};
+        }
+    }
     if (h == Doctor && id <= 27)
         return {main + " · 每回合限一次常规准备", "先准备到维山帝之书，之后由允许施法的技能或卡牌施放。"};
     switch (h) {

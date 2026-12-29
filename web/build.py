@@ -24,7 +24,7 @@ def images():
         for p in (bp/d).glob("*.png"):
             if p.name not in ("cards.png","dice.png"):
                 yield p
-    for folder in Path("assets/marvel").iterdir():
+    for folder in sorted([*Path("assets/marvel").iterdir(), *Path("assets/season1").iterdir()]):
         if folder.name == "black_panther" or not folder.is_dir():
             continue
         yield folder/"portrait.png"
@@ -40,7 +40,7 @@ def assets():
         target.parent.mkdir(exist_ok=True,parents=True)
         with Image.open(p) as im:
             manifest[key] = [*im.size, target.relative_to(out).as_posix()]
-            if target.exists() and target.stat().st_mtime >= max(p.stat().st_mtime,Path(__file__).stat().st_mtime):
+            if target.exists() and target.stat().st_mtime >= p.stat().st_mtime and "--force-assets" not in sys.argv:
                 continue
             # Keep the original coordinate system for SFML texture rectangles.
             limit = 3840 if p.stem=="deck" else 2400 if p.stem in ("board","main") else 1800

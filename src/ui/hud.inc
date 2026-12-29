@@ -199,7 +199,7 @@ float UI::handX(int index, int count) {
 // Each atlas holds four full-bleed panoramas in FighterId order. Inset the
 // sample by a few pixels to prevent colour bleeding across rows when scaled.
 void UI::skyline(int hero, float x, float y, float w, float h, int opacity) {
-    const char *sheet = hero < 4 ? "../../ui/skylines-1.png" : "../../ui/skylines-2.png";
+    const string sheet = "../../ui/skylines-" + to_string(1 + hero / 4) + ".png";
     // Background art is decorative and must not consume an outside click.
     int width = min(1536, int(round(w * 246 / h)));
     sf::Sprite city(texture(sheet), {1536 - width, (hero % 4) * 256 + 5, width, 246});
