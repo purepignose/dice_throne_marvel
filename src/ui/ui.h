@@ -42,14 +42,18 @@ struct UI {
         float hpAt = -10, cpAt = -10, statusAt = -10;
         int hp = 0, cp = 0, absorbed = 0;
         float guardAt = -10;
+        int kind = -1, damage = 0;
+        std::string source;
     } feedback[2];
     json prior, catalog;
     bool reduced = false, space = false;
     int running = 0;
     float reelOffset[5]{}, rollAt = 0;
     int inspect = -1, hovered = -1, variant = 0, hoverCard = 0, originInfo = 0;
-    float inspectAt = -10, peekAt = -10, upgradeAt = -10, lockAt[5]{-10, -10, -10, -10, -10};
-    int previousPeek = 0, upgradeSlot = -1;
+    float inspectAt = -10, peekAt = -10, lockAt[5]{-10, -10, -10, -10, -10};
+    int previousPeek = 0;
+    struct UpgradeFlight { int seat, id, slot, previous; float at, x, y; };
+    std::vector<UpgradeFlight> upgrades;
     void tiles(float x, float y, float w, float h, bool interactive);
     void skillDetail(int slot, int which, bool full);
     void previews();
@@ -71,11 +75,16 @@ struct UI {
     void skillImage(int slot, float x, float y, float w, float h, bool advanced, int seat = -1);
     int spinBits = 0, featured = 0, zoom = 0, cardScroll = 0;
     std::string announced;
+    bool warned = false;
+    void resetBattle();
     void observe();
     void gradient(float x, float y, float w, float h, sf::Color top, sf::Color bottom);
     void sparks(float x, float y, float t, sf::Color tint, float power = 1);
     void atmosphere();
     void feedbackLayer();
+    void hitFx(int seat, float x, float t);
+    void dangerEdges();
+    void ultimatePortrait(float age, sf::Color tint);
     void impactPreview(const json &m, float x, float y, float width);
     void journal();
     json publicPeek, reviewedReveal;
@@ -102,6 +111,7 @@ struct UI {
     void actionPanel(bool mine);
     void duelStrip();
     void dieTrim(float x, bool moving);
+    void healthChart(float age);
     void resultScreen();
     // Screen-print textures are shared by the roster, HUD and card frames.
     sf::Texture dots[2];

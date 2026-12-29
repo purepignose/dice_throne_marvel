@@ -345,6 +345,8 @@ struct Game {
     std::deque<std::string> log;
     std::deque<json> history;
     int eventNumber = 0;
+    // Opening HP, followed by each completed turn. The terminal view adds the final turn.
+    std::vector<std::array<int, 2>> hpByTurn;
     int sold = 0;
     json forecast(const Move &m);
     void reportHit(int seat, int hp, const Hit &hit, int healing, std::string type);

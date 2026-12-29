@@ -25,6 +25,25 @@ void UI::trackChanges() {
             playY = y;
         }
     }
+    upgrades.erase(remove_if(upgrades.begin(),upgrades.end(),[&](auto &f){return now-f.at>=1.26f;}),upgrades.end());
+    // Track installed upgrades, including free placements and cards retrieved from the deck.
+    if (!reduced) for(int i:{0,1}){
+        const auto &before=prior["players"][i]["up"];
+        const auto &after=j["players"][i]["up"];
+        if(before==after)continue;
+        for(int cardId:after.get<Cards>()){
+            if(find(before.begin(),before.end(),cardId)!=before.end()) continue;
+            int slot=cardInfo(heroOf(i),cardId).slot;
+            if(slot<0) continue;
+            int previous=0;
+            for(int old:before.get<Cards>())if(cardInfo(heroOf(i),old).slot==slot)previous=old;
+            const auto &hand=prior["hand"];
+            auto found=i==me?find(hand.begin(),hand.end(),cardId):hand.end();
+            bool fromHand=found!=hand.end();
+            float x=fromHand?handX(int(found-hand.begin()),int(hand.size()))+58:i==me?601:1309;
+            upgrades.push_back({i,cardId,slot,previous,now,x,fromHand?767.f:45.f});
+        }
+    }
     // Only compare visible counters. Pair equal, opposite changes into one transfer.
     map<string, array<int, 2>> changes;
     auto trayX = [&](const json &s, int i, string key, int owner = -1) {
@@ -90,14 +109,19 @@ void UI::trackChanges() {
         for (int k = 0; k < min(added, int(rows.size())); ++k) {
             if (rows[k].size() < 4 || !rows[k][3].contains("absorbed")) continue;
             auto &d = rows[k][3];
+            auto &f = feedback[d["seat"].get<int>()];
+            if (f.hpAt==now && f.hp<0 && d.value("damage",0)>f.damage) {
+                f.damage=d["damage"];
+                f.kind=d.value("kind",-1);
+                f.source=d.value("source",string());
+            }
             if (d["absorbed"] > 0) {
-                auto &f = feedback[d["seat"].get<int>()];
                 f.absorbed = d["absorbed"];
                 f.guardAt = now;
             }
         }
     }
-    flights.erase(remove_if(flights.begin(), flights.end(), [&](auto &f) {return now-f.start > .72f;}), flights.end());
+    flights.erase(remove_if(flights.begin(), flights.end(), [&](auto &f) {return now-f.start > .98f;}), flights.end());
 }
 
 void UI::motion() {
@@ -109,33 +133,59 @@ void UI::motion() {
         sparks(dest, 44, t-.36f, theme.highlight);
     }
     for (auto &f : flights) {
-        float p = unit((now-f.start)/.72f);
-        if (p >= 1 || now<f.start) continue;
-        float q = p*p*(3-2*p), a = sin(3.14159f*p);
-        float x = f.from + (f.to-f.from)*q, y = f.y1 + (f.y2-f.y1)*q + 118*a;
-        tokenFx(f,x,y,p);
-        float r = 18 + 16*a;
-        pic(str(catalog[f.key]["icon"]), x-r, y-r, 2*r, 2*r, {}, int(255*(1-unit((p-.78f)/.22f))));
-        rawText((f.delta > 0 ? "+" : "") + to_string(f.delta), x+r, y, 24, fade(f.delta>0 ? teal : rose, a), true);
+        float elapsed = now-f.start;
+        if (elapsed<0 || elapsed>=.98f) continue;
+        const bool transfer=f.y1==66 && f.y2==66;
+        C tint=f.delta<0?rose:transfer?C(255,216,97):teal;
+        float p=unit(elapsed/.72f),a=sin(p*3.14159f);
+        auto point=[&](float time){
+            float u=unit(time), q=u*u*(3-2*u);
+            float arc=transfer?136.f:f.delta<0?29.f:54.f;
+            return sf::Vector2f(f.from+(f.to-f.from)*q,f.y1+(f.y2-f.y1)*q+arc*sin(q*3.14159f));
+        };
+        if(f.delta>0){
+            shock(f.to,f.y2,elapsed-.62f,57,tint);
+            sparks(f.to,f.y2,elapsed-.63f,tint,.52f);
+        }
+        if(p>=1)continue;
+        auto at=point(p);
+        for(int i=1;i<=12;++i){
+            auto b=point(p-i*.014f),c=point(p-(i-1)*.014f);
+            float weight=(13-i)/12.f;
+            line(b.x,b.y,c.x,c.y,weight*13,fade(tint,.31f*weight*a));
+            line(b.x,b.y,c.x,c.y,weight*4,fade(ink,.88f*weight*a));
+        }
+        tokenFx(f,at.x,at.y,p);
+        float r=21+19*a;
+        emblem(f.key,at.x,at.y,2*r,(f.to>f.from?1:-1)*14*a,1-unit((p-.87f)/.13f));
+        string label=(f.delta>0?"+":"")+to_string(f.delta);
+        rawText(label,at.x+r,at.y,24,fade(tint,a),true);
     }
     for (int i : {0,1}) {
         auto &f = feedback[i];
-        float age = now - f.guardAt, x = i == me ? 197 : 911;
+        float age = now - f.guardAt, left = i == me ? 18 : 732;
         if (age >= .92f) continue;
         float a = unit((.92f-age)/.33f);
-        shock(x, 84, age, 107, teal);
-        box(x-77, 109, 154, 37, fade(theme.bg,a), fade(teal,a),2);
-        rawText("抵挡  " + to_string(f.absorbed), x, 127, 21, fade(teal,a), true, 145, true);
+        shock(left+138, 84, age, 107, teal);
+        float x=left+(now-f.hpAt<1.05f?335.f:132.f), y=114-10*easeOut(age/.9f);
+        slant(x-71,y-19,133,38,10,fade(teal,a));
+        slant(x-69,y-17,129,34,9,fade(theme.bg,a));
+        rawText("抵挡  " + to_string(f.absorbed), x, y, 20, fade(teal,a), true, 116, true);
     }
 }
 
 // Keep all flourishes on the board, away from the response controls.
 void UI::signature() {
     float age = now - castAt, duration = finale ? 1.58f : 1.08f;
-    if (age >= duration) return;
+    if (age >= duration+(finale?.80f:0.f)) return;
     static const C colors[] = {{92,203,255},{255,68,65},{255,166,43},{210,237,255},
                                {190,117,255},{255,45,101},{255,215,92},{83,255,154}};
     static const string motifs[] = {"hammer","bomb1","seal","web",suit,"twist","beam","illusion"};
+    if (finale) {
+        if(age<.94f)ultimatePortrait(age,colors[castHero]);
+        if(age<.80f)return;
+        age-=.80f;
+    }
     float p = age/duration, alpha = unit((1-p)*4)*unit(p*12), rise = easeOut(p*2);
     float cx = 435, cy = 389, r = (finale ? 210 : 157)*rise;
     C c = colors[castHero];

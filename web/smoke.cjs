@@ -198,6 +198,46 @@ async function until(fn){
                 const final=await check();
                 console.log('Finished',final.turn,final.result,final.players.map(p=>p.hp));
                 await snap(host,'victory');
+                assert.equal(final.hpByTurn.length,final.turn+1);
+                assert.deepEqual(final.hpByTurn[0],[50,50]);
+                assert.deepEqual(final.hpByTurn.at(-1),final.players.map(p=>p.hp));
+                await delay(550);await snap(guest,'rematch-guest');
+                if(process.env.REMATCH){
+                    async function respond(p,x,from,declined=-1){
+                        await click(p,x,684);
+                        await until(async()=>(await Promise.all(pages.map(state))).every(s=>
+                            s.rematch?.from===from && s.rematch.declined===declined));
+                        await delay(120);
+                    }
+                    await respond(guest,1050,1);
+                    await snap(host,'rematch-invitation');
+                    await respond(guest,1050,-1);
+                    await respond(host,1050,0);
+                    await respond(guest,1220,-1,1);
+                    await respond(guest,1050,1);
+                    await click(host,935,684);
+                    await until(async()=>(await Promise.all(pages.map(state))).every(s=>s.selecting));
+                    for(const s of await Promise.all(pages.map(state))){
+                        assert.deepEqual(s.locked,[false,false]);
+                        assert.deepEqual(s.cursor,roster);
+                    }
+                    await delay(240);await snap(guest,'rematch-select');
+                    roster.splice(0,2,0,5);
+                    await Promise.all(pages.map((p,i)=>click(p,160+160*roster[i],650)));
+                    await until(async()=>(await state(guest)).cursor.join()===roster.join());
+                    await delay(150);await Promise.all(pages.map(p=>p.keyboard.press('Enter')));
+                    await until(async()=>!!(await state(guest)).heroes);
+                    const fresh=await check();
+                    assert.equal(fresh.turn,1);assert.equal(fresh.phase,0);
+                    assert.deepEqual(fresh.players.map(p=>p.hp),[50,50]);
+                    assert(!fresh.rematch && !fresh.hpByTurn && fresh.log.length===2);
+                    await click(pages[fresh.actor],1270,590);
+                    await until(async()=>(await state(guest)).passes===1);
+                    await check();
+                    console.log('Invite, cancel, decline, accept, reselect and second game passed');
+                    assert.deepEqual(errors,[]);
+                    return;
+                }
             }catch(e){
                 for(const p of pages){
                     const j=await state(p);console.log(j.turn,j.phase,j.actor,j.question,j.moves.slice(0,3));
@@ -210,10 +250,11 @@ async function until(fn){
         if(process.env.FULL_MATCH){
             await delay(500);
             assert(await guest.locator('canvas').isVisible());
+            await until(async()=>(await state(guest))?.peerLeft===true);
             assert.equal((await state(guest)).phase,9);
-            await click(guest,1080,650);await delay(250);await snap(guest,'guest-postgame');
+            await click(guest,915,761);await delay(250);await snap(guest,'guest-postgame');
             await guest.keyboard.press('Escape');await delay(100);
-            await click(guest,1080,570);await guest.waitForSelector('#modes:enabled');
+            await click(guest,1200,761);await guest.waitForSelector('#modes:enabled');
             assert.equal(new URL(guest.url()).hash,'');
             console.log('Guest kept the result after the host left and returned to the lobby');
         }

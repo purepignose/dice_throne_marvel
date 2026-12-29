@@ -474,7 +474,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await show('',0,[]);await hover(500,160);assert(await seen('平局'));
         await p.evaluate(()=>receive('bye'));
         assert(await p.locator('canvas').isVisible());
-        await tap(1080,650);await hover(620,140);
+        await tap(915,761);await hover(620,140);
         assert(await seen('伤害明细'));
         assert.deepEqual(errors,[]);
         console.log('Drag, tap swap, cancel, recommendation, reveal and skill response passed');

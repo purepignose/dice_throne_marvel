@@ -11,6 +11,7 @@ out.mkdir(exist_ok=True)
 tmp.mkdir(exist_ok=True)
 shutil.copy2("NOTICE.txt",out/"NOTICE.txt")
 shutil.copytree(web/"vendor", out/"vendor", dirs_exist_ok=True)
+shutil.copytree("assets/audio",out/"assets/audio",dirs_exist_ok=True)
 (out/".nojekyll").touch()
 for name in ("index.html","rooms.js","atlas.js","app.js","render.js","style.css"):
     shutil.copy2(web/name,out/name)
@@ -47,7 +48,6 @@ def assets():
                 im.thumbnail((limit,limit),Image.Resampling.LANCZOS)
             im.save(target,quality=89,method=3)
     (out/"art.json").write_text(json.dumps(manifest),encoding="utf8")
-    shutil.copytree("assets/audio",out/"assets/audio",dirs_exist_ok=True)
     print(len(manifest),"textures")
 
 def compile_game():

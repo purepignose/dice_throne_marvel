@@ -1,5 +1,5 @@
 #pragma once
-#include "core/game.h"
+#include "rematch.h"
 #include <emscripten.h>
 #include <memory>
 
@@ -10,13 +10,14 @@ struct Link {
     std::array<int,2> cursor{Panther,Panther};
     std::array<bool,2> locked{};
     std::unique_ptr<Game> game;
+    Rematch rematch;
     json state;
     unsigned rev=0, request=0, ack=0;
     bool online=false, waiting=false, pending=false, host=false, solo=false;
     std::string ip,error;
     bool selecting()const{return state.is_object() && state.value("selecting",false);}
     json view(int seat) {
-        if(game)return game->view(seat);
+        if(game)return rematch.view(*game,seat,solo);
         return {{"selecting",true},{"me",seat},{"cursor",cursor},{"locked",locked}};
     }
     void send(const json &packet){
@@ -30,7 +31,9 @@ struct Link {
     }
     void apply(int seat,int index,int mask,unsigned version){
         if(game){
-            if(index>=0 && version==rev && mask>=0 && mask<32)
+            if(game->phase==Over){
+                if(version==rev)rematch.respond(seat,index,game,locked,solo);
+            }else if(index>=0 && version==rev && mask>=0 && mask<32)
                 game->act(seat,index,mask);
         }else if(index==Unlock)locked[seat]=false;
         else if(!locked[seat] && mask>=0 && mask<rosterSize && playable(mask)){

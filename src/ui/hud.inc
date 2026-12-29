@@ -187,67 +187,7 @@ void UI::slant(float x, float y, float w, float h, float skew, C c) {
     screen.draw(q, 4, sf::Quads);
 }
 
-// The last snapshot is sufficient to render this view, even if the peer has left.
-void UI::resultScreen() {
-    const auto &j = link.state;
-    int me = j["me"];
-    const auto &p = j["players"];
-    bool draw = p[0]["hp"] == p[1]["hp"];
-    int winner = p[0]["hp"] > p[1]["hp"] ? 0 : 1;
-    int hero = heroOf(draw ? me : winner);
-    theme = battleTheme(hero);
-    const auto &t = theme;
-    C accent = draw ? ink : t.highlight;
-    const C dark(8, 10, 18);
-    float age = now - phaseAt;
-    float offset = reduced ? 0 : 56 * (1 - easeOut(age / .45f));
-    box(0, 0, 1440, 900, dark);
-    gradient(0, 0, 1440, 900, mixColor(dark, t.glow, .16f), dark);
-    art(hero, 0, 84, 910, 742, Portrait::Result, 255);
-    gradient(0, 419, 830, 407, opacityOf(dark,0), dark);
-    slant(572 + offset, 84, 1000, 742, 264, dark);
-    slant(557 + offset, 84, 6, 742, 264, accent);
-    slant(586 + offset, 84, 16, 742, 264, t.glow);
-    slant(619 + offset, 84, 4, 742, 264, mixColor(t.glow,dark,.38f));
-    halftone(0, 0, 340, 80, 43);
-    halftone(1100, 84, 340, 228, 39, false, true);
-    // Carry the winner's setting into the final panel below the two scores.
-    skyline(hero,735,595,705,231,142);
-    gradient(735,595,705,152,dark,opacityOf(dark,0));
-    C clear = opacityOf(dark,0);
-    sf::Vertex fadeEdge[] = {{{735,595},dark}, {{735,826},dark}, {{940,826},clear}, {{940,595},clear}};
-    screen.draw(fadeEdge,4,sf::Quads);
-    for (int k : {-1,1}) {
-        float x = 1080 + offset + k*166;
-        slant(x-47,245,82,5,2,t.glow);
-        slant(x-31,255,50,3,1,accent);
-    }
-    box(0, 80, 1440, 4, accent);
-    box(0, 826, 1440, 3, t.glow);
-    rawText(heroName[hero], 78, 707, 66, ink, true, 445);
-    rawText(draw ? "双方平局" : string(winner == me ? "我方" : "对方") + "获胜", 82, 775, 24, accent, true);
-    const char *outcome = draw ? "平局" : winner == me ? "胜利" : "落败";
-    rawText(outcome, 1085 + offset, 258, 98, mixColor(dark,t.glow,.35f), true, 480, true);
-    rawText(outcome, 1080 + offset, 251, 98, accent, true, 480, true);
-    rawText("第 " + num(j["turn"]) + " 回合", 1080, 348, 23, soft, true, 372, true);
-    for (int i : {me, 1 - me}) {
-        float x = i == me ? 975 : 1185;
-        rawText(heroName[heroOf(i)] + (i == me ? " · 你" : " · 对方"), x, 419, 19, ink, true, 185, true);
-        rawText(num(p[i]["hp"]) + " HP", x, 468, 32, p[i]["hp"] == 0 ? rose : teal, true, 188, true);
-    }
-    line(1090, 409, 1070, 483, 2, t.edge);
-    if (!reduced && !draw) {
-        sparks(950, 255, age, accent, 2);
-        sparks(1210, 255, age, t.glow, 2);
-    }
-    if (button("查看对局记录", 888, 626, 384, 59)) {
-        info = 7;
-        scroll = 0;
-        pinned = -1;
-    }
-    if (button("返回大厅", 888, 541, 384, 65, true, 23))
-        link.close();
-}
+#include "result.inc"
 
 float UI::handX(int index, int count) {
     int col = index % 10;

@@ -92,6 +92,13 @@ EMSCRIPTEN_KEEPALIVE void paint(float x,float y,int clicked) {
         EM_ASM({Arena.fail(UTF8ToString($0))},e.what());
     }
 }
+EMSCRIPTEN_KEEPALIVE void peer_left(){
+    // The final board remains browsable after losing its transport.
+    if(room.state.is_object() && room.state.value("phase",-1)==Over){
+        room.state["peerLeft"]=true;
+        room.pending=false;
+    }
+}
 EMSCRIPTEN_KEEPALIVE int match_ended(){
     return room.state.is_object() && room.state.value("phase",-1)==Over;
 }

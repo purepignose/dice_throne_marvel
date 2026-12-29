@@ -1,5 +1,5 @@
 #pragma once
-#include "core/game.h"
+#include "rematch.h"
 #include <SFML/Network.hpp>
 #include <array>
 #include <memory>
@@ -12,7 +12,7 @@ struct Link {
 #else
     static constexpr unsigned short port = 47826;
 #endif
-    static constexpr sf::Uint32 protocol = 0x4250310C;
+    static constexpr sf::Uint32 protocol = 0x4250310D;
     enum Pick { Browse = -10, Lock = -11, Unlock = -12 };
     static constexpr int panther = 4, rosterSize = 8;
     std::array<int, 2> cursor{panther, panther};
@@ -20,7 +20,7 @@ struct Link {
     bool selecting() const { return state.is_object() && state.value("selecting", false); }
     json view(int seat) const {
         if (game)
-            return game->view(seat);
+            return rematch.view(*game, seat);
         return {{"selecting", true}, {"me", seat}, {"cursor", cursor}, {"locked", locked}};
     }
     void pick(int seat, int command, int id) {
@@ -37,6 +37,7 @@ struct Link {
     sf::TcpListener listener;
     sf::TcpSocket peer;
     std::unique_ptr<Game> game;
+    Rematch rematch;
     json state;
     sf::Uint32 rev = 0;
     // TCP 按序传输。房主主动同步的选人变化不能解除客端正在等待的操作。
@@ -47,6 +48,7 @@ struct Link {
         peer.disconnect();
         listener.close();
         game.reset();
+        rematch = {};
         cursor.fill(panther);
         locked.fill(false);
         state = nullptr;
@@ -102,6 +104,9 @@ struct Link {
             if (!game) {
                 pick(0, index, mask);
                 sync();
+            } else if (game->phase == Over) {
+                rematch.respond(0, index, game, locked);
+                sync();
             } else if (index >= 0 && game->act(0, index, mask))
                 sync();
         } else {
@@ -149,6 +154,8 @@ struct Link {
             // 双方在选人阶段独立移动，允许另一端同时更新。
             if (!game)
                 pick(1, index, mask);
+            else if (n == rev && game->phase == Over)
+                rematch.respond(1, index, game, locked);
             else if (n == rev && index >= 0)
                 game->act(1, index, mask);
             sync();

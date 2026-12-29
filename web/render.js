@@ -148,7 +148,7 @@ const Arena={
         if(!window.AudioContext)return;
         if(!this.ac){
             this.ac=new AudioContext();
-            for(const name of ['roll','stop','card','hit','skill']){
+            for(const name of ['roll','stop','card','hit','skill','pulse']){
                 const path='assets/audio/'+name+'.wav';
                 const entry={};
                 this.sounds.set(path,entry);

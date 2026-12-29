@@ -31,6 +31,7 @@ Game::Game(int left, int right, unsigned seed) : heroes{left, right}, rng(seed) 
         shuffle(pile[i].deck.begin(), pile[i].deck.end(), rng);
         draw(i, 4);
     }
+    hpByTurn.push_back({p[0].hp, p[1].hp});
     Cards d;
     do {
         d = dice(2, rng);
@@ -60,7 +61,8 @@ void Game::reportHit(int seat, int hp, const Hit &hit, int healing, string type)
     auto detail = hit.breakdown(hp);
     if (healing) detail += "   同时治疗 +" + to_string(healing);
     history.front().push_back({{"seat", seat}, {"before", hp}, {"after", p[seat].hp},
-                               {"absorbed", max(0, hit.amount - damage)}, {"detail", detail}});
+                               {"absorbed", max(0, hit.amount - damage)}, {"detail", detail},
+                               {"kind", int(hit.kind)}, {"source", type}, {"damage", damage}});
 }
 void Game::draw(int i, int n) {
     auto &a = pile[i];
@@ -103,6 +105,7 @@ void Game::stage(Phase next, int who) {
     passes = 0;
 }
 void Game::nextTurn() {
+    hpByTurn.push_back({p[0].hp, p[1].hp});
     active = 1 - active;
     turn++;
     faces.clear();
@@ -554,6 +557,10 @@ json Game::view(int who) {
               {"burst", !bursts.empty()},
               {"roller", roller},
               {"moves", json::array()}};
+    if (phase == Over) {
+        j["hpByTurn"] = hpByTurn;
+        j["hpByTurn"].push_back({p[0].hp, p[1].hp});
+    }
     for (int i = 0; i < 2; i++) {
         auto &b = p[i];
         auto &c = pile[i];

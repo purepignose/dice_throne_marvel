@@ -881,6 +881,7 @@ void UI::tick(float time) {
     hovered = previewSeat = -1;
     hoverCard = variant = 0;
     if (link.selecting()) {
+        if (!prior.is_null()) resetBattle();
         focus = leaving = opponent = false;
         info = selected = zoom = 0;
         selection();
@@ -891,11 +892,18 @@ void UI::tick(float time) {
         portraits.clear();
         shown[0] = shown[1] = -1;
     }
+    // Changes to an invitation must not replay a lethal hit, restart the chart
+    // or close a journal entry. The final gameplay snapshot itself is frozen.
+    if (last != link.rev && link.state.is_object() && link.state["phase"] == Over &&
+        prior.is_object() && prior["phase"] == Over)
+        last = link.rev;
     if (last != link.rev || prior.is_null() != link.state.is_null()) {
         if (link.state.is_object() && link.state["phase"] == Over &&
             (prior.is_null() || prior["phase"] != Over)) {
             info = scroll = originInfo = 0;
             pinned = -1;
+            phaseAt = now;
+            clicked = released = space = false;
             leaving = opponent = false;
             theme = battleTheme(heroOf());
         }
@@ -957,6 +965,13 @@ void UI::tick(float time) {
                 clicked = tap;
                 modal();
                 if (!clicked && !hotStatus.empty()) statusHint();
+                const auto &end = link.state;
+                if (info==7 && link.online && !end.value("peerLeft",false) && end.contains("rematch") &&
+                    end["rematch"]["from"]==1-end["me"].get<int>() &&
+                    button("收到再战邀请 · 返回查看",524,850,392,44,true,19)) {
+                    reviewedReveal=nullptr;
+                    info=0;
+                }
             }
             clicked = released = space = false;
             return;
@@ -1004,6 +1019,8 @@ void UI::key(sf::Event e) {
         return;
     }
     if (e.type == sf::Event::KeyPressed && !link.state.is_null() && link.state["phase"] == Over) {
+        if (e.key.code == sf::Keyboard::F8) reduced = !reduced;
+        if (e.key.code == sf::Keyboard::M) audio.change(0);
         if (e.key.code == sf::Keyboard::Escape) {
             if (info) dismiss();
             else link.close();

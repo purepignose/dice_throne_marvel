@@ -148,10 +148,15 @@ void UI::tiles(float x, float y, float w, float h, bool interactive) {
         for (const auto &m : link.state["moves"])
             if (!opponent && m[0] == -2 && slotFor(str(m[4])) == i)
                 available = true;
-        float elapsed = now - upgradeAt;
-        bool flying = !opponent && i == upgradeSlot && advanced && !reduced && elapsed < .44f;
-        if (advanced && !flying)
-            skillImage(i, r.left, r.top, r.width, r.height, true);
+        if (advanced) {
+            auto flight = find_if(upgrades.rbegin(), upgrades.rend(), [&](const auto &f) {
+                return f.slot==i && f.seat==viewing() && now-f.at<.69f;
+            });
+            if (reduced || w>900 || flight==upgrades.rend())
+                skillImage(i, r.left, r.top, r.width, r.height, true);
+            else if (flight->previous)
+                pic(card(flight->previous,flight->seat),r.left,r.top,r.width,r.height);
+        }
         if (advanced || hot || available) {
             C tint = hot ? theme.highlight : available ? teal : theme.glow;
             float pulse = reduced ? 0 : (1 + sin(now * 4 + i)) * .5f;
@@ -161,15 +166,6 @@ void UI::tiles(float x, float y, float w, float h, bool interactive) {
                     fade(tint, .15f + .3f * pulse), 2);
                 box(r.left + r.width * .32f, r.top - 1, r.width * .36f, 4, fade(ink, .5f + .5f * pulse));
             }
-        }
-        elapsed -= .44f;
-        if (!opponent && i == upgradeSlot && advanced && elapsed >= 0 && elapsed < .87f && !reduced) {
-            float p = unit(elapsed / .87f);
-            box(r.left, r.top, r.width, r.height, fade(theme.highlight, .45f * (1 - easeOut(p))));
-            float shine = r.top + r.height * (1 - p);
-            gradient(r.left, shine, r.width, min(30.f, r.top + r.height - shine), fade(theme.highlight, 1 - p),
-                     fade(theme.highlight, 0));
-            sparks(r.left + r.width / 2, r.top + r.height / 2, elapsed, theme.highlight);
         }
         for (auto &[key, label] : link.state["players"][viewing()]["seals"].items()) {
             if (slotFor(key) == i) {
@@ -186,14 +182,43 @@ void UI::tiles(float x, float y, float w, float h, bool interactive) {
             variant = 0;
         }
     }
-    if (!opponent && !reduced && upgradeSlot >= 0 && now - upgradeAt < .44f) {
-        auto r = areaFor(upgradeSlot, x, y, w, h);
-        float p = easeOut((now - upgradeAt) / .44f), arc = sin(p * 3.14159f);
-        float sw = 212 + (r.width - 212) * p, sh = 342 + (r.height - 342) * p;
-        float px = playX + (r.left - playX) * p, py = playY + (r.top - playY) * p - 118 * arc;
-        box(px - 4, py - 4, sw + 8, sh + 8, theme.bg, theme.highlight, 3);
-        skillImage(upgradeSlot, px, py, sw, sh, true);
-        sparks(px + sw / 2, py + sh, now - upgradeAt, theme.glow, .8f);
+    if (reduced || w>900) return;
+    for (const auto &f:upgrades) {
+        float t=now-f.at;
+        if(t<0 || t>=1.26f) continue;
+        bool onBoard=f.seat==viewing();
+        auto r=areaFor(f.slot,x,y,w,h);
+        const auto &colors=battleTheme(heroOf(f.seat));
+        // The remote player's upgrade lands in their badge, never on our board.
+        float tx=onBoard?r.left+r.width/2:f.seat==link.state["me"]?531:1245;
+        float ty=onBoard?r.top+r.height/2:83;
+        float land=t-.69f;
+        if(land>=0){
+            float p=unit(land/.57f), a=1-p;
+            float left=onBoard?r.left:tx-47, top=onBoard?r.top:ty-18;
+            float width=onBoard?r.width:94, height=onBoard?r.height:36;
+            box(left,top,width,height,fade(colors.highlight,.42f*a*a),fade(colors.highlight,a),3);
+            float shine=top+height*a;
+            gradient(left,shine,width,min(32.f,top+height-shine),fade(ink,a),fade(colors.highlight,0));
+            for(int i:{0,1}) {
+                float y0=ty+24-i*13-p*61;
+                line(tx-23,y0+13,tx,y0,5,fade(colors.highlight,a));
+                line(tx,y0,tx+23,y0+13,5,fade(colors.highlight,a));
+            }
+            sparks(tx,ty,land,colors.highlight,.87f);
+            continue;
+        }
+        float lift=easeOut(t/.28f), drop=unit((t-.32f)/.37f);
+        drop=drop*drop*(3-2*drop);
+        float px=(f.x+(435-f.x)*lift)*(1-drop)+tx*drop;
+        float py=(f.y+(355-f.y)*lift)*(1-drop)+ty*drop-38*sin(drop*3.14159f);
+        float sw=(111+99*lift)*(1-drop)+(onBoard?r.width:36)*drop;
+        float sh=(179+160*lift)*(1-drop)+(onBoard?r.height:42)*drop;
+        float lean=(1-drop)*(1-lift)*(f.x<435?-10:10);
+        box(px-sw/2-6,py-sh/2-6,sw+12,sh+12,fade(colors.glow,.35f));
+        pic(card(f.id,f.seat),px-sw/2+lean,py-sh/2,sw,sh);
+        box(px-sw/2+lean,py-sh/2,sw,sh,C::Transparent,colors.highlight,3);
+        if(over(px-sw/2,py-sh/2,sw,sh))publicPeek={{"seat",f.seat},{"card",f.id}};
     }
 }
 void UI::skillDetail(int slot, int which, bool full) {

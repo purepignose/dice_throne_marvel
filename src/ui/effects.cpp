@@ -48,32 +48,45 @@ void UI::atmosphere() {
     }
 }
 // 对局快照是唯一的结算依据。视觉时钟只控制表现，不消耗游戏随机数。
+void UI::resetBattle() {
+    audio.sync(prior, nullptr);
+    warned = false;
+    handPage = selected = scroll = mask = 0;
+    reviewedReveal = nullptr;
+    switchedAt = inspectAt = peekAt = -10;
+    fill(begin(lockAt),end(lockAt),-10.f);
+    pinned = -1;
+    flights.clear();
+    hammers.clear();
+    revealAt = -10;
+    fill(begin(spellAt),end(spellAt),-10.f);
+    fill(begin(bombAt),end(bombAt),-10.f);
+    fill(begin(warpAt),end(warpAt),-10.f);
+    castAt = saleAt = -10;
+    opponent = false;
+    prior = nullptr;
+    spinBits = running = 0;
+    upgrades.clear();
+    zoom = 0;
+    info = 0;
+    stopAt = turnAt = phaseAt = burstAt = skillAt = playedAt = -10;
+    feedback[0] = {};
+    feedback[1] = {};
+}
 void UI::observe() {
     auto &j = link.state;
-    audio.sync(prior, j);
     if (j.is_null()) {
-        pinned = -1;
-        flights.clear();
-        hammers.clear();
-        revealAt = -10;
-        fill(begin(spellAt),end(spellAt),-10.f);
-        fill(begin(bombAt),end(bombAt),-10.f);
-        fill(begin(warpAt),end(warpAt),-10.f);
-        castAt = saleAt = -10;
-        opponent = false;
-        prior = nullptr;
-        spinBits = running = 0;
-        upgradeAt = -10;
-        upgradeSlot = -1;
-        zoom = 0;
-        info = 0;
-        stopAt = turnAt = phaseAt = burstAt = skillAt = playedAt = -10;
-        feedback[0] = {};
-        feedback[1] = {};
+        resetBattle();
         return;
     }
+    audio.sync(prior, j);
+    const int me = j["me"], hpNow = j["players"][me]["hp"];
+    if (!warned && hpNow > 0 && hpNow <= 10 && j["phase"] != Over) {
+        warned = true;
+        audio.play(GameAudio::Pulse);
+    }
+    if (j["phase"] == Over) audio.sounds[GameAudio::Pulse].stop();
     if (!prior.is_null()) {
-        trackChanges();
         for (int i = 0; i < 2; i++) {
             auto &player = j["players"][i];
             auto &prev = prior["players"][i];
@@ -81,6 +94,9 @@ void UI::observe() {
             int hp = player["hp"].get<int>() - prev["hp"].get<int>();
             int cp = player["cp"].get<int>() - prev["cp"].get<int>();
             if (hp) {
+                f.kind = -1;
+                f.source.clear();
+                f.damage = 0;
                 f.hp = hp;
                 f.hpAt = now;
             }
@@ -91,6 +107,7 @@ void UI::observe() {
             if (player["tray"] != prev["tray"])
                 f.statusAt = now;
         }
+        trackChanges();
         if (j["turn"] != prior["turn"])
             turnAt = now;
         if (j["phase"] != prior["phase"] || j["actor"] != prior["actor"])
@@ -124,10 +141,6 @@ void UI::observe() {
             float delta = fmod(12.f - phase - (j["dice"][i].get<int>() - 1), 6.f);
             reelOffset[i] = delta < 1.5f ? delta + 6 : delta;
         }
-    if (j["played"] >= 19 && cardInfo(heroOf(j["by"]), j["played"]).slot >= 0 && j["by"] == j["me"]) {
-        upgradeAt = now;
-        upgradeSlot = cardInfo(heroOf(j["by"]), j["played"]).slot;
-    }
     spinStart = now;
     stopAt = now;
     if (!reduced && spinBits)
@@ -176,6 +189,8 @@ void UI::reel(int index, int face, float x) {
     box(x, 269, 92, 92, C::Transparent, theme.glow, 2);
 }
 
+#include "combat_fx.inc"
+
 void UI::feedbackLayer() {
     if (reduced)
         return;
@@ -183,23 +198,18 @@ void UI::feedbackLayer() {
         auto &f = feedback[i];
         float x = link.state["me"] == i ? 18 : 732;
         float t = now - f.hpAt;
-        if (t < .95f) {
-            auto tint = f.hp < 0 ? rose : teal;
-            box(x, 18, 690, 99, fade(tint, .36f * (1 - easeOut(t / .42f))));
-            text((f.hp > 0 ? "+" : "") + to_string(f.hp), x + 120, 163 - 48 * easeOut(t), 38,
-                 fade(tint, 1 - unit((t - .57f) / .38f)), true);
-            sparks(x + 178, 81, t, tint);
-        }
+        hitFx(i,x,t);
         float cp = now - f.cpAt;
         if (cp < .9f)
-            text((f.cp > 0 ? "+" : "") + to_string(f.cp) + " CP", x + 220, 132 - 32 * cp, 21,
+            text((f.cp > 0 ? "+" : "") + to_string(f.cp) + " CP", x + (now-f.guardAt<.92f ? 424 : 275), 118 - 17 * cp, 21,
                  fade(theme.highlight, 1 - cp / .9f), true);
         sparks(x + 384, 78, now - f.statusAt, theme.glow, .6f);
     }
+    dangerEdges();
     signature();
     motion();
     float time = now - playedAt;
-    if (time < .85f && now - upgradeAt >= .85f) {
+    if (time < .85f && cardInfo(heroOf(featuredBy),featured).slot < 0) {
         float p = easeOut(time / .34f), end = unit((time - .55f) / .3f);
         float x=playX+(365-playX)*p, y=playY+(283-playY)*p-130*end;
         pic(card(featured, featuredBy),x,y,117+20*p,189+32*p,{},int(255*(1-end)));

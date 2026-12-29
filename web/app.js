@@ -43,6 +43,7 @@ Arena.leave=()=>{
 Arena.fail=(msg,disconnect=false)=>{
     // Once the final snapshot is here, the other player can leave without closing our journal.
     if(disconnect && playing && Module._match_ended()){
+        Module._peer_left();
         teardown();
         return;
     }
@@ -60,6 +61,8 @@ Arena.fail=(msg,disconnect=false)=>{
 Arena.send=body=>{
     if(transport instanceof BroadcastChannel)transport.postMessage(body);
     else if(transport?.readyState==='open')transport.send(body);
+    // The channel can start closing just before the disconnect event arrives.
+    else if(playing && Module._match_ended())Arena.fail('对方已离开对局。',true);
     else throw Error('连接已经关闭');
 };
 function receive(body){
@@ -282,11 +285,11 @@ dialog.onclick=e=>{
     const r=dialog.getBoundingClientRect();
     if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 };
-var Module={locateFile:file=>file+'?v=18'};
+var Module={locateFile:file=>file+'?v=19'};
 const engine=new Promise((resolve,reject)=>{
     Module.onRuntimeInitialized=resolve;
     Module.onAbort=reject;
-    const script=document.createElement('script');script.src='game.js?v=18';script.onerror=reject;
+    const script=document.createElement('script');script.src='game.js?v=19';script.onerror=reject;
     document.body.append(script);
 });
 function followInvite(){
