@@ -1,7 +1,10 @@
 'use strict';
 // PeerJS is used for discovery only. The host continues to send Game::view(1).
 let endpoint=null, alarm, isHost=false;
-const roomPrefix='dt-marvel-v1-';
+// Keep room discovery stable, but reject mixed rulesets before exchanging any game state.
+const roomPrefix='dt-marvel-v1-', protocol=2;
+const readyMessage='ready-v'+protocol, startMessage='start-v'+protocol;
+const versionMismatch='双方版本不符，请刷新后重试。';
 function closeRoom(){
     clearTimeout(alarm);
     const old=endpoint;
@@ -86,16 +89,16 @@ function connectRoom(host,retries=0){
         conn.on('close',()=>failed('对方已离开或网络已断开。'));
         conn.on('open',()=>{
             if(node!==endpoint)return;
-            if(!host)conn.send('ready');
+            if(!host)conn.send(readyMessage);
         });
         conn.on('data',body=>{
             if(node!==endpoint)return;
             if(!playing){
-                if(host && body==='ready'){
-                    conn.send('start');
+                if(host && body===readyMessage){
+                    conn.send(startMessage);
                     start();
-                }else if(!host && body==='start')start();
-                else failed('双方版本不符，请刷新后重试。');
+                }else if(!host && body===startMessage)start();
+                else failed(versionMismatch);
             }else receive(body);
         });
     }
