@@ -1,6 +1,40 @@
 'use strict';
+// Both readers use the same series and global hero IDs as the in-game selector.
+function seriesTabs(prefix,series,show){
+    const group=$(prefix+'Series'),panel=$(prefix+'Collection'),soon=panel.querySelector('.comingSoon');
+    function select(index){
+        const current=series[index];
+        for(const tab of group.children){
+            const active=tab===group.children[index];
+            tab.setAttribute('aria-selected',active);
+            tab.tabIndex=active?0:-1;
+        }
+        panel.setAttribute('aria-labelledby',group.children[index].id);
+        soon.hidden=!!current.count;
+        panel.parentElement.toggleAttribute('data-upcoming',!current.count);
+        show(current);
+    }
+    series.forEach(({name},i)=>{
+        const tab=document.createElement('button');
+        tab.id=prefix+'Series'+i;
+        tab.textContent=name;
+        tab.setAttribute('role','tab');
+        tab.setAttribute('aria-controls',panel.id);
+        tab.onclick=()=>select(i);
+        tab.onkeydown=e=>{
+            const n=series.length;
+            const index={ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1}[e.key];
+            if(index===undefined || e.ctrlKey || e.metaKey || e.altKey)return;
+            e.preventDefault();
+            select(index);group.children[index].focus();
+        };
+        group.append(tab);
+    });
+    return select;
+}
+
 // A read-only reader. Uses the same roster, skill bounds and card ids as the game.
-function setupAtlas(heroes){
+function setupAtlas(heroes,series){
     const atlas=$('atlas'), detail=$('atlasDetail'), page=$('atlasPage'), content=$('detailPage');
     const rail=$('atlasHeroes'), tabs=Array.from($('atlasTabs').children);
     let hero=0, section=0;
@@ -102,14 +136,22 @@ function setupAtlas(heroes){
         rail.append(b);
     });
     tabs.forEach((tab,i)=>tab.onclick=()=>{section=i;render();});
-    $('openAtlas').onclick=()=>{render();atlas.showModal();rail.children[hero].focus();};
+    const showSeries=seriesTabs('atlas',series,({first,count})=>{
+        if(!count)return;
+        Array.from(rail.children).forEach((b,i)=>b.hidden=i<first || i>=first+count);
+        if(rail.children[hero].hidden){
+            hero=first;
+            render();
+        }else if(!atlas.open)render();
+    });
+    $('openAtlas').onclick=()=>{showSeries(0);atlas.showModal();rail.children[hero].focus();};
     atlas.onkeydown=e=>{
-        if(e.altKey||e.metaKey||e.ctrlKey)return;
+        if(e.defaultPrevented||e.altKey||e.metaKey||e.ctrlKey||atlas.hasAttribute('data-upcoming'))return;
         const dir={ArrowDown:1,ArrowUp:-1,ArrowLeft:-1,ArrowRight:1}[e.key];
         if(!dir)return;
         e.preventDefault();
-        const list=e.key==='ArrowLeft'||e.key==='ArrowRight'?tabs:rail.children;
-        const index=list===tabs?section:hero;
+        const list=e.key==='ArrowLeft'||e.key==='ArrowRight'?tabs:Array.from(rail.children).filter(b=>!b.hidden);
+        const index=list===tabs?section:list.indexOf(rail.children[hero]);
         const next=list[(index+dir+list.length)%list.length];
         next.focus();next.click();
     };

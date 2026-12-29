@@ -50,7 +50,7 @@ button:disabled{opacity:.55;cursor:progress}
 #status:empty{visibility:hidden}
 dialog{width:min(490px,92vw);padding:32px;max-height:94svh;border:0;border-top:4px solid var(--red);background:linear-gradient(145deg,#27293f,#10111e 72%);color:inherit;box-shadow:0 24px 88px #000b,0 0 0 1px #ffffff26;isolation:isolate}
 dialog::before{content:"";pointer-events:none;position:absolute;top:0;right:0;width:62%;height:160px;z-index:-1;background:radial-gradient(#fffb 1px,transparent 1.5px) 0 0/7px 7px;opacity:.22;mask-image:linear-gradient(225deg,#000,transparent 64%)}
-dialog:has(#bots:not([hidden])){width:min(622px,92vw)}
+dialog:has(#classic:not([hidden]) #botPicker:not([hidden])){width:min(622px,92vw)}
 dialog[open]{animation:enter .26s cubic-bezier(.16,1,.3,1)}
 @keyframes enter{from{opacity:.45;transform:translateY(14px)}to{opacity:1;transform:none}}
 dialog h2{font-size:26px;display:flex;align-items:center;gap:23px}
@@ -99,6 +99,24 @@ canvas{width:min(100vw,160dvh);height:auto;aspect-ratio:8/5;touch-action:none;ou
 #manual{margin-top:10px;border:0;background:transparent;font-size:14px;color:#cbc6dc}
 #manual:hover{color:var(--gold);background:#222032}
 
+/* Series navigation mirrors the angled tabs on the versus screen. */
+.series{display:flex;align-items:center;gap:clamp(4px,.4vw,8px);transform:skew(-14deg)}
+.series button{position:relative;min-width:clamp(74px,6.65vw,126px);font-size:clamp(14px,1.19vw,23px);padding:9px .65vw 8px;
+  border:0;border-bottom:3px solid transparent;border-radius:0;white-space:nowrap;background:linear-gradient(#303247,#1a1c2b);color:#d1d4e6}
+.series button[aria-selected=true]{background:linear-gradient(#ff343f,#d81737);border-bottom-color:var(--paper);color:white}
+.series button[aria-selected=true]::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(#24001755 1px,transparent 1.3px) 0 0/5px 5px;mask-image:linear-gradient(90deg,#000,transparent 40%)}
+.series button:enabled:hover,.series button:focus-visible{background:linear-gradient(#46485e,#1b1c2e);color:var(--gold);border-bottom-color:var(--gold)}
+.series button[aria-selected=true]:hover,.series button[aria-selected=true]:focus-visible{background:linear-gradient(#ff454e,#df1838);color:white}
+.comingSoon{display:flex;align-items:center;justify-content:center;gap:1em;font-size:clamp(28px,3.1vw,58px);font-weight:900;color:var(--paper)}
+.comingSoon::before,.comingSoon::after{content:"";width:1.75em;height:.36em;transform:skew(-16deg);background:linear-gradient(var(--red),var(--red)) top/100% 28% no-repeat,linear-gradient(var(--gold),var(--gold)) center bottom/54% 21% no-repeat}
+#botSeries{margin:14px 4px 0}
+#botSeries button{flex:1;font-size:16px;padding:7px 3px}
+#botCollection{display:grid}
+#botCollection>*{grid-area:1/1}
+#botCollection .comingSoon{font-size:32px}
+#botPicker[data-upcoming] #bots,#botPicker[data-upcoming]:not([hidden])~#next{visibility:hidden;transition:none}
+#botPicker #bots{margin-block:16px}
+@media(max-height:670px){#botPicker #bots{margin-block:10px;gap:9px}#botPicker #bots .portrait{aspect-ratio:1.5}}
 /* Hero atlas */
 #modes #openAtlas{padding:10px 24px;color:var(--gold);font-size:clamp(16px,1.3vw,19px);border-color:#cba04c9c;background:linear-gradient(100deg,#322637,#181827)}
 #modes #openAtlas:hover,#modes #openAtlas:focus-visible{color:#171320;background:var(--gold)}
@@ -107,21 +125,30 @@ canvas{width:min(100vw,160dvh);height:auto;aspect-ratio:8/5;touch-action:none;ou
   #status:empty{display:none}
 }
 #atlas,#atlasDetail{padding:0;border-color:var(--accent);overflow:hidden;background:radial-gradient(ellipse at 85% 0%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 65%),#10111e}
-#atlas[open]{display:grid;grid-template-columns:clamp(158px,16vw,260px) 1fr;width:94vw;height:92svh}
-#atlas aside{padding:0 1vw 1vw;background:#090a14aa;border-right:1px solid #ffffff20;display:flex;flex-direction:column}
+#atlas[open]{--rail:clamp(158px,16vw,260px);display:grid;grid-template-rows:auto minmax(0,1fr);width:94vw;height:92svh}
 #atlas h2,.atlasHead{height:clamp(60px,9svh,94px);margin:0;display:flex;align-items:center}
-#atlas h2{font-size:clamp(18px,1.5vw,26px);padding-left:7px}
-#atlasHeroes{display:grid;flex:1;grid-template-rows:repeat(8,1fr);gap:.8svh}
+#atlas .atlasHead{display:grid;grid-template-columns:var(--rail) minmax(0,1fr) auto minmax(0,1.18fr) auto;gap:0;padding-right:1.35vw}
+#atlasIdentity{padding-left:1.35vw;white-space:nowrap}
+#atlas h2{font-size:clamp(18px,1.5vw,26px);padding-left:calc(1vw + 7px)}
+#atlas h2,#atlas aside{background:#090a14aa;border-right:1px solid #ffffff20}
+#atlasCollection{display:grid;grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0}
+#atlas aside{min-height:0;display:flex;flex-direction:column;padding:0 1vw 1vw}
+#atlas[data-upcoming]{border-color:var(--red);background:radial-gradient(ellipse at top,#24263c,transparent 64%),#0c0e1a}
+#atlas[data-upcoming] h2{background:none;border-color:transparent}
+#atlas[data-upcoming] :is(#atlasIdentity,#atlasTabs){visibility:hidden}
+#atlas[data-upcoming] :is(aside,#atlasPage){display:none}
+#atlasCollection .comingSoon{grid-column:1/-1}
+#atlasHeroes{display:grid;min-height:0;flex:1;grid-template-rows:repeat(8,minmax(0,1fr));gap:.8svh}
 #atlasHeroes button{display:flex;align-items:center;gap:1vw;text-align:left;font-size:clamp(14px,1.17vw,22px);padding:0;overflow:hidden;position:relative;background:linear-gradient(110deg,#2b2c43,#191926);border-color:#ffffff21}
 #atlasHeroes .portrait{display:block;height:100%;aspect-ratio:1;clip-path:polygon(0 0,100% 0,85% 100%,0 100%)}
 #atlasHeroes button:is(:hover,:focus-visible){border-color:var(--accent);color:var(--accent)}
 #atlasHeroes button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#080817}
 #atlasHeroes button[aria-pressed=true]::after{content:"";position:absolute;right:6px;width:3px;height:100%;background:#11132355;transform:skew(-12deg);box-shadow:-6px 0 #11132333}
-.atlasBody{display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;min-height:0;padding:0 1.35vw 1.25vw}
+#atlasCollection #atlasPage{margin:0 1.35vw 1.25vw}
 .atlasHead{justify-content:space-between;gap:1vw}
 .atlasHead strong{font-size:clamp(20px,1.86vw,36px);color:var(--accent)}
 .atlasHead small{margin-left:12px;font:900 clamp(11px,.95vw,18px) Arial;letter-spacing:.09em;color:#c3c5db}
-#atlasTabs{display:flex;gap:5px;margin-left:auto;transform:skew(-9deg)}
+#atlasTabs{display:flex;gap:5px;margin:0 1vw 0 auto;white-space:nowrap;transform:skew(-9deg)}
 #atlasTabs button,.bookClose{font-size:clamp(14px,1.1vw,20px);border:1px solid transparent;background:transparent;color:#d0d2e2;padding:8px 1.2vw}
 #atlasTabs button[aria-pressed=true]{background:var(--accent);color:#10111e}
 #atlasTabs button:hover,.bookClose:hover{border-color:var(--accent);color:var(--accent);background:#10111e}
@@ -149,7 +176,15 @@ canvas{width:min(100vw,160dvh);height:auto;aspect-ratio:8/5;touch-action:none;ou
 #detailPage.ultimate .crop{width:100%;height:auto}
 #detailPage.guide{max-height:76svh;overflow-y:auto;display:block;scrollbar-color:var(--accent) #080916}
 #detailPage.guide img{display:block;width:min(68vw,100svh,1150px)}
-@media(max-width:1150px){.atlasHead small{display:none}}
+@media(max-width:1690px){#atlasIdentity small{display:block;width:fit-content;margin:2px 0 0;font-size:clamp(11px,.88vw,15px)}}
+@media(max-width:1120px){#atlasIdentity small{display:none}#atlasHeroes button{gap:.6vw}#atlasHeroes button[aria-pressed=true]::after{display:none}}
+@media(max-width:1120px){#atlasTabs button{padding-inline:.65vw}#atlas .atlasHead{grid-template-columns:var(--rail) 1fr auto 1.58fr auto}}
+@media(max-width:945px){
+  #atlas .atlasHead{grid-template-columns:var(--rail) 1fr auto auto;height:auto;row-gap:4px;padding-bottom:6px}
+  #atlas h2{height:52px}#atlasSeries{grid-column:2/4;grid-row:1;justify-self:center}
+  #atlasIdentity{grid-row:2;grid-column:1/3}#atlasTabs{grid-row:2;grid-column:3/5}
+  #atlas .bookClose{grid-row:1;grid-column:4}
+}
 
 #compareUpgrade{margin-left:auto;font-size:clamp(14px,1.1vw,20px);padding:6px 16px;border-color:var(--accent);color:var(--accent);background:#10111e;transform:skew(-8deg)}
 #compareUpgrade:hover{color:#10111e;background:var(--accent)}
