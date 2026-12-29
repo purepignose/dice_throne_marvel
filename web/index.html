@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="assets/charactors/black_panther/dice/6.webp"><title>王权骰铸漫威版</title>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <main id="lobby">
@@ -26,19 +26,19 @@
   </section>
 </main>
 <dialog id="atlas" aria-labelledby="atlasTitle">
-  <aside>
+  <div class="atlasHead">
     <h2 id="atlasTitle">英雄图鉴</h2>
-    <div id="atlasHeroes" role="group" aria-label="切换英雄"></div>
-  </aside>
-  <div class="atlasBody">
-    <div class="atlasHead">
-      <div aria-live="polite"><strong id="atlasName"></strong><small id="atlasAlias"></small></div>
-      <div id="atlasTabs" role="group" aria-label="资料分类">
-        <button>人物面板</button><button>角色介绍</button><button>专属卡牌</button>
-      </div>
-      <button class="bookClose" aria-label="关闭图鉴" title="关闭图鉴 (Esc)">×</button>
+    <div id="atlasIdentity" aria-live="polite"><strong id="atlasName"></strong><small id="atlasAlias"></small></div>
+    <div id="atlasSeries" class="series" role="tablist" aria-label="英雄系列"></div>
+    <div id="atlasTabs" role="group" aria-label="资料分类">
+      <button>人物面板</button><button>角色介绍</button><button>专属卡牌</button>
     </div>
+    <button class="bookClose" aria-label="关闭图鉴" title="关闭图鉴 (Esc)">×</button>
+  </div>
+  <div id="atlasCollection" role="tabpanel">
+    <aside><div id="atlasHeroes" role="group" aria-label="切换英雄"></div></aside>
     <div id="atlasPage"></div>
+    <p class="comingSoon" hidden>敬请期待</p>
   </div>
 </dialog>
 <dialog id="atlasDetail" aria-labelledby="detailName">
@@ -61,7 +61,13 @@
  </div>
  <div id="classic">
  <p id="network"><label><input type="checkbox" id="stun" checked> 使用 Google STUN 获取公网地址</label></p>
- <div id="bots" role="radiogroup" aria-labelledby="title" hidden></div>
+ <div id="botPicker" hidden>
+   <div id="botSeries" class="series" role="tablist" aria-label="英雄系列"></div>
+   <div id="botCollection" role="tabpanel">
+     <div id="bots" role="radiogroup" aria-labelledby="title"></div>
+     <p class="comingSoon" hidden>敬请期待</p>
+   </div>
+ </div>
  <div id="outbox" hidden><textarea readonly id="outgoing" aria-label="发给朋友的连接码"></textarea>
  <button id="copy">复制连接码</button></div>
  <textarea id="incoming" hidden spellcheck="false" placeholder="在这里粘贴朋友发来的连接码" aria-label="对方的连接码"></textarea>
@@ -76,5 +82,5 @@
   <button id="exit" aria-label="退出" title="退出"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4v16h7m-2-8h12m-5-5 5 5-5 5"/></svg></button>
  </div>
 </section>
-<script src="render.js?v=13"></script><script src="vendor/peerjs.min.js"></script><script src="rooms.js?v=11"></script><script src="atlas.js?v=1"></script><script src="app.js?v=19"></script>
+<script src="render.js?v=13"></script><script src="vendor/peerjs.min.js"></script><script src="rooms.js?v=11"></script><script src="atlas.js?v=2"></script><script src="app.js?v=20"></script>
 </body></html>

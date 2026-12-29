@@ -13,6 +13,12 @@ constexpr Fighter fighters[] = {{"雷神", "THOR", "thor", 1468, 55, 36, 120},
                                 {"绯红女巫", "SCARLET WITCH", "scarlet_witch", 1476, 17, 16, 114},
                                 {"惊奇队长", "CAPTAIN MARVEL", "captain_marvel", 1481, 47, 14, 120},
                                 {"洛基", "LOKI", "loki", 1468, 12, 12, 115}};
+// Hero IDs stay global. Empty series never create a network selection.
+struct HeroSeries {
+    const char *name;
+    int first, count;
+};
+constexpr HeroSeries heroSeries[] = {{"漫威版", 0, 8}, {"第一季", 8, 0}, {"第二季", 8, 0}, {"圣诞特别", 8, 0}};
 static_assert(std::size(fighters) == Link::rosterSize);
 static_assert(std::string_view(fighters[Link::panther].folder) == "black_panther");
 } // namespace
@@ -25,19 +31,29 @@ void UI::selectionKey(sf::Keyboard::Key key) {
         audio.change(0);
     if (key == K::F8)
         reduced = !reduced;
+    if (key == K::Tab) {
+        selectedSeries = (selectedSeries + 1) % std::size(heroSeries);
+        return;
+    }
     if (key == K::Escape) {
-        if (fixed)
+        if (selectedSeries != 0)
+            selectedSeries = 0;
+        else if (fixed)
             link.move(Link::Unlock);
         else
             link.close();
-    }
-    if (fixed || link.pending)
         return;
+    }
+    const auto &series = heroSeries[selectedSeries];
+    if (fixed || link.pending || !series.count)
+        return;
+    int pos = id - series.first;
+    bool listed = pos >= 0 && pos < series.count;
     if (key == K::Left || key == K::A)
-        link.move(Link::Browse, (id + Link::rosterSize - 1) % Link::rosterSize);
+        link.move(Link::Browse, series.first + ((listed ? pos : 0) + series.count - 1) % series.count);
     if (key == K::Right || key == K::D)
-        link.move(Link::Browse, (id + 1) % Link::rosterSize);
-    if (key == K::Enter && playable(id))
+        link.move(Link::Browse, series.first + (listed ? (pos + 1) % series.count : 0));
+    if (key == K::Enter && listed && playable(id))
         link.move(Link::Lock, id);
 }
 
@@ -156,12 +172,23 @@ void UI::selection() {
     vs.setFillColor(paper);
     screen.draw(vs);
     box(0, 78, 1440, 4, paper);
-    bevel(504, 0, 167, 78, 24, C(255,50,57), red);
-    halftone(529,0,142,78,118,true);
-    for (int k = 0; k < 3; k++)
-        slant(463 + 14 * k, 0, 7, 78, 24, red);
-    text("漫威", 600, 38, 38, paper, true, 0, true);
-    text("选择英雄", 791, 38, 35, paper, true, 0, true);
+    for (int k = 0; k < 3; ++k)
+        slant(269 + k * 11, 22, 6, 34, 11, k ? red : yellow);
+    text("选择英雄", 384, 38, 32, paper, true, 0, true);
+    // Undo the tab skew for hit testing, including the slanted ends.
+    float localX = mouse.x - 496 - (66 - mouse.y) * 15 / 54;
+    int hotTab = mouse.y >= 12 && mouse.y < 66 && localX >= 0 && fmod(localX, 157.f) < 150
+                     ? int(localX / 157) : -1;
+    if (clicked && hotTab >= 0 && hotTab < int(std::size(heroSeries))) selectedSeries = hotTab;
+    for (int i = 0; i < int(std::size(heroSeries)); ++i) {
+        const float x = 496 + i * 157;
+        bool hot = hotTab == i, active = selectedSeries == i;
+        bevel(x, 12, 150, 54, 15, active ? C(255, 49, 59) : hot ? C(66, 63, 82) : C(39, 40, 58),
+              active ? red : C(21, 23, 37));
+        if (active) halftone(x + 14, 12, 98, 54, 105, true);
+        if (active || hot) slant(x, 63, 150, 3, 1, hot ? yellow : paper);
+        text(heroSeries[i].name, x + 82, 38, 24, active ? paper : hot ? yellow : C(205,207,225), true, 132, true);
+    }
     soundControl(1252, 23);
     if (button("返回大厅", 40, 21, 135, 38)) {
         link.close();
@@ -172,9 +199,20 @@ void UI::selection() {
     gradient(0, 565, 1440, 218, C(34, 37, 56), black);
     halftone(0,565,348,223,52);
     halftone(1092,565,348,223,52,false,true);
+    const auto &series = heroSeries[selectedSeries];
+    if (!series.count) {
+        for (int side : {-1, 1}) {
+            float x = 720 + side * 181;
+            slant(x - 42, 723, 76, 4, 2, red);
+            slant(x - 24, 734, 40, 3, 1, yellow);
+        }
+        text("敬请期待", 720, 729, 44, paper, true, 0, true);
+        return;
+    }
     int id = shown[me], request = -1;
-    for (int k = 0; k < Link::rosterSize; k++) {
-        float x = 87 + k * 160, y = 590;
+    for (int n = 0; n < series.count; ++n) {
+        int k = series.first + n;
+        float x = 720 - series.count * 80 + 7 + n * 160, y = 590;
         bool hot = over(x, y, 146, 159) && !ready[me];
         bool active = k == shown[0] || k == shown[1];
         if (hot)
@@ -213,6 +251,7 @@ void UI::selection() {
         return;
     }
     bool fixed = ready[me];
+    if (!fixed && (id < series.first || id >= series.first + series.count)) return;
     string hint = fixed          ? "等待对方锁定，双方就绪后自动开局"
                   : playable(id) ? "点击头像或按左右键切换，按 Enter 锁定"
                                  : "请选择可用英雄";

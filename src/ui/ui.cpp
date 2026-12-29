@@ -888,6 +888,7 @@ void UI::tick(float time) {
         clicked = released = space = false;
         return;
     }
+    selectedSeries = 0;
     if (shown[0] != -1) {
         portraits.clear();
         shown[0] = shown[1] = -1;

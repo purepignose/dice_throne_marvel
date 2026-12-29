@@ -189,6 +189,7 @@ struct UI {
     int featuredBy = 0;
     void decisions();
     void lobby();
+    int selectedSeries = 0; // Local navigation only, independent of either player's hero lock.
     void selection();
     void selectionKey(sf::Keyboard::Key key);
     std::map<int, sf::Texture> portraits;

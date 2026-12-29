@@ -38,6 +38,15 @@ EMSCRIPTEN_KEEPALIVE const char* roster_info(){
     }();
     return body.c_str();
 }
+EMSCRIPTEN_KEEPALIVE const char* roster_series(){
+    static const std::string body=[]{
+        json list=json::array();
+        for(const auto &s:heroSeries)
+            list.push_back({{"name",s.name},{"first",s.first},{"count",s.count}});
+        return list.dump();
+    }();
+    return body.c_str();
+}
 EMSCRIPTEN_KEEPALIVE void begin_match(int mode,int bot) {
     room.online=true;
     room.host=mode!=1;

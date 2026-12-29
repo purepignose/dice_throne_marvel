@@ -10,6 +10,7 @@ const keys=['ArrowLeft','ArrowRight','a','d','Enter','Escape','m','Tab',' ','F8'
 let playing=false, transport=null, peer=null, role='', generation=0;
 let mouse=[-1,-1], clicks=[];
 const dialog=$('dialog');
+let showBotSeries;
 function buildRoster(){
     const heroes=JSON.parse(Module.ccall('roster_info','string',[],[]));
     heroes.forEach(([name,path,x,y,side],id)=>{
@@ -25,7 +26,16 @@ function buildRoster(){
         label.append(input,portrait,title);
         $('bots').append(label);
     });
-    setupAtlas(heroes);
+    const series=JSON.parse(Module.ccall('roster_series','string',[],[]));
+    setupAtlas(heroes,series);
+    showBotSeries=seriesTabs('bot',series,({first,count})=>{
+        $('next').disabled=!count;
+        if(!count)return;
+        const choices=Array.from($('bots').children);
+        choices.forEach((label,i)=>label.hidden=i<first || i>=first+count);
+        if(!choices.some(label=>!label.hidden && label.firstChild.checked))
+            choices[first].firstChild.checked=true;
+    });
 }
 function teardown(){
     generation++;
@@ -231,12 +241,13 @@ function openDialog(mode){
     const bot=mode==='solo',host=mode==='create';
     $('title').textContent=bot?'选择练习对手':host?'创建对战':'加入对战';
     $('hint').textContent=bot?'':host?'先生成邀请码，再和朋友交换连接码。只发给信任的玩家，连接码可能包含网络地址。':'粘贴房主的邀请码，生成回执码后发回给房主。只与信任的玩家交换。';
-    $('bots').hidden=!bot;$('network').hidden=bot;
+    $('botPicker').hidden=!bot;$('network').hidden=bot;
     $('incoming').hidden=bot||host;
     $('incoming').value=$('outgoing').value=$('note').textContent='';
     $('outbox').hidden=true;$('copy').textContent='复制连接码';
     $('next').hidden=$('next').disabled=false;
     $('next').textContent=bot?'进入选人':host?'生成邀请码':'生成回执码';
+    if(bot)showBotSeries(0);
     if(!dialog.open)dialog.showModal();
     if(bot)document.querySelector('#bots input:checked').focus({preventScroll:true});
 }
@@ -285,11 +296,11 @@ dialog.onclick=e=>{
     const r=dialog.getBoundingClientRect();
     if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 };
-var Module={locateFile:file=>file+'?v=19'};
+var Module={locateFile:file=>file+'?v=20'};
 const engine=new Promise((resolve,reject)=>{
     Module.onRuntimeInitialized=resolve;
     Module.onAbort=reject;
-    const script=document.createElement('script');script.src='game.js?v=19';script.onerror=reject;
+    const script=document.createElement('script');script.src='game.js?v=20';script.onerror=reject;
     document.body.append(script);
 });
 function followInvite(){
