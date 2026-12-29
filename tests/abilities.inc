@@ -57,11 +57,14 @@ static void exerciseAbilities() {
                 auto matches = g.matches();
                 int ix = find(matches.begin(), matches.end(), key) - matches.begin();
                 assert(g.act(0, option(g, -2, ix)) && g.phase == Declare);
-                for (int step = 0; step < 120 && (g.phase != After || !g.pending.empty() || g.spinning ||
+                for (int step = 0; step < 120 && (g.phase != After || !g.pending.empty() || g.spinning || g.rollDone ||
                                                   !g.bursts.empty());
                      ++step) {
+                    bool stopping = g.spinning && g.rollDone;
+                    if (g.rollDone && !g.spinning) checkEffectWindow(g);
                     int k = autoMove(g);
                     assert(g.act(g.actor, k));
+                    if (stopping) assert(g.rollDone && !g.spinning && g.actor == g.roller);
                 }
                 if (g.phase != After || g.actor != 0) {
                     cerr << "ability " << folder[h] << ' ' << key[0] << "/" << key[1] << " phase " << g.phase
@@ -85,9 +88,10 @@ static void checkInterrupts() {
     witch.rollFor(0, 3, [&](Cards v) { result = v; });
     witch.spinning = 0;
     witch.faces = {6, 4, 3};
-    witch.completeRoll();
+    witch.pile[0].hand.clear();
     assert(witch.view(1)["moves"].empty() && witch.moves().size() == 4);
-    assert(witch.act(0, 1) && witch.act(0, 2));
+    assert(witch.act(0, option(witch, -6, 0)) && witch.act(0, option(witch, -6, 1)));
+    confirmEffect(witch);
     assert(result == Cards({5, 5, 3}) && !witch.rollDone && witch.faces == Cards({1, 2, 3, 5, 6}));
     assert(!witch.countStatus(0, "prob"));
     for (int tier : {1, 2}) {
@@ -112,7 +116,9 @@ static void checkInterrupts() {
     cm.resume();
     assert(cm.actor == 1 && cm.view(0)["moves"].empty() && cm.pile[0].hand.empty());
     assert(cm.act(1, option(cm, -7, 1)) && cm.spinning);
-    assert(cm.act(1, 0) && cm.actor == 0 && cm.pile[0].hand.size() == 1 && !cm.protecting);
+    assert(cm.act(1, 0));
+    confirmEffect(cm);
+    assert(cm.actor == 0 && cm.pile[0].hand.size() == 1 && !cm.protecting);
     assert(cm.p[1].hp == (cm.effectDice[0] <= 3 ? 49 : 47));
     // 两颗炸弹依次结算，不能跳过其一。
     Game bomb(Widow, Panther);
@@ -135,6 +141,7 @@ static void checkInterrupts() {
     burst.pile[0].hand.clear();
     assert(burst.act(0, option(burst, 0)) && burst.actor == 1);
     assert(burst.act(1, option(burst, -6)) && burst.spinning && burst.act(1, 0));
+    confirmEffect(burst);
     assert(burst.act(burst.actor, option(burst, 0)) && burst.act(burst.actor, option(burst, 0)));
     assert(burst.p[1].hp == 45 || burst.p[1].hp == 48);
     assert(burst.exchange.incoming[1].total() == 6 && burst.bursts.empty() && burst.burstTotal() == 5);

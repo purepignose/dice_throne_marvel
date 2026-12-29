@@ -27,12 +27,12 @@ bool BattleState::spendCP(int amount) {
 }
 
 //状态
-bool BattleState::hasStatus(const std::string& id) {    //有无
+bool BattleState::hasStatus(const std::string& id) const {    //有无
     auto it = statuses.find(id);
     return it != statuses.end() && it->second > 0;
 }
 
-int BattleState::getStatus(const std::string& id) {    //查询
+int BattleState::getStatus(const std::string& id) const {    //查询
     auto it = statuses.find(id);
     if (it == statuses.end()) return 0;
     return it->second;

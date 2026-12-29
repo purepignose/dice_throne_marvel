@@ -60,7 +60,7 @@ struct SpendCP : Event {
 struct RollEvent : Event {
     BattleState* who;
     std::vector<int> results;    // 骰子结果，监听器可以改这个数组
-    RollEvent(BattleState* w, int count) : who(w), results(dice(count)) {
+    RollEvent(BattleState* w, int count, std::mt19937 &rng) : who(w), results(dice(count, rng)) {
         type = "Roll";
     }
 };

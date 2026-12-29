@@ -85,11 +85,14 @@ int UI::slotFor(const string &id) {
     return -1;
 }
 bool UI::upgraded(int k, bool ownOnly) {
+    return upgradedFor(k, ownOnly ? link.state["me"].get<int>() : viewing());
+}
+bool UI::upgradedFor(int k, int seat) {
     if (k < 0 || k >= 8)
         return false;
-    auto &up = link.state["players"][ownOnly ? link.state["me"].get<int>() : viewing()]["up"];
+    auto &up = link.state["players"][seat]["up"];
     for (auto &id : up)
-        if (cardInfo(heroOf(ownOnly ? -1 : viewing()), id).slot == k)
+        if (cardInfo(heroOf(seat), id).slot == k)
             return true;
     return false;
 }
@@ -123,8 +126,7 @@ void UI::shock(float x, float y, float age, float radius, C tint) {
 }
 void UI::stopControls() {
     bool mine = link.state["actor"] == link.state["me"];
-    text(link.state["roller"] == link.state["me"] ? "我方正在投骰" : "对方正在投骰", 886, 419, 20, soft,
-         false, 504);
+
     float t = now - rollAt;
     for (int i = 0; i < 39; i++) {
         float height =
@@ -146,10 +148,15 @@ void UI::tiles(float x, float y, float w, float h, bool interactive) {
         for (const auto &m : link.state["moves"])
             if (!opponent && m[0] == -2 && slotFor(str(m[4])) == i)
                 available = true;
-        float elapsed = now - upgradeAt;
-        bool flying = !opponent && i == upgradeSlot && advanced && !reduced && elapsed < .44f;
-        if (advanced && !flying)
-            skillImage(i, r.left, r.top, r.width, r.height, true);
+        if (advanced) {
+            auto flight = find_if(upgrades.rbegin(), upgrades.rend(), [&](const auto &f) {
+                return f.slot==i && f.seat==viewing() && now-f.at<.69f;
+            });
+            if (reduced || w>900 || flight==upgrades.rend())
+                skillImage(i, r.left, r.top, r.width, r.height, true);
+            else if (flight->previous)
+                pic(card(flight->previous,flight->seat),r.left,r.top,r.width,r.height);
+        }
         if (advanced || hot || available) {
             C tint = hot ? theme.highlight : available ? teal : theme.glow;
             float pulse = reduced ? 0 : (1 + sin(now * 4 + i)) * .5f;
@@ -159,15 +166,6 @@ void UI::tiles(float x, float y, float w, float h, bool interactive) {
                     fade(tint, .15f + .3f * pulse), 2);
                 box(r.left + r.width * .32f, r.top - 1, r.width * .36f, 4, fade(ink, .5f + .5f * pulse));
             }
-        }
-        elapsed -= .44f;
-        if (!opponent && i == upgradeSlot && advanced && elapsed >= 0 && elapsed < .87f && !reduced) {
-            float p = unit(elapsed / .87f);
-            box(r.left, r.top, r.width, r.height, fade(theme.highlight, .45f * (1 - easeOut(p))));
-            float shine = r.top + r.height * (1 - p);
-            gradient(r.left, shine, r.width, min(30.f, r.top + r.height - shine), fade(theme.highlight, 1 - p),
-                     fade(theme.highlight, 0));
-            sparks(r.left + r.width / 2, r.top + r.height / 2, elapsed, theme.highlight);
         }
         for (auto &[key, label] : link.state["players"][viewing()]["seals"].items()) {
             if (slotFor(key) == i) {
@@ -184,29 +182,58 @@ void UI::tiles(float x, float y, float w, float h, bool interactive) {
             variant = 0;
         }
     }
-    if (!opponent && !reduced && upgradeSlot >= 0 && now - upgradeAt < .44f) {
-        auto r = areaFor(upgradeSlot, x, y, w, h);
-        float p = easeOut((now - upgradeAt) / .44f), arc = sin(p * 3.14159f);
-        float sw = 212 + (r.width - 212) * p, sh = 342 + (r.height - 342) * p;
-        float px = 329 + (r.left - 329) * p, py = 455 + (r.top - 455) * p - 118 * arc;
-        box(px - 4, py - 4, sw + 8, sh + 8, theme.bg, theme.highlight, 3);
-        skillImage(upgradeSlot, px, py, sw, sh, true);
-        sparks(px + sw / 2, py + sh, now - upgradeAt, theme.glow, .8f);
+    if (reduced || w>900) return;
+    for (const auto &f:upgrades) {
+        float t=now-f.at;
+        if(t<0 || t>=1.26f) continue;
+        bool onBoard=f.seat==viewing();
+        auto r=areaFor(f.slot,x,y,w,h);
+        const auto &colors=battleTheme(heroOf(f.seat));
+        // The remote player's upgrade lands in their badge, never on our board.
+        float tx=onBoard?r.left+r.width/2:f.seat==link.state["me"]?531:1245;
+        float ty=onBoard?r.top+r.height/2:83;
+        float land=t-.69f;
+        if(land>=0){
+            float p=unit(land/.57f), a=1-p;
+            float left=onBoard?r.left:tx-47, top=onBoard?r.top:ty-18;
+            float width=onBoard?r.width:94, height=onBoard?r.height:36;
+            box(left,top,width,height,fade(colors.highlight,.42f*a*a),fade(colors.highlight,a),3);
+            float shine=top+height*a;
+            gradient(left,shine,width,min(32.f,top+height-shine),fade(ink,a),fade(colors.highlight,0));
+            for(int i:{0,1}) {
+                float y0=ty+24-i*13-p*61;
+                line(tx-23,y0+13,tx,y0,5,fade(colors.highlight,a));
+                line(tx,y0,tx+23,y0+13,5,fade(colors.highlight,a));
+            }
+            sparks(tx,ty,land,colors.highlight,.87f);
+            continue;
+        }
+        float lift=easeOut(t/.28f), drop=unit((t-.32f)/.37f);
+        drop=drop*drop*(3-2*drop);
+        float px=(f.x+(435-f.x)*lift)*(1-drop)+tx*drop;
+        float py=(f.y+(355-f.y)*lift)*(1-drop)+ty*drop-38*sin(drop*3.14159f);
+        float sw=(111+99*lift)*(1-drop)+(onBoard?r.width:36)*drop;
+        float sh=(179+160*lift)*(1-drop)+(onBoard?r.height:42)*drop;
+        float lean=(1-drop)*(1-lift)*(f.x<435?-10:10);
+        box(px-sw/2-6,py-sh/2-6,sw+12,sh+12,fade(colors.glow,.35f));
+        pic(card(f.id,f.seat),px-sw/2+lean,py-sh/2,sw,sh);
+        box(px-sw/2+lean,py-sh/2,sw,sh,C::Transparent,colors.highlight,3);
+        if(over(px-sw/2,py-sh/2,sw,sh))publicPeek={{"seat",f.seat},{"card",f.id}};
     }
 }
 void UI::skillDetail(int slot, int which, bool full) {
     const auto &def = tilesBP[slot];
-    bool adv = upgraded(slot, !full), wide = slot == 8;
+    int seat = full ? viewing() : previewSeat >= 0 ? previewSeat : link.state["me"].get<int>();
+    bool adv = upgradedFor(slot, seat), wide = slot == 8;
     auto lines = adv ? def.upgraded : def.base;
     string name = def.name, req = def.need;
-    int seat = full ? viewing() : link.state["me"].get<int>();
     int h = heroOf(seat);
     int tier = adv ? 2 : 1;
     if (h != Panther) {
-        if (h == Thor && slot == 0)
+        if (adv)
             for (auto &id : link.state["players"][seat]["up"])
-                if (id == 20)
-                    tier = 3;
+                if (cardInfo(h, id).slot == slot)
+                    tier = upgradeTier(h, id);
         name = kits[h].names.at(slot);
         auto help = abilityHelp(h, slot, tier);
         req = help.need;
@@ -214,7 +241,7 @@ void UI::skillDetail(int slot, int which, bool full) {
     }
     if (adv)
         name += tier == 3 ? " III" : " II";
-    if (full && opponent)
+    if (seat != link.state["me"])
         name = "对方 · " + name;
     if (h == Panther && which == -1) {
         name = "豹之反应";
@@ -224,8 +251,13 @@ void UI::skillDetail(int slot, int which, bool full) {
     float x = full ? 143 : 30, y = (full ? 102 : 144) + 22 * (1 - progress);
     float width = full ? 1154 : 813, height = full ? 696 : 485;
     box(x + 9, y + 13, width, height, C(2, 1, 12, 184));
-    gradient(x, y, width, height, mixColor(theme.panel, theme.glow, 0.18f), theme.bg);
-    box(x, y, width, height, C::Transparent, adv ? theme.highlight : theme.glow, 2);
+    const auto &owner = battleTheme(h);
+    C accent = adv ? owner.highlight : owner.glow;
+    gradient(x, y, width, height, mixColor(owner.panel, owner.glow, .14f), owner.bg);
+    halftone(x+width-302,y,302,165,42,false,true);
+    for (int k=0;k<3;k++)
+        slant(x+width-64+13*k,y,6,20,7,opacityOf(accent,115+65*k));
+    box(x, y, width, height, C::Transparent, accent, 2);
     float artH = wide ? (full ? 250 : 183) : height - 60;
     float artW = wide ? artH * 3.38f : artH * (adv ? .62f : .66f);
     float artX = wide ? x + (width - artW) / 2 : x + 30;
@@ -235,9 +267,10 @@ void UI::skillDetail(int slot, int which, bool full) {
     float room = x + width - left - 33;
     int font = full ? 27 : 20;
     text(name, left, top, full ? 46 : 31, ink, true, room);
-    text(req, left, top + (full ? 65 : 44), font, theme.highlight, true, room);
+    text(req, left, top + (full ? 65 : 44), font, owner.highlight, true, room);
     float baseline = top + (full ? 137 : 92);
-    box(left, baseline - 26, room, 1, theme.edge);
+    box(left, baseline - 26, room, 1, owner.edge);
+    slant(left, baseline-27, 58,3,1,accent);
     for (int k = 0; k < int(lines.size()); k++) {
         bool focus = h == Panther && which != 0 &&
                      ((slot == 0 || slot == 3) ? k == which - 1
@@ -259,9 +292,15 @@ void UI::skillDetail(int slot, int which, bool full) {
             inspectAt = now;
         }
     } else if (!wide)
-        text("点击技能按钮宣告   ·   点击面板查看大图", left, y + height - 43, 16, soft, false, room);
+        text(previewSeat >= 0 ? "当前宣告   /   " + str(link.state["announcement"])
+                              : "点击技能按钮宣告   ·   点击面板查看大图", left, y + height - 43, 16, soft, false, room);
 }
 void UI::previews() {
+    if (!publicPeek.empty()) {
+        eventPreview(false);
+        return;
+    }
+    if (previewSeat>=0 && hovered>=0) hotStatus.clear();
     int key = hoverCard ? hoverCard : hovered >= 0 ? 100 + 10 * hovered + variant : 0;
     if (key != previousPeek) {
         previousPeek = key;
@@ -277,13 +316,130 @@ void UI::previews() {
                        link.state["me"]);
             box(x - 395, y - 50, 387, 42, theme.panel);
             box(x - 8, y - 50, 354, 42, theme.panel);
-            text("基础技能", x - 203, y - 28, 20, teal, true, 0, true);
+            text("基础技能  /  " + cardGuide(heroOf(), hoverCard).timing, x - 203, y - 28, 19, teal, true, 368, true);
             text("升级后   ·   " + to_string(cardInfo(heroOf(), hoverCard).cp) + " CP", x + 169, y - 28, 20,
                  theme.highlight, true, 0, true);
         }
+        slant(x, y+3, 354, 560, 0, C(0,1,8,179));
         box(x - 8, y - 8, 354, 561, theme.bg, theme.highlight, 2);
         pic(card(hoverCard), x, y, 338, 545);
+        if (cardInfo(heroOf(), hoverCard).slot < 0) {
+            box(x - 8, y - 58, 354, 50, theme.panel, theme.highlight, 1);
+            gradient(x-7,y-57,352,48,mixColor(theme.panel,theme.glow,.16f),theme.panel);
+            halftone(x+153,y-57,192,48,45,false,true);
+            text(cardGuide(heroOf(), hoverCard).timing, x + 169, y - 33, 18,
+                 theme.highlight, true, 338, true);
+        }
     } else if (hovered >= 0) {
         skillDetail(hovered, variant, false);
     }
+}
+
+// A decision only exposes the two legal slots. The defence is not chosen until click.
+void UI::defensePreview(const json &m) {
+    if (m.size()<5 || !m[4].contains("skill")) return;
+    int seat=m[4]["seat"], slot=slotFor(str(m[4]["skill"]));
+    if (heroOf(seat)==ShadowThief && (slot==5 || slot==7)) {
+        bool adv=upgradedFor(slot,seat);
+        auto details=abilityHelp(ShadowThief,slot,adv?2:1);
+        gradient(268,319,906,445,mixColor(theme.panel,theme.glow,.09f),theme.bg);
+        box(268,319,906,445,C::Transparent,theme.edge,1);
+        box(268,319,906,3,theme.glow);
+        skillImage(slot,290,340,265,402,adv,seat);
+        rawText(kits[ShadowThief].names[slot],595,381,32,ink,true);
+        rawText(details.need,595,426,21,theme.glow,true);
+        pic(die(1,0),595,460,64,64);
+        pic(die(6,0),670,460,64,64);
+        for(int i=0;i<int(details.effects.size());++i)
+            text(details.effects[i],595,563+42*i,21,i?soft:ink,!i,540);
+        return;
+    }
+    if (heroOf(seat)!=Miles || (slot!=4 && slot!=7)) return;
+    bool counter=slot==4, adv=upgradedFor(slot,seat);
+    auto details=abilityHelp(Miles,slot,adv?2:1);
+    C tint=counter?rose:teal;
+    gradient(268,319,906,445,mixColor(theme.panel,tint,.09f),theme.bg);
+    box(268,319,906,445,C::Transparent,theme.edge,1);
+    box(268,319,906,3,tint);
+    skillImage(slot,290,340,265,402,adv,seat);
+    rawText(kits[Miles].names[slot],595,381,32,ink,true);
+    rawText(details.need,595,426,21,tint,true);
+    for (int k=0;k<(counter?3:1);++k)
+        pic(die(counter?k+1:6,0),595+k*75,460,64,64);
+    for(int i=0;i<int(details.effects.size());++i)
+        text(details.effects[i],595,563+42*i,21,i?soft:ink,!i,540);
+}
+
+// Resolve public plays from the seat and id attached to the event, never by
+// scanning a hand or guessing a hero from translated log text.
+bool UI::inspectEvent(int k,float x,float y,float w,float h) {
+    auto &j=link.state;
+    if (!j.contains("history") || j["history"].size()!=j["log"].size()) return false;
+    auto &row=j["history"][k];
+    if (row.size()<4) return false;
+    const auto &entry = row[3];
+    bool scout = entry.contains("scouted") && j.contains("intel") &&
+                 row[0] == j["turn"] && entry["seat"] != j["me"];
+    if (!entry.contains("card") && !entry.contains("skill") && !entry.contains("shown") && !scout) return false;
+    bool hot=over(x,y,w,h);
+    if(hot) {
+        publicPeek=entry;
+        if (scout) publicPeek["shown"] = j["intel"];
+        if (clicked && info == 7 && publicPeek.contains("shown")) {
+            reviewedReveal = publicPeek;
+            page = cardWheel = 0;
+        }
+        box(x,y,w,h,opacityOf(theme.glow,36),theme.glow,1);
+    }
+    glyph(Expand,x+w-22,y+h/2,.72f,hot?theme.highlight:soft);
+    return true;
+}
+
+void UI::eventPreview(bool journal) {
+    if (!publicPeek.contains("seat")) return;
+    int seat=publicPeek["seat"];
+    if(seat<0 || seat>1) return;
+    int h=heroOf(seat), slot=-1, id=publicPeek.value("card",0);
+    if (publicPeek.contains("shown")) {
+        const auto &shown = publicPeek["shown"];
+        if (shown.size() == 1) id = shown[0];
+        else {
+            hotStatus.clear();
+            int n = min(5, int(shown.size()));
+            float w = max(440, 152*n+20), x = (journal ? 720 : 435) - w/2;
+            float y = journal ? (mouse.y < 452 ? mouse.y+36 : mouse.y-345) : 232;
+            box(x+6,y+8,w,302,C(0,0,0,169));
+            box(x,y,w,302,theme.bg,theme.highlight,2);
+            rawText(str(publicPeek["title"]), x+18, y+28, 21, ink, true, w-168);
+            rawText(journal ? "点击查看" : to_string(shown.size())+" 张", x+w-82,y+28,17,teal,true,122,true);
+            if (!n) rawText("没有手牌",x+w/2,y+157,24,soft,true,300,true);
+            for (int i=0; i<n; ++i)
+                pic(card(shown[i], seat), x+w/2+(i-(n-1)*.5f)*152-70, y+57, 140, 226);
+            return;
+        }
+    }
+    string title;
+    if (publicPeek.contains("skill")) {
+        slot=slotFor(str(publicPeek["skill"]));
+        if(slot<0 || slot>8) return;
+        title=str(publicPeek["title"]);
+        for (int upgrade:publicPeek["up"].get<Cards>())
+            if(cardInfo(h,upgrade).slot==slot) id=upgrade;
+    }
+    if (id) {
+        if(id<1 || id>(h==Panther?33:18+int(kits[h].cards.size()))) return;
+        title=cardInfo(h,id).name;
+    } else if(slot<0) return;
+    hotStatus.clear();
+    bool wide=slot==8;
+    float w=wide?640:366, height=wide?190:590;
+    float x=journal?(mouse.x<720?1404-w:36):435-w/2;
+    float y=journal?134:wide?263:99;
+    C accent=battleTheme(h).highlight;
+    box(x-7,y-67,w+24,height+85,C(0,0,0,173));
+    box(x-12,y-72,w+24,height+84,theme.bg,accent,2);
+    rawText(string(seat==link.state["me"]?"我方 · ":"对方 · ")+heroName[h],x+8,y-36,18,soft,true,131);
+    rawText(title,x+148,y-36,23,accent,true,w-151);
+    if (id) pic(card(id,seat),x,y,w,height);
+    else skillImage(slot,x,y,w,height,false,seat);
 }

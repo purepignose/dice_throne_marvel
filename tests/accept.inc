@@ -1,3 +1,35 @@
+// At each real stop in the ability/card matrix, give the acting seat a
+// known hand for a read-only legality probe, then restore the original hand.
+static void checkEffectWindow(Game &g) {
+    assert(g.rollDone && !g.spinning && !g.effectName.empty() && !g.faces.empty());
+    int a = g.actor;
+    assert(a == (g.roller ^ g.passes) && option(g, 0) >= 0 && option(g, -7) < 0 && option(g, -2) < 0);
+    auto seat = g.view(a), other = g.view(1 - a);
+    assert(other["moves"].empty() && seat["effectRolling"] && seat["question"] == "");
+    for (auto key : {"dice", "roller", "effectName", "effectReroll", "players", "passes"})
+        assert(seat.at(key) == other.at(key));
+    int cp = g.p[a].cp;
+    Cards original = g.pile[a].hand;
+    g.p[a].cp = 15;
+    g.pile[a].hand = {8, 11, 12, 13, 15, 16, 17};
+    bool allowed = g.canPlay(a), orange = allowed && g.rollPhase();
+    assert((option(g, 8) >= 0) == allowed);
+    assert((option(g, 11) >= 0) == (orange && g.faces.size() >= 2));
+    assert((option(g, 12) >= 0) == (orange && a == g.roller));
+    assert((option(g, 13) >= 0) == orange);
+    assert((option(g, 16) >= 0) == (orange && a != g.roller));
+    assert(option(g, 15) < 0 && option(g, 17) < 0);
+    g.p[a].cp = cp;
+    g.pile[a].hand = std::move(original);
+}
+static void confirmEffect(Game &g) {
+    assert(g.rollDone && !g.spinning && !g.passes);
+    int seat = g.roller;
+    checkEffectWindow(g);
+    assert(g.act(seat, option(g, 0)));
+    checkEffectWindow(g);
+    assert(g.act(1 - seat, option(g, 0)));
+}
 void acceptHero(int h) {
     assert(playable(h));
     Game g(h, Panther);
@@ -29,6 +61,7 @@ void acceptHero(int h) {
         g.add(0, "beam");
         go(-6);
         go(-5);
+        confirmEffect(g);
         assert(countMoves(-7) == 2);
         go(-7);
         assert(g.exchange.incoming[1].amount > 7 && g.countStatus(0, "beam") == 1 && !countMoves(-6));
@@ -48,6 +81,8 @@ void acceptHero(int h) {
         assert(!g.countStatus(0, "flare") && g.countStatus(0, "beam") == 1);
     }
     if (h == Thor) {
+        // Force a protection window on the second throw instead of depending on random draws.
+        g.pile[1].deck = {10, 3};
         g.gain(1, 7);
         g.hammer(0);
         assert(g.away[0] && g.p[1].hp == 49 && g.bursts.size() == 1 && g.countStatus(1, "hammer") == 1);
@@ -64,12 +99,17 @@ void acceptHero(int h) {
         g.skill = "slot0";
         g.sub = 5;
         g.heroSkill();
+        g.resume();
+        assert(g.actor == 1 && countMoves(-7) == 2);
+        assert(g.moves()[1].text.find("下次一定") != string::npos);
+        go(-7, 0);
         assert(g.exchange.incoming[1].amount == 8);
         g.skill = "slot1";
         g.sub = 0;
         g.heroSkill();
         g.resume();
         go(-5);
+        confirmEffect(g);
         assert(countMoves(-7) == 3);
         go(-7);
         assert(g.phase == Attack);
@@ -89,12 +129,30 @@ void acceptHero(int h) {
         go(-7);
         go(-7);
         assert(g.pile[0].deck.size() == 3);
+        g.pile[0].deck = {20, 1, 2, 3};
+        int before = g.eventNumber;
+        auto held = g.pile[0].hand;
+        g.intel(0, true);
+        assert(!g.view(1).contains("choiceCards"));
+        go(-7, 0);
+        assert(g.actor == 1 && g.view(1)["reveal"]["shown"] == json({3, 2, 1}));
+        assert(!g.act(0, 0) && g.eventNumber == before && g.view(0)["moves"].empty());
+        go(-7);
+        assert(g.actor == 0 && g.eventNumber == before + 1 && g.history.front()[3]["shown"] == json({3, 2, 1}));
+        go(-7);
+        assert(g.actor == 1 && g.view(1)["reveal"]["shown"] == json({20}));
+        assert(g.pile[0].hand == held && g.eventNumber == before + 1);
+        go(-7);
+        assert(g.actor == 0 && g.pile[0].hand.back() == 20 && g.eventNumber == before + 2);
         g.exchange.incoming[0] = {17, Kind::Normal, true};
         g.exchange.incoming[0].halves = 2;
         assert(g.exchange.incoming[0].total() == 0);
         g.pile[0].hand = {19};
         g.phase = Roll;
         go(19, 0);
+        assert(g.actor == 0 && g.view(0)["reveal"]["shown"] == g.pile[1].hand);
+        assert(!g.view(0).contains("intel") && !g.view(1)["reveal"].contains("shown"));
+        go(-7);
         assert(g.view(0).contains("intel") && !g.view(1).contains("intel"));
         auto snapshot = g.view(0)["intel"];
         g.draw(1, 1);
@@ -154,6 +212,37 @@ void acceptHero(int h) {
         assert(countMoves(-6) == 3);
         go(-6);
         assert(g.faces[1] == 1);
+        // 两种改法都消耗一枚操控概率，只有双重麻烦 II 可选奇数且本次防御限用一次。
+        Game w(Panther, Witch, 321);
+        w.active = 0;
+        w.pile[0].hand.clear();
+        w.pile[1].hand.clear();
+        w.pile[1].upgrades.insert(26);
+        w.beginDefense(1);
+        w.defRolls = 0;
+        w.faces = {1, 2, 3, 4, 6};
+        w.add(1, "prob", 2);
+        auto changes = w.view(1)["moves"];
+        set<pair<int, int>> normal;
+        int special = 0, oneToSix = -1;
+        for (int i = 0; i < int(changes.size()); ++i) {
+            if (changes[i][0] != -6) continue;
+            auto &meta = changes[i][4];
+            if (!meta.contains("skill"))
+                normal.emplace(meta["diceMask"].get<int>(), meta["targetFace"].get<int>());
+            else {
+                assert(meta["skill"] == "slot7" && meta["seat"] == 1);
+                ++special;
+                if (meta["diceMask"] == 1 && meta["targetFace"] == 6) oneToSix = i;
+            }
+        }
+        assert((normal == set<pair<int, int>>{{2, 1}, {2, 3}, {8, 3}, {8, 5}, {16, 5}}));
+        assert(special == 25 && oneToSix >= 0 && w.act(1, oneToSix));
+        assert(w.faces[0] == 6 && w.countStatus(1, "prob") == 1);
+        changes = w.view(1)["moves"];
+        for (auto &m : changes)
+            if (m[0] == -6) assert(!m[4].contains("skill"));
+        assert(w.act(1, option(w, -6)) && w.faces[0] == 5 && !w.countStatus(1, "prob"));
         g.add(0, "blast", 2);
         g.add(0, "magic");
         g.startAttack(5);
@@ -189,14 +278,22 @@ void acceptHero(int h) {
             g.illusion(0);
             go(-7, 0);
             go(-7, 0);
+            int events = g.eventNumber;
             go(-7, 0);
+            assert(g.eventNumber == events);
             go(-7);
+            assert(g.eventNumber == events + 1 && g.log.front().find("幻象揭晓") == 0);
         }
         assert(g.exchange.incoming[0].total() == 0);
         g.seal(0, 1);
         assert(countMoves(-7) >= 5);
+        auto choices = g.view(0)["moves"];
+        for (const auto &m : choices)
+            assert(m.size() == 5 && m[4]["seat"] == 1 && !str(m[4]["skill"]).empty());
+        assert(g.view(1)["moves"].empty());
         go(-7);
         assert(g.seals[1].size() == 1);
+        assert(g.seals[1].count(str(choices[0][4]["skill"])) == 1);
         g.seals[1]["meteor_strike"] = "流星一击";
         g.pile[1].upgrades.insert(22);
         g.faces = {1, 2, 3, 4, 5};
@@ -239,7 +336,7 @@ void acceptHero(int h) {
     for (int i = 0; i < 2; ++i) {
         Game b(h, i ? h : Panther);
         b.independent(0, 2);
-        assert(!b.p[0].getStatus(energy));
+        assert(b.p[0].getStatus(energy) == (h == Panther ? 1 : 0));
         for (int k = 0; k < 2400 && b.phase != Over; ++k) {
             int mv = autoMove(b);
             assert(mv >= 0 && b.act(b.actor, mv));
@@ -261,9 +358,13 @@ void acceptHero(int h) {
     rt.display();
     assert(rt.getTexture().copyToImage().saveToFile("check-" + folder[h] + ".png"));
     for (int slot = 0; slot < 9; ++slot) {
-        for (int level : {1, 2, 3}) {
-            auto help = abilityHelp(h, slot, level);
-            assert(!help.need.empty() && !help.effects.empty() && help.effects.size() <= 4);
+        if (h == Panther) {
+            assert(tilesBP[slot].need[0] && !tilesBP[slot].base.empty());
+        } else {
+            for (int level : {1, 2, 3}) {
+                auto help = abilityHelp(h, slot, level);
+                assert(!help.need.empty() && !help.effects.empty() && help.effects.size() <= 4);
+            }
         }
         u.skillDetail(slot, 0, true);
         u.skillDetail(slot, 1, false);
@@ -277,8 +378,9 @@ void acceptHero(int h) {
         assert(rt.getTexture().copyToImage().saveToFile("check-detail-" + folder[h] + ".png"));
         l.state = match.view(0);
     }
-    for (int id = 19; id < 19 + int(kits[h].cards.size()); id++) {
-        assert(u.textures[u.card(id)].getSize().x > 0);
+    int lastCard = h == Panther ? 33 : 18 + int(kits[h].cards.size());
+    for (int id = 19; id <= lastCard; id++) {
+        assert(u.texture(u.card(id)).getSize().x > 0);
         Game test(h, h);
         test.pile[1].hand.clear();
         test.pile[0].hand = {id};
@@ -368,10 +470,14 @@ void exerciseCards() {
                                 assert(g.act(0, k));
                                 used = true;
                                 for (int step = 0;
-                                     step < 100 && (g.spinning || !g.pending.empty()) && g.phase != Over;
-                                     step++)
-                                    assert(g.act(g.actor, 0));
-                                assert(!g.spinning && g.pending.empty());
+                                     step < 100 && (g.spinning || g.rollDone || !g.pending.empty()) && g.phase != Over;
+                                     step++) {
+                                    bool stopping = g.spinning && g.rollDone;
+                                    if (g.rollDone && !g.spinning) checkEffectWindow(g);
+                                    assert(g.act(g.actor, g.rollDone && !g.spinning ? option(g, 0) : 0));
+                                    if (stopping) assert(g.rollDone && !g.spinning && g.actor == g.roller);
+                                }
+                                assert(!g.spinning && !g.rollDone && g.pending.empty());
                                 break;
                             }
                     }
@@ -414,7 +520,9 @@ void matrix() {
         cm.add(0, "beam");
         cm.resume();
         assert(cm.act(0, 1) && cm.spinning && cm.countStatus(0, "beam") == 2);
-        assert(cm.act(0, 0) && cm.act(0, 0) && cm.exchange.incoming[1].total() > 7);
+        assert(cm.act(0, 0));
+        confirmEffect(cm);
+        assert(cm.act(0, 0) && cm.exchange.incoming[1].total() > 7);
     }
     int matches = 0;
     for (int a = 0; a < 8; a++)

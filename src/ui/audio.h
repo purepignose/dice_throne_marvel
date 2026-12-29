@@ -9,7 +9,7 @@
 // 单个客户端混音。音量、播放位置不进入对局快照。
 class GameAudio {
   public:
-    enum Cue { Rolling, Stop, Card, Skill, Hit, Count };
+    enum Cue { Rolling, Stop, Card, Skill, Hit, Pulse, Count };
     std::array<sf::SoundBuffer, Count> buffers;
     std::array<sf::Sound, Count> sounds;
     std::array<bool, Count> loaded{};
@@ -24,7 +24,7 @@ class GameAudio {
             muted = off;
         }
 #endif
-        const char *files[] = {"roll", "stop", "card", "skill", "hit"};
+        const char *files[] = {"roll", "stop", "card", "skill", "hit", "pulse"};
         for (int i = 0; i < Count; i++) {
             loaded[i] = buffers[i].loadFromFile(std::string("assets/audio/") + files[i] + ".wav");
             if (loaded[i])
@@ -34,7 +34,7 @@ class GameAudio {
         applyLevel();
     }
     void applyLevel() {
-        constexpr float gain[] = {.48f, .82f, .76f, .51f, .58f};
+        constexpr float gain[] = {.48f, .82f, .76f, .51f, .58f, .47f};
         for (int i = 0; i < Count; i++)
             sounds[i].setVolume(muted ? 0.f : gain[i] * level);
     }

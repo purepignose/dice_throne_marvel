@@ -18,7 +18,7 @@ int main() try {
         std::filesystem::current_path(std::filesystem::path(folder).parent_path());
     auto desktop = sf::VideoMode::getDesktopMode();
     unsigned w = std::min({1440u, desktop.width - 64, (desktop.height - 108) * 8 / 5});
-    sf::RenderWindow win(sf::VideoMode(w, w * 5 / 8), "Panther  /  Dice Throne", sf::Style::Default);
+    sf::RenderWindow win(sf::VideoMode(w, w * 5 / 8), L"王权骰铸漫威版", sf::Style::Default);
     win.setFramerateLimit(60);
     win.setKeyRepeatEnabled(false);
     Link link;
@@ -41,6 +41,12 @@ int main() try {
                 ui.clicked = true;
                 ui.mouse = win.mapPixelToCoords({e.mouseButton.x, e.mouseButton.y}, view);
             }
+            if (e.type == sf::Event::MouseButtonReleased && e.mouseButton.button == sf::Mouse::Left) {
+                ui.released = true;
+                ui.drop = win.mapPixelToCoords({e.mouseButton.x, e.mouseButton.y}, view);
+            }
+            if (e.type == sf::Event::LostFocus)
+                ui.drag = -1;
             ui.key(e);
         }
         win.setView(view);

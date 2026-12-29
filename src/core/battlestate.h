@@ -21,8 +21,8 @@ struct BattleState {
     bool spendCP(int amount);
 
     // -- 状态 --
-    bool hasStatus(const std::string& id);
-    int  getStatus(const std::string& id);    //获取数量
+    bool hasStatus(const std::string& id) const;
+    int  getStatus(const std::string& id) const;    //获取数量
     void setStatus(const std::string& id, int value);
     void gotStatus(const std::string& id, int amount);
     void lostStatus(const std::string& id, int amount);

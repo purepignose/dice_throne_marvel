@@ -29,7 +29,7 @@ void Game::lokiActions(int a) {
     if (a != active && bursts.empty() && (phase == Attack || phase == Defense || phase == Final) &&
         countStatus(a, "illusion") && !flags[a]["illusionDone"] && exchange.incoming[a].attack &&
         exchange.incoming[a].preventable())
-        offer("幻象 · 布置三张牌", [=] { illusion(a); });
+        offerCost("illusion", 1, "幻象 · 布置三张牌", [=] { illusion(a); });
 }
 void Game::lokiMoves(vector<Strings> &out) {
     int a = active, h = 0, r = 0, b = 0, s = 0;
@@ -191,7 +191,7 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
     }
     if (id == 29) {
         flags[a]["lie"] = 1;
-        rollFor(a, 4, [=](Cards v) {
+        rollFor(a, 4, cardInfo(heroes[a], id).name, [=](Cards v) {
             int n = 0;
             bool b = false, s = false;
             for (int f : v) {
@@ -199,7 +199,7 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
                 b |= f == 5;
                 s |= f == 6;
             }
-            exchange.incoming[1 - a].modify(n);
+            exchange.incoming[1 - a].modify(n, cardInfo(heroes[a], id).name);
             if (b)
                 trick(1 - a, 1, a);
             if (s)
@@ -207,7 +207,7 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
         });
     }
     if (id == 30)
-        exchange.incoming[1 - a].modify(flags[a]["lie"] ? 4 : 2);
+        exchange.incoming[1 - a].modify(flags[a]["lie"] ? 4 : 2, cardInfo(heroes[a], id).name);
     if (id == 31) {
         int i = m.x;
         auto spend = [=](int owner) {
@@ -216,7 +216,7 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
             if (it != sources.end())
                 sources.erase(it);
             p[i].lostStatus("trick", 1);
-            rollFor(i, 1, [=](Cards v) {
+            rollFor(i, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
                 if (v[0] == 6)
                     p[i].addCP(4);
                 else
@@ -236,18 +236,21 @@ void Game::lokiCard(int a, int id, bool options, vector<Move> &out, Move m) {
     if (id == 32) {
         vector<Option> opts;
         for (int c : pile[a].deck)
-            if (cardInfo(Loki, c).cp <= 2)
+            if (cardInfo(Loki, c).cp <= 2) {
                 opts.push_back({cardInfo(Loki, c).name, [=] {
-                                    auto &b = pile[a];
-                                    b.deck.erase(find(b.deck.begin(), b.deck.end(), c));
-                                    b.hand.push_back(c);
-                                    note("展示 " + cardInfo(Loki, c).name);
-                                    shuffle(b.deck.begin(), b.deck.end(), rng);
+                                    showToOpponent(a, {c}, "食言 · 展示检索牌", [=] {
+                                        auto &b = pile[a];
+                                        b.deck.erase(find(b.deck.begin(), b.deck.end(), c));
+                                        b.hand.push_back(c);
+                                        shuffle(b.deck.begin(), b.deck.end(), rng);
+                                    });
                                 }});
+                opts.back().showCard(c, "展示并拿取");
+            }
         ask(a, "食言 · 检索费用不超过 2 的牌", opts);
     }
     if (id == 33)
-        rollFor(a, 1, [=](Cards v) {
+        rollFor(a, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
             if (v[0] == 6) {
                 add(a, "illusion");
                 seal(a, 3);

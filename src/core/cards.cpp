@@ -2,13 +2,19 @@
 #include <algorithm>
 using namespace std;
 
+bool Game::canSell() const {
+    if (actor != active || rollDone || maintaining || !bursts.empty() || extraCard || inReply())
+        return false;
+    return phase == Main || phase == After || (phase == Discard && pile[active].hand.size() > 6);
+}
+
 // 只把当前合法的目标和费用组合提供给客户端。二次改骰沿用同一张牌。
 void Game::cardMoves(vector<Move> &out, int id) {
     int a = actor;
-    bool main = !rollingCard && bursts.empty() && a == active && (phase == Main || phase == After);
+    bool main = !rollDone && bursts.empty() && a == active && (phase == Main || phase == After);
     auto add = [&](string label = "打出", int x = 0, int y = 0) { out.push_back({id, label, x, y}); };
-    if (main || (phase == Discard && a == active && bursts.empty()))
-        add("出售  +1 CP", -1);
+    if (canSell())
+        add(p[a].cp == p[a].cp_max ? "出售  CP 已满" : "出售  +1 CP", -1);
     if (!extraCard && p[a].cp < cost[id])
         return;
     bool action = id <= 4 || (id >= 19 && id <= 28) || id == 33;
@@ -17,13 +23,10 @@ void Game::cardMoves(vector<Move> &out, int id) {
         return;
     if (action && !main)
         return;
-    if (rollingCard && orange && !(rollingCard == 30 && id >= 11 && id <= 18 && id != 15 && id != 17))
+    if (orange && (rollDone || bursts.empty()) && !rollPhase())
         return;
-    if (orange && bursts.empty() && (phase < Roll || phase > Final))
-        return;
-    bool editing = bursts.empty() &&
-                   (rollingCard || phase == Roll || phase == Declare || phase == Extra || phase == Defense);
-    bool defense = !rollingCard && bursts.empty() && phase == Final;
+    bool editing = diceOpen();
+    bool defense = !rollDone && bursts.empty() && phase == Final;
     bool modifying = bursts.empty() && (phase == Attack || phase == Final) && a == active;
     auto &b = p[a];
     if (id == 1 || id == 2 || id == 4 || id == 7) {
@@ -115,13 +118,16 @@ void Game::cardMoves(vector<Move> &out, int id) {
     } else
         add();
 }
-void Game::edit(int id, int x, int y) {
+void Game::edit(int id, int x, int y, const string &source) {
+    int before = faces[x];
     faces[x] = y;
     if (!y)
         spinning = 1 << x;
+    else if (!source.empty())
+        note(source + " · 骰 " + to_string(x + 1) + "   " + to_string(before) + " → " + to_string(y));
     else
         note("骰 " + to_string(x + 1) + " 变为 " + to_string(faces[x]));
-    if (phase == Declare)
+    if (!rollDone && phase == Declare)
         changed = true;
     if (extraCard)
         extraCard = 0;
@@ -144,12 +150,13 @@ void Game::play(Move m) {
     if (x == -1) {
         cards.discarded.push_back(id);
         fireEvent(new GainCP(&b, 1));
-        note(b.name + "出售 " + def.name);
+        sold = id;
+        noteCard(b.name + "出售 " + def.name, a, id);
         return;
     }
-    fireEvent(new SpendCP(&b, def.cp));
+    fireEvent(new SpendCP(&b, fee(a, id)));
     played = id;
-    note(b.name + "打出 " + def.name);
+    noteCard(b.name + "打出 " + def.name, a, id);
     if (!bursts.empty() && id == 29 && (heroes[a] == Thor || heroes[a] == Widow)) {
         if (heroes[a] == Thor)
             b.lostStatus("bolt", 2);
@@ -159,15 +166,13 @@ void Game::play(Move m) {
     }
     if (heroes[a] != Panther && id >= 19) {
         if (def.slot >= 0) {
-            int old = upgradeId(heroes[a], def.slot);
-            if (old != id && cards.upgrades.erase(old))
-                cards.discarded.push_back(old);
             install(a, id, true);
         } else {
             // 执行完成后才进入弃牌堆，避免牌库打空时抽回正在使用的牌。
             if (heroes[a] != Doctor || id > 27)
                 resolvingCards[a].push_back(id);
             std::vector<Move> temp;
+            actor = phaseOwner();
             specialCard(a, id, false, temp, m);
         }
         return;
@@ -182,12 +187,8 @@ void Game::play(Move m) {
         return;
     }
     if (id == 3 || id == 28 || id == 30 || id == 33) {
-        savedDice = faces;
-        savedRoller = roller;
-        roller = a;
         rollingCard = id;
-        faces.assign(id == 30 ? 5 : 1, 0);
-        spinning = (1 << faces.size()) - 1;
+        rollFor(a, id == 30 ? 5 : 1, def.name, [=](Cards results) { finishCardRoll(a, id, results); });
         return;
     }
     if ((id == 1 || id == 4 || id == 7) && m.y >= 2) {
@@ -217,7 +218,8 @@ void Game::play(Move m) {
         }
         if (it->first == "bands")
             bound[x] = false;
-        p[x].lostStatus(it->first, 1);
+        if (it->first=="chi") spendChi(x,1);
+        else p[x].lostStatus(it->first, 1);
         if (id == 1 && it->first != "trick")
             add(1 - x, it->first);
         cards.discarded.push_back(id);
@@ -230,6 +232,7 @@ void Game::play(Move m) {
         break;
     case 2:
         bound[x] = false;
+        flags[x].erase("freshChi");
         seals[x].clear();
         trickOwners[x].clear();
         for (auto &[key, t] : tokens)
@@ -265,7 +268,7 @@ void Game::play(Move m) {
         if (id == 31)
             b.lostStatus(suit, 1);
         if (bursts.empty())
-            exchange.incoming[x].blocked += 6;
+            exchange.incoming[x].block(6, def.name);
         else
             burstDamage = 0;
         break;
@@ -291,27 +294,24 @@ void Game::play(Move m) {
     }
     cards.discarded.push_back(id);
 }
-void Game::finishCardRoll() {
-    int id = rollingCard, a = roller;
+void Game::finishCardRoll(int a, int id, const Cards &results) {
     rollingCard = 0;
     if (id == 3)
-        p[a].addCP((faces[0] + 1) / 2);
+        p[a].addCP((results[0] + 1) / 2);
     if (id == 28)
-        gain(a, (faces[0] + 1) / 2);
+        gain(a, (results[0] + 1) / 2);
     if (id == 33) {
-        if (faces[0] == 6)
+        if (results[0] == 6)
             gain(a, 4);
         else
             draw(a, 1);
     }
     if (id == 30) {
-        int bonus = count_if(faces.begin(), faces.end(), [](int f) { return f <= 3; });
-        exchange.incoming[1 - a].modify(bonus);
+        int bonus = count_if(results.begin(), results.end(), [](int f) { return f <= 3; });
+        exchange.incoming[1 - a].modify(bonus, cardName[id]);
         note("坚定不移  伤害 +" + to_string(bonus));
     } else
-        note(cardName[id] + " 掷出 " + to_string(faces[0]));
+        note(cardName[id] + " 掷出 " + to_string(results[0]));
     pile[a].discarded.push_back(id);
-    faces.swap(savedDice);
-    roller = savedRoller;
     stage(phase, active);
 }

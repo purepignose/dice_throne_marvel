@@ -2,12 +2,16 @@
 #include "listener.h"
 #include <algorithm>
 
-void Hit::modify(int delta) {
+void Hit::modify(int delta, const std::string &source) {
     if (!attack || kind == Kind::Pure || kind == Kind::Collateral)
         return;
     if (kind == Kind::Ultimate && delta < 0)
         return;
+    if (base < 0) base = amount;
+    int old = amount;
     amount = std::max(0, amount + delta);
+    if (old != amount)
+        modifiers += "   " + source + (delta > 0 ? " +" : " ") + std::to_string(amount - old);
 }
 void Hit::prevent(int points) {
     if (preventable())
@@ -15,7 +19,7 @@ void Hit::prevent(int points) {
 }
 void Exchange::apply(std::array<BattleState, 2> &players) const {
     for (int i = 0; i < 2; ++i) {
-        int loss = incoming[i].amount - healing[i];
+        int loss = incoming[i].amount + collateral[i] - healing[i];
         if (loss >= 0) {
             DealDamage d(&players[1 - i], &players[i], loss, kindName[int(incoming[i].kind)]);
             d.attack = incoming[i].attack;

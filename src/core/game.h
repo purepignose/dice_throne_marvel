@@ -4,6 +4,7 @@
 #include "../hero/black_panther.h"
 #include <deque>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <set>
 #include <random>
@@ -59,31 +60,66 @@ struct Move {
     std::string text;
     int x = 0, y = 0;
 };
-enum FighterId { Thor, Widow, Doctor, Miles, Panther, Witch, Captain, Loki };
+enum FighterId { Thor, Widow, Doctor, Miles, Panther, Witch, Captain, Loki,
+                 Barbarian, MoonElf, Pyromancer, ShadowThief, Paladin, Monk, Ninja, Treant, HeroCount };
 inline const std::string folder[] = {"thor",          "black_widow",   "doctor_strange", "miles_morales",
-                                     "black_panther", "scarlet_witch", "captain_marvel", "loki"};
+                                     "black_panther", "scarlet_witch", "captain_marvel", "loki",
+                                     "barbarian", "moon_elf", "pyromancer", "shadow_thief", "paladin", "monk", "ninja", "treant"};
 inline const std::string heroName[] = {"雷神", "黑寡妇",   "奇异博士", "蜘蛛侠",
-                                       "黑豹", "绯红女巫", "惊奇队长", "洛基"};
+                                       "黑豹", "绯红女巫", "惊奇队长", "洛基",
+                                       "野蛮人", "月精灵", "火法", "暗影贼", "圣骑士", "武僧", "忍者", "树精"};
+static_assert(std::size(folder) == HeroCount && std::size(heroName) == HeroCount);
+inline std::string heroPath(int h) {
+    return (h >= Barbarian ? "season1/" : "marvel/") + folder[h] + "/";
+}
 inline bool editsDie(int h, int id) {
     return id == 8 || id == 11 || id == 12 || id == 13 || id == 14 || id == 16 || id == 18 ||
-           (h == Witch && id >= 30 && id <= 32) || (h == Thor && id == 28);
+           (h == Witch && id >= 30 && id <= 32) || (h == Thor && id == 28) || (h == ShadowThief && id == 31);
 }
+enum CardTiming { Standard, MainAction, InstantAction, RollAction, AttackBoost, ReceiveHit, PostHit };
 struct CardDef {
     std::string name;
     int cp;
     int slot = -1;
+    int cell = 0; // 拼版中从 1 开始的格子，0 表示按牌号排列
+    CardTiming timing = Standard;
+    std::string detail;
+    int tier = 2;
 };
 struct Kit {
     std::vector<CardDef> cards;
     Strings names;
     int defense = 3;
+    Cards commonCells;
+    std::string motif;
 };
-inline Kit kits[8];
-inline bool playable(int h) { return h >= 0 && h < 8 && (h == Panther || !kits[h].cards.empty()); }
+inline Kit kits[HeroCount];
+inline bool playable(int h) { return h >= 0 && h < HeroCount && (h == Panther || !kits[h].cards.empty()); }
 inline CardDef cardInfo(int h, int id) {
     if (id <= 18 || h == Panther)
         return {cardName[id], cost[id], id >= 19 && id <= 26 ? id - 19 : -1};
     return kits[h].cards.at(id - 19);
+}
+inline int cardCell(int h, int id) {
+    if (id <= 18 && !kits[h].commonCells.empty())
+        return kits[h].commonCells.at(id - 1);
+    int n = cardInfo(h, id).cell;
+    return n ? n : id;
+}
+inline int upgradeTier(int h, int id) {
+    return h == Thor && id == 20 ? 3 : cardInfo(h, id).tier;
+}
+// 已安装的低级升级留在场上，后续只支付差价。预览和扣费使用同一计算。
+template<class Range> int cardCost(int h, int id, const Range &installed) {
+    auto card = cardInfo(h, id);
+    if (card.slot < 0 || upgradeTier(h, id) < 3) return card.cp;
+    int credit = 0;
+    for (int old : installed) {
+        auto def = cardInfo(h, old);
+        if (def.slot == card.slot && upgradeTier(h, old) < upgradeTier(h, id))
+            credit = std::max(credit, def.cp);
+    }
+    return std::max(0, card.cp - credit);
 }
 inline int upgradeId(int h, int slot) {
     if (h == Panther)
@@ -102,16 +138,43 @@ struct TokenDef {
     bool movable = true, removable = true;
 };
 inline std::map<std::string, TokenDef> tokens;
+// Numeric choices are local to this roster. Snapshots identify the icon by its stable name.
+inline std::string statusTarget(int key) {
+    if (key >= 2000) return "trick";
+    if (key >= 1000) return "seal";
+    if (key == 0) return energy;
+    if (key == 1) return suit;
+    if (key < 2 || key - 2 >= int(tokens.size())) return {};
+    return std::next(tokens.begin(), key - 2)->first;
+}
 struct Game {
     using Task = std::function<void()>;
-    using Option = std::pair<std::string, Task>;
+    struct Option {
+        std::string first;
+        Task second;
+        int previewSeat = -1;
+        std::string skill;
+        std::string spend;
+        int quantity = 0, card = 0, damage = -1, halves = 0, prevent = 0;
+        // 按骰子位置标记合法选项，同点数的骰子仍能各自选中。
+        int diceMask = 0, targetFace = 0;
+        // 选择一张牌不一定是在打出它。只有 card 参与费用与效果预估。
+        int cardFace = 0;
+        std::string cardAction;
+        void showCard(int id, std::string verb) {
+            cardFace = id;
+            cardAction = std::move(verb);
+        }
+    };
     struct Decision {
         int who;
         std::string title;
         std::vector<Option> options;
+        Cards previewCards; // 只发给当前查看者。展示时按出示方的英雄读取牌面。
+        int shownBy = -1;
     };
     std::deque<Decision> pending;
-    std::vector<std::pair<std::string, Task>> actions;
+    std::vector<Option> actions;
     std::array<int, 2> heroes;
     int lastPlayer = 0;
     std::map<std::string, int> flags[2];
@@ -121,11 +184,44 @@ struct Game {
                 return true;
         return false;
     }
+    int fee(int i, int id) const { return cardCost(heroes[i], id, pile[i].upgrades); }
+    int tier(int i, int slot) const {
+        int level = 1;
+        for (int id : pile[i].upgrades)
+            if (cardInfo(heroes[i], id).slot == slot)
+                level = std::max(level, upgradeTier(heroes[i], id));
+        return level;
+    }
+    bool canUpgrade(int i, int id) const {
+        int slot = cardInfo(heroes[i], id).slot;
+        return slot >= 0 && tier(i, slot) < upgradeTier(heroes[i], id);
+    }
+    // 被覆盖的升级仍在场上，面板和记录只展示每个技能最上方的牌。
+    Cards visibleUpgrades(int i) const {
+        Cards top;
+        std::set<int> seen;
+        const auto &stack = pile[i].upgrades;
+        for (auto it = stack.rbegin(); it != stack.rend(); ++it)
+            if (seen.insert(cardInfo(heroes[i], *it).slot).second)
+                top.insert(top.begin(), *it);
+        return top;
+    }
     int countStatus(int i, std::string id) { return p[i].getStatus(id); }
     void add(int i, std::string id, int amount = 1);
     void ask(int who, std::string title, std::vector<Option> options);
-    void rollFor(int i, int count, std::function<void(Cards)> done);
-    void completeRoll(bool allowChange = true);
+    void showToOpponent(int owner, Cards cards, std::string title, Task next, bool hand = false);
+    void rollFor(int i, int count, std::string name, std::function<void(Cards)> done);
+    void rollFor(int i, int count, std::function<void(Cards)> done) {
+        rollFor(i, count, announcedSkill, std::move(done));
+    }
+    void completeRoll();
+    std::vector<Move> effectMoves();
+    bool rollPhase() const { return !maintaining && phase >= Roll && phase <= Final; }
+    bool diceOpen() const {
+        return rollDone || (bursts.empty() && (phase == Roll || phase == Declare || phase == Extra || phase == Defense));
+    }
+    std::string effectName;
+    bool effectReroll = false, singleReroll = false, rerollChi = false;
     void independent(int target, int damage, Task done = {});
     void afterDamage(Task done);
     std::deque<Task> continuations;
@@ -136,6 +232,81 @@ struct Game {
     void protectSideHit(int target, int damage, int halves = 0);
     std::deque<std::pair<int, int>> sideHits;
     void maintain(int i);
+    bool stunned(int i) const { return p[i].hasStatus("stun"); }
+    void finishAttack();
+    void checkBlind();
+    void endRollPenalties();
+    void seasonActions(int seat);
+    void extraProtection(int t, int damage, int halves, int die, std::vector<Option> &opts,
+                         std::function<void(int, int, int)> again);
+    void syncRecoil();
+    void removeOne(int seat, const std::string &key);
+    void chooseCleanse(int seat, const std::string &title, bool spendPurify=false);
+    std::map<std::string,int> inflicted[2];
+    void preventStatus(int seat);
+    void moonElfMoves(std::vector<Strings> &out);
+    void moonElfSkill();
+    void moonElfDefense(int d);
+    void moonElfCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void moonCurse(int d);
+    void pyromancerMoves(std::vector<Strings> &out);
+    void pyromancerSkill();
+    void pyromancerDefense(int d);
+    void pyromancerCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void fireCap(int a);
+    void pyroRoll(int a, int level, bool card);
+    void shadowThiefMoves(std::vector<Strings> &out);
+    void shadowThiefSkill();
+    void shadowThiefDefense(int d);
+    void shadowThiefCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void discardRandom(int seat);
+    bool shadowsProtect(int i) const {
+        return !ultimate && i != active && rollPhase() && p[i].hasStatus("shadow");
+    }
+    void paladinMoves(std::vector<Strings> &out);
+    void paladinSkill();
+    void paladinDefense(int d);
+    void paladinCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void churchTax(int a);
+    void syncParry();
+    void monkMoves(std::vector<Strings> &out);
+    void monkSkill();
+    void monkDefense(int d);
+    void monkCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void monkChoice(int a,int n);
+    void monkActions(int a);
+    int attackChi(int a);
+    void spendChi(int a,int n,bool boost=false);
+    void chiOverflow(int a,int excess);
+    void ninjaMoves(std::vector<Strings> &out);
+    void ninjaSkill();
+    void ninjaDefense(int d);
+    void ninjaCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void smokeDiscard(int a,Task next);
+    void useNinjutsu(int a);
+    int limitedReroll=0;
+    void rerollChoices(std::vector<Move> &out, int limit);
+    int defenseRerollLimit() const {
+        if (phase != Defense || heroes[roller] != Ninja || defRolls || faces.empty() || rollDone ||
+            spinning || !bursts.empty() || passes || actor != roller) return 0;
+        auto used = flags[roller].find("ninjaRetry");
+        return used != flags[roller].end() && used->second ? 0 : 1 + up(roller, 7);
+    }
+    void treantMoves(std::vector<Strings> &out);
+    void treantSkill();
+    void treantDefense(int d);
+    void treantCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    int spirits(int a);
+    void grow(int a,int n,Task done={},int seeds=-1,int saplings=-1);
+    void removeSpirits(int a,int left,std::function<void(int)> done,int removed=0);
+    void treantActions(int a);
+    int vineDamage();
+    void syncVines();
+    int clearVines();
+    void barbarianMoves(std::vector<Strings> &out);
+    void barbarianSkill();
+    void barbarianDefense(int d);
+    void barbarianCard(int a, int id, bool options, std::vector<Move> &out, Move m);
     void specialActions(int a);
     void specialCard(int a, int id, bool options, std::vector<Move> &out, Move m = {});
     void heroMoves(std::vector<Strings> &out);
@@ -145,7 +316,16 @@ struct Game {
     int straight();
     void counter(int i, int n);
     void finalise();
-    void offer(std::string name, Task run) { actions.emplace_back(name, run); }
+    Option &offer(std::string name, Task run) {
+        actions.push_back({std::move(name), std::move(run)});
+        return actions.back();
+    }
+    Option &offerCost(std::string key, int n, std::string name, Task run) {
+        auto &choice = offer(std::move(name), std::move(run));
+        choice.spend = std::move(key);
+        choice.quantity = n;
+        return choice;
+    }
     void cardOptions(int id, std::vector<Move> &out);
     bool canPlay(int i);
     std::function<void(Cards)> rollDone;
@@ -164,6 +344,8 @@ struct Game {
     void captainActions(int a);
     void captainCard(int a, int id, bool options, std::vector<Move> &out, Move m);
     bool away[2]{};
+    // Public motion counters preserve a throw and recall resolved in the same update.
+    int hammerMoves[2]{}, detonations[2]{}, spellCount[2]{}, lastSpell[2]{};
     void hammer(int a, int bonus = 0);
     void throwsOf(int a, int times, Task done);
     void odin(int a, bool retry);
@@ -223,6 +405,8 @@ struct Game {
     Cards book[2];
     bool bound[2]{};
     int upkeepDelta[2]{};
+    int sideBase = 0;
+    Hit maintenanceHit[2];
     bool maintaining = false;
     Cards upkeepEffects;
     void continueMaintenance(int i);
@@ -244,10 +428,10 @@ struct Game {
     HeroData hero;
     std::array<BattleState, 2> p;
     Pile pile[2];
-    std::mt19937 rng{std::random_device{}()};
+    std::mt19937 rng;
     int active = 0, actor = 0, turn = 1, rolls = 0, roller = 0, passes = 0;
     Phase phase = Main;
-    Cards faces, savedDice;
+    Cards faces;
     Cards resolvingCards[2];
     // 仅描述本次公开动作，动画不参与结算。
     int spinning = 0, played = 0, held = 0;
@@ -261,9 +445,11 @@ struct Game {
         size_t burstCount;
     };
     std::vector<Reply> replies;
+    int phaseOwner() const;
     bool inReply() const;
     bool offerReply(const Move &m);
-    bool isInstant(int h, int id) const;
+    static bool isInstant(int h, int id);
+    std::string cardBlock(int id);
     std::vector<Move> interrupts();
     void finishReply();
     bool perform(int who, int index, int mask, bool confirmed = false);
@@ -274,34 +460,43 @@ struct Game {
     void protectSideHitImpl(int target, int damage, int halves, int agileDie);
     std::string declared, announcedSkill;
     bool activated = false;
-    int rollingCard = 0, savedRoller = 0;
-    void finishCardRoll();
+    int rollingCard = 0;
+    void finishCardRoll(int seat, int id, const Cards &results);
     std::string skill, result;
     int burstDamage = 5, sub = 0, extraCard = 0, firstDie = -1, defRolls = 0;
     bool changed = false, ultimate = false;
     Exchange exchange;
     std::deque<int> bursts;
     std::deque<std::string> log;
-    Game(int left = Panther, int right = Panther);
+    std::deque<json> history;
+    int eventNumber = 0;
+    // Opening HP, followed by each completed turn. The terminal view adds the final turn.
+    std::vector<std::array<int, 2>> hpByTurn;
+    int sold = 0;
+    json forecast(const Move &m);
+    void reportHit(int seat, int hp, const Hit &hit, int healing, std::string type, int collateral = 0);
+    Game(int left = Panther, int right = Panther, unsigned seed = std::random_device{}());
     // Pending callbacks refer to their owning match.
     Game(const Game &) = delete;
     Game &operator=(const Game &) = delete;
     void note(std::string text);
+    void noteCard(std::string text, int seat, int id);
     void draw(int who, int n);
     void gain(int who, int n);
     void armor(int who);
     void stage(Phase next, int who);
     void nextTurn();
     void selectskill();
-    void startAttack(int amount, Kind kind = Kind::Normal);
+    void startAttack(int amount, Kind kind = Kind::Normal, bool charged = false);
     void resolve();
     bool finished();
     void advance();
     std::vector<Strings> matches();
     std::vector<Move> moves();
+    bool canSell() const;
     void cardMoves(std::vector<Move> &out, int id);
     void play(Move m);
-    void edit(int id, int x, int y);
+    void edit(int id, int x, int y, const std::string &source = {});
     bool act(int who, int index, int mask = 0);
     json view(int who);
 };

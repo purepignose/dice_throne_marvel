@@ -19,7 +19,7 @@ const bool initWidow = [] {
                    {"双棍突击", "寡妇护手", "潜入", "侵入", "复仇", "格斗", "红房子训练", "破坏", "寡妇之怒"},
                    3};
     tokens["covert"] = {
-        "隐蔽行动", "主要阶段每回合一次，免费放置手牌升级或查看牌库顶三张。", Widow, 3, 11, false, false};
+        "隐蔽行动", "主要阶段每回合一次，免费放置手牌升级或查看牌顶 3 张。若没有升级牌，可展示这组牌，检索并展示 1 张升级牌，加入手牌后洗牌。否则自行重排。", Widow, 3, 11, false, false};
     tokens["agile"] = {"敏捷", "受到伤害时掷 1–3，防止一半伤害，向上取整。", Widow, 2, 5};
     tokens["bomb1"] = {"定时炸弹 01", "维护掷 6 拆除，否则受到独立 4 点伤害。", Widow, 2, 27};
     tokens["bomb2"] = {"定时炸弹 02", "维护掷 6 拆除，否则翻至 01。", Widow, 2, 26};
@@ -35,8 +35,10 @@ void Game::tickBombs(int i) {
     int n = countStatus(i, "bomb1");
     p[i].setStatus("bomb1", countStatus(i, "bomb2"));
     p[i].setStatus("bomb2", 0);
-    while (n-- && phase != Over)
+    while (n-- && phase != Over) {
+        ++detonations[i];
         independent(i, 4);
+    }
 }
 void Game::defuse(int i, int one, int two) {
     if (phase == Over)
@@ -47,11 +49,12 @@ void Game::defuse(int i, int one, int two) {
     }
     ask(i, one ? "定时炸弹 01 · 掷 6 拆除" : "定时炸弹 02 · 掷 6 拆除",
         {{"投掷拆弹骰", [=] {
-              rollFor(i, 1, [=](Cards v) {
+              rollFor(i, 1, "定时炸弹", [=](Cards v) {
                   p[i].lostStatus(one ? "bomb1" : "bomb2", 1);
                   auto nextBomb = [=] { defuse(i, max(0, one - 1), two - !one); };
                   if (v[0] != 6) {
                       if (one) {
+                          ++detonations[i];
                           independent(i, 4, nextBomb);
                           return;
                       }
@@ -71,9 +74,8 @@ void Game::install(int i, int id, bool playedCard) {
         if (playedCard)
             flags[i]["upgrades"]++;
         if (playedCard && id == 19) {
-            revealedTo = i;
-            revealedHand = pile[1 - i].hand;
-            note("双棍突击 · 在对局记录查看对手手牌");
+            actor = phaseOwner();
+            showToOpponent(1 - i, pile[1 - i].hand, "双棍突击 II · 展示手牌", {}, true);
         }
     }
     pile[i].upgrades.insert(id);
@@ -90,18 +92,23 @@ void Game::findUpgrade(int i, bool put, int n, Task done) {
         if (cardInfo(heroes[i], id).slot >= 0) {
             string title = cardInfo(heroes[i], id).name;
             opts.push_back({title, [=] {
-                                auto &b = pile[i];
-                                b.deck.erase(find(b.deck.begin(), b.deck.end(), id));
-                                if (put)
-                                    install(i, id, false);
-                                else
-                                    b.hand.push_back(id);
-                                note(p[i].name + " 检索 " + title);
-                                if (n > 1)
-                                    findUpgrade(i, put, n - 1, done);
-                                else
-                                    finish();
+                                auto take = [=] {
+                                    auto &b = pile[i];
+                                    b.deck.erase(find(b.deck.begin(), b.deck.end(), id));
+                                    if (put) {
+                                        install(i, id, false);
+                                        note(p[i].name + " 检索 " + title);
+                                    } else
+                                        b.hand.push_back(id);
+                                    if (n > 1)
+                                        findUpgrade(i, put, n - 1, done);
+                                    else
+                                        finish();
+                                };
+                                if (put) take();
+                                else showToOpponent(i, {id}, "隐蔽行动 · 展示升级牌", take);
                             }});
+            opts.back().showCard(id, put ? "放置升级牌" : "展示并拿取");
         }
     if (opts.empty()) {
         finish();
@@ -126,38 +133,43 @@ void Game::orderDeck(int i, Cards top, Task done) {
                             pile[i].deck.push_back(id);
                             orderDeck(i, rest, done);
                         }});
+        opts.back().showCard(id, "放到牌顶");
     }
     ask(i, "重排牌顶 · 最后选择的牌在最上方", opts);
 }
 void Game::intel(int i, bool search) {
     auto &b = pile[i];
-    Cards top;
-    int found = 0;
+    Cards top, upgrades;
+    bool found = false;
     for (int n = search ? 3 : 5; n > 0 && !b.deck.empty(); --n) {
         int id = b.deck.back();
         b.deck.pop_back();
         bool upgrade = cardInfo(heroes[i], id).slot >= 0;
-        found += upgrade;
-        if (!search && upgrade) {
-            b.hand.push_back(id);
-            note("获得 " + cardInfo(heroes[i], id).name);
-        } else
+        found |= upgrade;
+        if (!search && upgrade)
+            upgrades.push_back(id);
+        else
             top.push_back(id);
     }
-    if (search && !found && !top.empty()) {
-        string names;
-        for (int id : top)
-            names += cardInfo(heroes[i], id).name + " ";
-        // 选择标题会发给双方，牌名只能先显示在持有者的选项里。
+    if (!upgrades.empty()) {
+        showToOpponent(i, upgrades, "诡诈 · 展示升级牌", [=] {
+            auto &hand = pile[i].hand;
+            hand.insert(hand.end(), upgrades.begin(), upgrades.end());
+            orderDeck(i, top);
+        });
+    } else if (search && !found && !top.empty()) {
+        // 选择标题会发给双方，牌面只在选择方的视图里预览。
         ask(i, "隐蔽行动 · 是否公开牌顶并检索？",
-            {{"展示并检索 · " + names,
+            {{"展示并检索",
               [=] {
-                  note("展示牌顶  " + names);
-                  auto &deck = pile[i].deck;
-                  deck.insert(deck.end(), top.rbegin(), top.rend());
-                  findUpgrade(i, false);
+                  showToOpponent(i, top, "隐蔽行动 · 展示牌顶", [=] {
+                      auto &deck = pile[i].deck;
+                      deck.insert(deck.end(), top.rbegin(), top.rend());
+                      findUpgrade(i, false);
+                  });
               }},
              {"不展示，重排牌顶", [=] { orderDeck(i, top); }}});
+        pending.front().previewCards = top;
     } else
         orderDeck(i, top);
 }
@@ -167,26 +179,26 @@ void Game::widowActions(int a) {
             flags[a]["intel"] = 1;
             p[a].lostStatus("covert", 1);
         };
-        offer("隐蔽行动 · 查看顶三张", [=] {
+        offerCost("covert", 1, "隐蔽行动 · 查看顶三张", [=] {
             pay();
             intel(a, true);
         });
         for (int id : pile[a].hand)
             if (cardInfo(heroes[a], id).slot >= 0)
-                offer("隐蔽行动 · 放置 " + cardInfo(heroes[a], id).name, [=] {
+                offerCost("covert", 1, "隐蔽行动 · 放置 " + cardInfo(heroes[a], id).name, [=] {
                     pay();
                     auto &b = pile[a];
                     b.hand.erase(find(b.hand.begin(), b.hand.end(), id));
                     install(a, id, false);
-                });
+                }).showCard(id, "放置升级牌");
     }
     if (phase == Final && countStatus(a, "agile") && exchange.incoming[a].preventable())
-        offer("敏捷 · 1–3 防止一半", [=] {
+        offerCost("agile", 1, "敏捷 · 1–3 防止一半", [=] {
             p[a].lostStatus("agile", 1);
-            rollFor(a, 1, [=](Cards v) {
+            rollFor(a, 1, "敏捷", [=](Cards v) {
                 flags[a]["agileRoll"] = v[0];
                 if (v[0] <= 3)
-                    exchange.incoming[a].halves++;
+                    exchange.incoming[a].halve("敏捷");
             });
         });
 }
@@ -308,7 +320,7 @@ void Game::widowDefense(int d) {
         s += f == 6;
     }
     counter(d, int(faces.size()) - s - e);
-    exchange.incoming[d].blocked += e;
+    exchange.incoming[d].block(e, "防御骰");
     if (s >= 2)
         bomb(d);
 }
@@ -330,20 +342,20 @@ void Game::widowCard(int a, int id, bool options, vector<Move> &out, Move) {
             add(a, "agile");
     }
     if (id == 29)
-        exchange.incoming[a].all = true;
+        exchange.incoming[a].cancel(cardInfo(heroes[a], id).name);
     if (id == 30)
-        exchange.incoming[1 - a].modify(2 + flags[a]["upgrades"]);
+        exchange.incoming[1 - a].modify(2 + flags[a]["upgrades"], cardInfo(heroes[a], id).name);
     if (id == 31)
-        rollFor(a, 2, [=](Cards v) {
+        rollFor(a, 2, cardInfo(heroes[a], id).name, [=](Cards v) {
             if (v[0] <= 2 || v[1] <= 2)
                 p[a].addCP(1);
             if (v[0] == 6 || v[1] == 6)
-                exchange.incoming[a].halves++;
+                exchange.incoming[a].halve(cardInfo(Widow, id).name);
         });
     if (id == 32)
         add(a, "agile", 2);
     if (id == 33)
-        rollFor(a, 1, [=](Cards v) {
+        rollFor(a, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
             if (v[0] == 6) {
                 add(a, "covert");
                 bomb(a);

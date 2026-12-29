@@ -27,7 +27,116 @@ int autoMove(Game &g) {
         k = option(g, 0);
     return k < 0 ? 0 : k;
 }
+void cardGuidanceChecks() {
+    int checked = 0;
+    for (int h = 0; h < 8; ++h) {
+        Game g(h, Panther);
+        g.active = g.actor = g.roller = 0;
+        g.pile[0].hand.clear();
+        g.p[0].cp = 9;
+        g.faces = {2, 2, 2, 2, 2};
+        int last = h == Panther ? 33 : 18 + int(kits[h].cards.size());
+        for (int id = 1; id <= last; ++id) {
+            auto guide = cardGuide(h, id);
+            assert(!guide.timing.empty() && !guide.detail.empty());
+            g.pile[0].hand.push_back(id);
+            ++checked;
+        }
+        for (auto phase : {Main, Roll, Declare, Extra, Attack, Defense, Final, After, Discard}) {
+            g.stage(phase, 0);
+            auto j = g.view(0);
+            assert(!g.view(1).contains("cardBlocks"));
+            for (int id : g.pile[0].hand) {
+                bool play = false;
+                for (auto &m : j["moves"])
+                    if (m[0] == id && m[2] != -1)
+                        play = true;
+                assert(play != j["cardBlocks"].contains(to_string(id)));
+                if (!play)
+                    assert(!str(j["cardBlocks"][to_string(id)]).empty());
+            }
+            if (phase == Roll)
+                assert(str(j["cardBlocks"]["14"]).find("点数不同") != string::npos);
+        }
+        g.stage(Main, 0);
+        if (h == Captain) {
+            g.p[0].cp = 0;
+            assert(g.view(0)["cardBlocks"]["27"] == "费用不足，还差 1 CP。");
+        }
+        if (h == Doctor) {
+            g.flags[0]["prepared"] = 1;
+            assert(str(g.view(0)["cardBlocks"]["19"]).find("已准备") != string::npos);
+        }
+        if (h == Thor) {
+            g.pile[0].upgrades.insert(20);
+            assert(str(g.view(0)["cardBlocks"]["19"]).find("更高等级") != string::npos);
+        }
+    }
+    assert(checked == 265);
+    cout << checked << " card guides and 9 phase checks passed" << endl;
+}
 void rules() {
+    cardGuidanceChecks();
+    {
+        Game test(Thor, Loki);
+        test.active = 0;
+        test.p[1].hp = 7;
+        auto &hit = test.exchange.incoming[1];
+        hit = {15, Kind::Normal, true};
+        hit.survivor = &test.p[1];
+        test.resolve();
+        assert(test.p[1].hp == 1 && test.history.front()[3]["absorbed"] == 9);
+        test.p[0].cp = 3;
+        test.p[1].setStatus("illusion", 0);
+        test.actor = 1;
+        test.p[1].cp = 3;
+        assert(test.forecast({28, "", 2}) == json::array({{1, "cp", 3, 0}, {1, "illusion", 0, 2}}));
+        test.actor = 0;
+        test.p[0].setStatus(energy, 2);
+        auto transfer = test.forecast({1, "", 0, 0});
+        assert(transfer.back() == json::array({1, energy, 0, 1}));
+        assert(test.p[0].getStatus(energy) == 2 && test.p[1].getStatus(energy) == 0);
+    }
+    for (int defender : {0, 1}) {
+        Game t;
+        int attacker = 1 - defender;
+        t.active = t.roller = attacker;
+        t.pile[attacker].hand.clear();
+        t.pile[defender].hand = {13, 10};
+        t.p[defender].cp = 3;
+        t.faces = {1, 2, 3, 4, 5};
+        t.stage(Roll, attacker);
+        assert(t.act(attacker, option(t, -2)) && t.phase == Declare && t.actor == defender);
+        assert(option(t, 10) < 0 && option(t, 13, 0) >= 0);
+        assert(t.act(defender, option(t, 13, 0)));
+        assert(t.changed && t.faces[0] != 1 && t.p[defender].cp == 1);
+        t.stage(Defense, defender);
+        t.exchange.incoming[defender] = {8, Kind::Normal, true};
+        t.faces = {4, 4, 4};
+        assert(option(t, 10) < 0);
+        auto pass = [&] { assert(t.act(t.actor, option(t, 0))); };
+        pass();
+        pass();
+        assert(t.phase == Final && t.actor == attacker);
+        pass();
+        assert(t.actor == defender && option(t, 10, defender) >= 0);
+        auto before = t.view(defender);
+        auto preview = before["moves"][option(t, 10, defender)][4]["forecast"];
+        assert(preview == json::array({{defender, "cp", 1, 0}, {defender, "hit", 8, 2}}));
+        assert(t.view(attacker)["moves"].empty());
+        assert(t.act(defender, option(t, 10, defender)));
+        assert(t.p[defender].cp == 0 && t.exchange.incoming[defender].total() == 2);
+        pass();
+        pass();
+        assert(t.p[defender].hp == 48);
+        assert(t.history.front()[3]["absorbed"] == 6 && t.history.front()[3]["after"] == 48);
+        assert(t.history.front()[3]["detail"].get<string>().find("下次一定") != string::npos);
+        t.exchange.incoming[defender] = {9, Kind::Normal, true, 1, 2};
+        t.actor = defender;
+        t.armor(defender);
+        assert(t.forecast({-3, ""})[0] == json::array({defender, "hit", 3, 2}));
+        assert(t.exchange.incoming[defender].blocked == 2 && t.p[defender].hasStatus(suit));
+    }
     Game g;
     g.faces = {1, 4, 4, 4, 6};
     assert(g.matches().size() == 1 && g.matches()[0][0] == "heart_shaped_herb");
@@ -316,10 +425,10 @@ void render() {
     u.mouse = {950, 432};
     capture("skill-hover");
     assert(u.hovered == 0);
-    u.mouse = {720, 756};
+    u.mouse = {UI::handX(4, int(a.state["hand"].size())) + 58, 756};
     capture("hand-hover");
     assert(u.hoverCard == 11);
-    u.mouse = {830, 760};
+    u.mouse = {UI::handX(5, int(a.state["hand"].size())) + 58, 760};
     capture("compare");
     assert(u.hoverCard == 21);
     for (int k = 0; k < 9; k++) {
@@ -500,10 +609,59 @@ void render() {
     ++a.rev;
     u.tick(15);
     snap("burst", 15.24f);
+    // Empty trays have no interactive placeholder. An upgraded defence can
+    // throw and recall between two frames with no net change of ownership.
+    for (int me : {0,1}) {
+        Game match(Thor, Panther);
+        match.active = 1;
+        match.actor = match.roller = 0;
+        match.pile[1].hand.clear();
+        match.pile[0].upgrades.insert(upgradeId(Thor,7));
+        match.faces = {1,1,2,3};
+        Link local;
+        UI board(rt,local);
+        local.state=match.view(me);
+        ++local.rev;
+        board.mouse={me==1 ? 320.f : 1034.f,68.f};
+        board.clicked=true;
+        board.tick(1);
+        assert(!board.info && board.tooltip.empty() && board.hotStatus.empty());
+        match.thorDefense(0);
+        match.resume();
+        assert(match.hammerMoves[0]==2 && !match.away[0]);
+        local.state=match.view(me);
+        ++local.rev;
+        board.tick(2);
+        assert(board.hammers.size()==2 && !board.hammers[0].recall && board.hammers[1].recall);
+        assert((board.hammers[0].from<board.hammers[0].to)==(me==0));
+        board.tick(2.25f);
+        board.tick(2.75f);
+        board.tick(4);
+        assert(board.hammers.empty());
+    }
+    for(int seat:{0,1}) {
+        Game game(Miles,Miles);
+        game.active=1-seat;
+        game.beginDefense(seat);
+        Link link;
+        link.state=game.view(seat);
+        assert(game.view(1-seat)["moves"].empty());
+        UI board(rt,link);
+        auto &options=link.state["moves"];
+        assert(options.size()==2 && options[0][4]["skill"]=="slot4" && options[1][4]["skill"]=="slot7");
+        for(int k:{0,1}) {
+            assert(options[k][4]["seat"]==seat);
+            board.mouse={400.f+466*k,260};
+            board.tick(1+k);
+            assert(board.info==11 && board.action<0);
+        }
+        assert(game.act(seat,1) && game.defenseMode==1);
+    }
     cout << "render passed" << endl;
 }
 // 以两个独立进程验证网络，不共享 Game 或随机数。
 #include "accept.inc"
+#include "effect_rolls.inc"
 int separate(bool host, int choice) {
     Link l;
     if (host)
@@ -551,7 +709,10 @@ int separate(bool host, int choice) {
     return 3;
 }
 #include "seats.inc"
+#include "flow.inc"
 int main(int argc, char **argv) {
+    if (argc > 1 && string(argv[1]) == "flow")
+        return stressFlow(argc > 2 ? stoi(argv[2]) : 10, argc > 3 ? stoi(argv[3]) : 0);
     if (argc == 6 && string(argv[1]) == "pair")
         return seatSeries(stoi(argv[2]), stoi(argv[3]), stoi(argv[4]), stoi(argv[5]));
     if(argc==3 && string(argv[1])=="seats") return seatSeries(stoi(argv[2]));
@@ -563,7 +724,12 @@ int main(int argc, char **argv) {
         acceptHero(stoi(argv[2]));
         return 0;
     }
+    if (argc > 1 && string(argv[1]) == "effects") {
+        testEffectRolls();
+        return 0;
+    }
     if (argc > 1 && string(argv[1]) == "matrix") {
+        testEffectRolls();
         matrix();
         return 0;
     }

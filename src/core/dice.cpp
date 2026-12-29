@@ -2,8 +2,7 @@
 #include "dice.h"
 #include <random>
 
-std::vector<int> dice(int count) {
-    static std::mt19937 rng(std::random_device{}());    //生成随机数
+std::vector<int> dice(int count, std::mt19937 &rng) {
     std::uniform_int_distribution<int> dist(1, 6);   
 
     std::vector<int> result;

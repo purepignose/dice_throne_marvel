@@ -3,7 +3,7 @@
 #include <map>
 using namespace std;
 
-Game::Game(int left, int right) : heroes{left, right} {
+Game::Game(int left, int right, unsigned seed) : heroes{left, right}, rng(seed) {
     initListeners();
     loadHeroData("assets/heroes/black_panther.json", hero);
     for (int i = 0; i < 2; i++) {
@@ -31,9 +31,10 @@ Game::Game(int left, int right) : heroes{left, right} {
         shuffle(pile[i].deck.begin(), pile[i].deck.end(), rng);
         draw(i, 4);
     }
+    hpByTurn.push_back({p[0].hp, p[1].hp});
     Cards d;
     do {
-        d = dice(2);
+        d = dice(2, rng);
     } while (d[0] == d[1]);
     active = actor = d[1] > d[0];
     note("先手骰  " + to_string(d[0]) + " : " + to_string(d[1]) + "   " + p[active].name + "先行");
@@ -41,8 +42,28 @@ Game::Game(int left, int right) : heroes{left, right} {
 }
 void Game::note(string line) {
     log.push_front(line);
-    if (log.size() > 50)
+    ++eventNumber;
+    history.push_front(json::array({turn, maintaining ? -1 : int(phase), active}));
+    if (log.size() > 120) {
         log.pop_back();
+        history.pop_back();
+    }
+}
+void Game::noteCard(string line, int seat, int id) {
+    note(line);
+    history.front().push_back({{"seat",seat},{"card",id}});
+}
+void Game::reportHit(int seat, int hp, const Hit &hit, int healing, string type, int collateral) {
+    // The survivor pointer now references post-hit HP. Use the saved value
+    // so a lethal hit stopped at 1 HP still shows the damage actually dealt.
+    int damage = hit.total(hp) + collateral;
+    note(p[seat].name + "  " + type + "   " + to_string(damage) + " 点");
+    auto detail = hit.breakdown(hp);
+    if (collateral) detail += "   附属伤害 +" + to_string(collateral);
+    if (healing) detail += "   同时治疗 +" + to_string(healing);
+    history.front().push_back({{"seat", seat}, {"before", hp}, {"after", p[seat].hp},
+                               {"absorbed", max(0, hit.amount + collateral - damage)}, {"detail", detail},
+                               {"kind", int(hit.kind)}, {"source", type}, {"damage", damage}});
 }
 void Game::draw(int i, int n) {
     auto &a = pile[i];
@@ -76,8 +97,11 @@ void Game::gain(int i, int n) {
 void Game::stage(Phase next, int who) {
     if (phase == Over)
         return;
-    if (next == After && (phase == Declare || phase == Roll || phase == Extra || phase == Attack))
+    if (next == After && (phase == Declare || phase == Roll || phase == Extra || phase == Attack)) {
         clearSeal(active);
+        int damage=clearVines();
+        if (damage) return independent(active,damage,[=]{stage(After,who);});
+    }
     if (next == After || next == Main)
         endBands();
     phase = next;
@@ -85,6 +109,14 @@ void Game::stage(Phase next, int who) {
     passes = 0;
 }
 void Game::nextTurn() {
+    int poison=countStatus(active,"delayedPoison");
+    if (poison) {
+        p[active].setStatus("delayedPoison",0);
+        note("回合结束 · 慢性中毒 "+to_string(poison*3)+" 点");
+        return independent(active,3*poison,[=]{nextTurn();});
+    }
+    hpByTurn.push_back({p[0].hp, p[1].hp});
+    if (flags[active]["shadowStart"]) removeOne(active,"shadow");
     active = 1 - active;
     turn++;
     faces.clear();
@@ -95,13 +127,20 @@ void Game::nextTurn() {
     revealedTo = -1;
     flags[0].clear();
     flags[1].clear();
+    if (countStatus(active,"shadow")) flags[active]["shadowStart"] = 1;
     maintain(active);
 }
 void Game::finalise() {
     if (phase == Over)
         return;
-    fireEvent(new GainCP(&p[active], 1));
     int a = active;
+    if (countStatus(a, "concussion")) {
+        p[a].lostStatus("concussion", 1);
+        note(p[a].name + "  脑震荡 · 跳过收入");
+        return;
+    }
+    const int before = p[a].cp;
+    fireEvent(new GainCP(&p[a], 1));
     if (countStatus(a, "foresight")) {
         vector<Option> opts = {{"正常抽牌", [=] { draw(a, 1); }},
                                {"花费 1 枚 · 抽二还一", [=] { foresight(a, 1); }}};
@@ -110,9 +149,16 @@ void Game::finalise() {
         ask(a, "收入 · 是否花费预感？", opts);
     } else
         draw(a, 1);
-    note(p[a].name + "收入  +1 CP");
+    note(p[a].name + (p[a].cp > before ? "收入  +1 CP" : "收入  CP 已满"));
 }
 bool Game::finished() {
+    for (int i:{0,1}) {
+        if (!p[i].hp && countStatus(i,"blessing")) {
+            p[i].lostStatus("blessing",1);
+            p[i].hp=1;
+            note(p[i].name+" 神圣祝福 · 生命恢复为 1");
+        }
+    }
     if (p[0].hp && p[1].hp)
         return false;
     result = p[0].hp == p[1].hp ? "双方平局" : p[p[0].hp ? 0 : 1].name + "获胜";
@@ -126,11 +172,15 @@ void Game::resolve() {
         int target = 1 - bursts.front();
         bursts.pop_front();
         int damage = burstTotal();
+        Hit burst{5, Kind::Undefendable, false};
+        burst.block(5 - burstDamage, "抵挡");
+        burst.halves = burstHalves;
+        int hp = p[target].hp;
         burstDamage = 5;
         burstHalves = 0;
         flags[target].erase("burstAgile");
         fireEvent(new DealDamage(nullptr, &p[target], damage, "不可防御"));
-        note(p[target].name + "受到爆发伤害 " + to_string(damage));
+        reportHit(target, hp, burst, 0, "爆发伤害");
         if (finished())
             return;
         if (damage && heroes[target] == Panther)
@@ -138,32 +188,65 @@ void Game::resolve() {
         stage(phase, phase == Defense ? 1 - active : active);
         return;
     }
+    int d = 1 - active;
+    if (flags[d]["wardStatus"]) {
+        flags[d]["wardStatus"] = 0;
+        preventStatus(d);
+        if (!pending.empty()) return;
+    }
+    syncParry();
+    syncRecoil();
+    syncVines();
+    clearVines();
+    if (exchange.incoming[d].shadowed) exchange.collateral[d] = 0;
+    auto original = exchange;
+    int hp[] = {p[0].hp, p[1].hp};
     for (auto &h : exchange.incoming)
         h.settle();
     exchange.apply(p);
-    note("房主损失 " + to_string(exchange.incoming[0].amount) + "   挑战者损失 " +
-         to_string(exchange.incoming[1].amount));
+    for (int i : {active, 1 - active}) {
+        const auto &hit = original.incoming[i];
+        if (hit.amount || hit.base > 0 || original.healing[i])
+            reportHit(i, hp[i], hit, original.healing[i], hit.attack ? kindName[int(hit.kind)] + "伤害" : "反击伤害", original.collateral[i]);
+    }
     if (finished())
         return;
     for (int i : {active, 1 - active}) {
         auto hit = exchange.incoming[i];
-        if (heroes[i] == Panther && hit.amount && hit.kind != Kind::Ultimate)
+        if (heroes[i] == Panther && hit.amount && hit.kind != Kind::Ultimate && !stunned(i))
             gain(i, 1);
     }
+    int dealt = exchange.incoming[d].amount;
     exchange = {};
+    if (heroes[active] == Barbarian && dealt >= 8 && flags[d]["defended"] && canPlay(active) &&
+        count(pile[active].hand.begin(), pile[active].hand.end(), 32)) {
+        int a = active;
+        Option use{"头晕目眩 · 施加脑震荡", [=] {
+            payProtection(a, 32);
+            add(d, "concussion");
+            finishAttack();
+        }};
+        use.showCard(32, "施加脑震荡");
+        ask(a, "头晕目眩 · 已造成 " + to_string(dealt) + " 点伤害", {use, {"保留手牌", [=] { finishAttack(); }}});
+        return;
+    }
+    finishAttack();
+}
+void Game::finishAttack() {
     endBands();
     ultimate = false;
-    if (flags[active]["comboNow"]) {
+    int d = 1 - active;
+    if (stunned(d)) {
+        p[d].lostStatus("stun", 1);
+        note("眩晕解除 · 追加进攻投掷");
+        enterRoll();
+    } else if (flags[active]["comboNow"]) {
         flags[active]["comboNow"] = 0;
         enterRoll();
     } else
         stage(After, active);
 }
 void Game::advance() {
-    if (rollingCard && bursts.empty()) {
-        finishCardRoll();
-        return;
-    }
     if (!bursts.empty()) {
         resolve();
         return;
@@ -174,6 +257,7 @@ void Game::advance() {
         enterRoll();
         break;
     case Roll:
+        endRollPenalties();
         endBands();
         clearSeal(active);
         stage(After, active);
@@ -183,29 +267,14 @@ void Game::advance() {
             skill.clear();
             stage(Roll, active);
         } else {
-            activated = true;
-            selectskill();
+            checkBlind();
         }
         break;
-    case Extra: {
-        int bonus = 0;
-        bool vibranium = false, panther = false;
-        for (int f : faces) {
-            bonus += f <= 3;
-            vibranium |= f == 4 || f == 5;
-            panther |= f == 6;
-        }
-        if (vibranium)
-            gain(active, 2);
-        if (panther)
-            draw(active, 1);
-        startAttack(6 + bonus);
-        break;
-    }
     case Attack:
         clearSeal(active);
-        beginBands(d);
-        if (exchange.incoming[d].canDefend())
+        if (stunned(d) || shadowsProtect(d))
+            stage(Final, active);
+        else if (exchange.incoming[d].canDefend())
             beginDefense(d);
         else if (!ultimate && exchange.incoming[d].attack && exchange.incoming[d].amount > 0 &&
                  countStatus(d, "stealth")) {
@@ -254,46 +323,52 @@ vector<Move> Game::moves() {
         out.push_back({-5, "停骰", spinning});
         return out;
     }
-    if (!pending.empty()) {
+    if (!rollDone && !pending.empty()) {
         int k = 0;
         for (auto &o : pending.front().options)
             out.push_back({-7, o.first, k++});
         return out;
     }
+    if (stunned(actor)) return {{0, "眩晕 · 跳过响应"}};
     if (inReply())
         return interrupts();
     if (extraCard) {
-        cardMoves(out, extraCard);
+        if (heroes[actor]==ShadowThief && extraCard==31) {
+            cardMoves(out,11);
+            for (auto &m:out) m.group=extraCard;
+        } else cardMoves(out, extraCard);
         if (extraCard == 12)
             out.push_back({-4, "结束重投"});
         return out;
     }
+    if (rollDone)
+        return effectMoves();
     if (canPlay(actor))
         for (int id : pile[actor].hand)
             cardOptions(id, out);
     actions.clear();
-    if (rollingCard && bursts.empty())
-        witchActions(actor);
-    if (!rollingCard && phase != Discard && bursts.empty()) {
+    if (phase != Discard && bursts.empty()) {
         if (!ultimate)
             specialActions(actor);
         else if (actor == active && (phase == Attack || phase == Final)) {
             // 已激活的终极只能由进攻方加强，不接受对手响应。
+            seasonActions(actor);
             captainActions(actor);
             witchActions(actor);
         }
     }
     if (!bursts.empty() && actor != bursts.front() && burstTotal() && countStatus(actor, "agile")) {
         int a = actor;
-        offer("敏捷 · 掷 1–3 防止一半爆发伤害", [=] {
+        offerCost("agile", 1, "敏捷 · 掷 1–3 防止一半爆发伤害", [=] {
             p[a].lostStatus("agile", 1);
-            rollFor(a, 1, [=](Cards v) {
+            rollFor(a, 1, "敏捷", [=](Cards v) {
                 flags[a]["burstAgile"] = v[0];
                 if (v[0] <= 3)
                     ++burstHalves;
             });
         });
     }
+    if (!bursts.empty() && !ultimate) seasonActions(actor);
     int ai = 0;
     for (auto &action : actions)
         out.push_back({-6, action.first, ai++});
@@ -301,7 +376,7 @@ vector<Move> Game::moves() {
         if (actor != bursts.front() && p[actor].hasStatus(suit) && burstTotal())
             out.push_back({-3, "战甲抵挡 3 点"});
     } else {
-        if (!rollingCard && phase == Roll && actor == active && !passes) {
+        if (phase == Roll && actor == active && !passes) {
             if (rolls > 0)
                 out.push_back({-1, faces.empty() ? "投掷五骰" : "重投未锁定骰子"});
             if (!faces.empty()) {
@@ -321,9 +396,10 @@ vector<Move> Game::moves() {
         }
         if (phase == Defense && actor == roller && defRolls && !passes)
             out.push_back({-1, faces.empty() ? "投掷防御骰" : "重投防御骰"});
+        if (int limit = defenseRerollLimit()) rerollChoices(out, limit);
         if (phase == Defense && faces.empty())
             return out;
-        if (!rollingCard && phase == Final && p[actor].hasStatus(suit) &&
+        if (phase == Final && p[actor].hasStatus(suit) &&
             exchange.incoming[actor].preventable())
             out.push_back({-3, "战甲抵挡 3 点"});
         if (phase == Discard && pile[active].hand.size() > 6)
@@ -332,15 +408,13 @@ vector<Move> Game::moves() {
     if (phase == Roll && !passes && faces.empty() && bursts.empty())
         return out;
     string label = "结束响应";
-    if (!passes && bursts.empty() && !rollingCard) {
+    if (!passes && bursts.empty()) {
         const string labels[] = {"进入投掷", "放弃进攻", "确认技能", "确认骰面", "继续结算",
                                  "确认防御", "确认伤害", "结束回合", "结束回合"};
         label = labels[phase];
     }
-    if (rollingCard && !passes)
-        label = "确认卡牌骰";
     if (phase == Declare && changed && bursts.empty())
-        label = "重新选择技能";
+        label = !passes ? "确认改骰" : actor == active ? "重新选择技能" : "结束响应";
     out.push_back({0, label});
     return out;
 }
@@ -354,12 +428,12 @@ bool Game::act(int who, int index, int mask) {
             return false;
         activated = false;
         stopped = spinning;
-        played = 0;
+        played = sold = 0;
         declared.clear();
         int count = 0;
         for (int bits = stopped; bits; bits &= bits - 1)
             ++count;
-        RollEvent event(&p[roller], count);
+        RollEvent event(&p[roller], count, rng);
         fireEvent(&event, false);
         int n = 0;
         for (int k = 0; k < int(faces.size()); k++)
@@ -371,8 +445,10 @@ bool Game::act(int who, int index, int mask) {
             line += to_string(f) + " ";
         note(line);
         actor = resumeActor;
-        if (rollDone)
-            completeRoll();
+        if (rollDone) {
+            actor = roller;
+            passes = 0;
+        }
         resume();
         return true;
     }
@@ -390,11 +466,27 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
     if (index < 0 || index >= int(options.size()))
         return false;
     auto m = options[index];
+    // Reject a stale hold mask before clearing public animation or announcement state.
+    int size = 0;
+    if (m.group == -1) {
+        size = rollDone ? int(faces.size()) : phase == Roll ? hero.b.dicenum : defenseCount(roller);
+        if (m.y>0) mask=((1<<size)-1)^m.x;
+        if (rollDone && singleReroll) mask = ((1 << size) - 1) ^ (1 << m.x);
+        if (mask < 0 || mask >= (1 << size) - 1 || mask >= (1 << int(faces.size())))
+            return false;
+    }
     effectDice.clear();
     illusionResult = illusionIndex = -1;
     activated = false;
-    spinning = played = held = 0;
+    spinning = played = sold = held = 0;
     declared.clear();
+    if (m.group == 0 && rollDone) {
+        if (++passes >= 2 || ultimate || stunned(1 - actor))
+            completeRoll();
+        else
+            actor = 1 - actor;
+        return true;
+    }
     if (m.group == 0 && inReply()) {
         finishReply();
         return true;
@@ -414,7 +506,10 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
     }
     if (m.group == -6) {
         auto cb = actions.at(m.x).second;
+        // Save the owner of the interrupted phase before an effect die or an
+        // illusion choice records its return seat. The spender is captured in cb.
         passes = 0;
+        actor = phaseOwner();
         cb();
         return true;
     }
@@ -423,7 +518,7 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
             advance();
             return true;
         }
-        if (++passes >= 2 || ultimate) {
+        if (++passes >= 2 || ultimate || stunned(1 - actor)) {
             passes = 0;
             advance();
         } else
@@ -431,12 +526,15 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
         return true;
     }
     if (m.group == -1) {
-        int size = phase == Roll ? hero.b.dicenum : defenseCount(roller);
-        if (mask < 0 || mask >= (1 << size) - 1 || mask >= (1 << int(faces.size())))
-            return false;
-        if (phase == Roll)
+        if (rollDone) {
+            if (rerollChi) spendChi(actor,1);
+            effectReroll = singleReroll = rerollChi = false;
+            limitedReroll=0;
+        } else if (m.y>0) flags[roller]["ninjaRetry"]=1;
+        else if (phase == Roll) {
             --rolls;
-        else
+            ++flags[active]["attempts"];
+        } else
             --defRolls;
         spinning = ((1 << size) - 1) & ~mask;
         held = mask;
@@ -451,45 +549,55 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
         changed = false;
         declared = announcedSkill = m.text;
         note(p[active].name + "宣告 " + m.text);
+        history.front().push_back({{"seat",active},{"skill",skill},{"up",visibleUpgrades(active)},
+                                   {"title",m.text}});
         stage(Declare, 1 - active);
         return true;
     }
     if (m.group == -3) {
         fireEvent(new LoseStatus(&p[actor], suit, 1));
         if (bursts.empty())
-            exchange.incoming[actor].blocked += 3;
+            exchange.incoming[actor].block(3, "振金战甲");
         else
             burstDamage = max(0, burstDamage - 3);
         note(p[actor].name + "消耗振金战甲");
     } else if (m.group == -4)
         extraCard = 0;
-    else
+    else {
+        // A card breaks the pass chain even when it first rolls an effect die.
+        passes = 0;
         play(m);
+    }
     if (!extraCard) {
         passes = 0;
-        if (!bursts.empty())
-            actor = bursts.front();
-        else
-            actor = phase == Defense ? roller : active;
+        actor = phaseOwner();
     }
     return true;
 }
+
+#include "card_block.inc"
+#include "forecast.inc"
 
 json Game::view(int who) {
     json j = {{"effectDice", effectDice},
               {"effectRoller", effectRoller},
               {"effectRolling", bool(rollDone)},
+              {"effectName", effectName},
+              {"effectReroll", effectReroll && (!rerollChi || countStatus(roller,"chi"))},
+              {"rerollChi", rerollChi && countStatus(roller,"chi")>0},
+              {"singleReroll", singleReroll},
+              {"defenseRerollLimit", defenseRerollLimit()},
               {"upkeep", maintaining},
               {"reply", inReply() ? replies.back().name : std::string()},
-              {"foreign", !rollDone && !rollingCard && !spinning && roller == active &&
+              {"foreign", !rollDone && !spinning && roller == active &&
                                   (phase == Roll || phase == Declare)
                               ? foreignDie
-                              : (spinning && !rollDone && !rollingCard && phase == Roll ? foreignDie : -1)},
+                              : (spinning && !rollDone && phase == Roll ? foreignDie : -1)},
               {"illusion", illusionResult},
               {"position", illusionIndex},
               {"heroes", heroes},
               {"by", lastPlayer},
-              {"question", pending.empty() ? std::string() : pending.front().title},
+              {"question", rollDone || pending.empty() ? std::string() : pending.front().title},
               {"me", who},
               {"actor", actor},
               {"active", active},
@@ -505,8 +613,16 @@ json Game::view(int who) {
               {"announcement", announcedSkill},
               {"changed", changed},
               {"passes", passes},
-              {"rolls", phase == Defense ? defRolls : rolls},
+              {"rolls", rollDone ? int(effectReroll && (!rerollChi || countStatus(roller,"chi"))) : phase == Defense ? defRolls : rolls},
               {"log", log},
+              {"history", history},
+              {"eventNumber", eventNumber},
+              {"hammerMoves", hammerMoves},
+              {"detonations", detonations},
+              {"spellCount", spellCount},
+              {"lastSpell", lastSpell},
+              {"sold", sold},
+              {"ultimate", ultimate},
               {"result", result},
               {"hand", pile[who].hand},
               {"rolling", rollingCard},
@@ -515,17 +631,30 @@ json Game::view(int who) {
               {"burst", !bursts.empty()},
               {"roller", roller},
               {"moves", json::array()}};
+    if (phase == Over) {
+        j["hpByTurn"] = hpByTurn;
+        j["hpByTurn"].push_back({p[0].hp, p[1].hp});
+    }
     for (int i = 0; i < 2; i++) {
         auto &b = p[i];
         auto &c = pile[i];
         auto hit = exchange.incoming[i];
-        int amount = bursts.empty() ? hit.total() : (i == bursts.front() ? 0 : burstTotal());
+        int amount = bursts.empty() ? hit.total() + exchange.collateral[i] : (i == bursts.front() ? 0 : burstTotal());
+        if (bursts.empty() && shadowsProtect(i)) amount=0;
         json tray = json::array();
         std::map<std::string, int> ordered(b.statuses.begin(), b.statuses.end());
-        for (const auto &[id, count] : ordered)
-            if (count > 0)
+        for (const auto &[id, count] : ordered) {
+            if (count <= 0)
+                continue;
+            if (id == "hammer") {
+                for (int owner : {0, 1})
+                    if (heroes[owner] == Thor && (away[owner] ? 1 - owner : owner) == i)
+                        tray.push_back({{"id", id}, {"owner", owner}, {"count", 1}, {"max", 1}});
+            } else
                 tray.push_back(
                     {{"id", id}, {"count", count}, {"max", b.limits.count(id) ? b.limits.at(id) : 0}});
+            if (id=="chi") tray.back()["ready"]=attackChi(i);
+        }
         j["players"].push_back({{"name", b.name},
                                 {"book", book[i]},
                                 {"bound", bound[i]},
@@ -539,7 +668,7 @@ json Game::view(int who) {
                                 {"cards", c.hand.size()},
                                 {"deck", c.deck.size()},
                                 {"used", c.discarded},
-                                {"up", c.upgrades},
+                                {"up", visibleUpgrades(i)},
                                 {"hit", amount},
                                 {"kind", !bursts.empty()                  ? "爆发"
                                          : hit.kind == Kind::Ultimate     ? "终极"
@@ -548,11 +677,34 @@ json Game::view(int who) {
                                          : hit.attack                     ? "攻击"
                                                                           : "反击"}});
     }
+    // Hover previews use the already played card, even after a second player
+    // has played a die modifier. Never look in a private hand for the source.
+    if (rollingCard)
+        j["effectCard"] = {{"seat", roller}, {"card", rollingCard}};
+    if (rollDone)
+        for (int seat : {0, 1})
+            for (int id : resolvingCards[seat])
+                if (cardInfo(heroes[seat], id).name == effectName)
+                    j["effectCard"] = {{"seat", seat}, {"card", id}};
+    // The name of the pending card is already public. Never enumerate the other hand.
+    if (inReply() && replies.back().intent.group > 0)
+        j["replyCard"] = {{"seat",replies.back().owner},{"card",replies.back().intent.group}};
     if (revealedTo == who)
         j["intel"] = revealedHand;
+    if (!rollDone && !pending.empty()) {
+        const auto &d = pending.front();
+        if (d.shownBy >= 0) {
+            j["reveal"] = {{"seat", d.shownBy}, {"title", d.title}};
+            if (actor == who && d.who == who) j["reveal"]["shown"] = d.previewCards;
+        } else if (actor == who && d.who == who && !d.previewCards.empty())
+            j["choiceCards"] = d.previewCards;
+    }
     if (actor == who) {
         vector<Strings> ready;
+        set<int> usable;
         for (auto &m : moves()) {
+            if (m.group > 0 && m.x != -1)
+                usable.insert(m.group);
             json option = {m.group, m.text, m.x, m.y};
             if (m.group == -2) {
                 if (ready.empty())
@@ -560,8 +712,47 @@ json Game::view(int who) {
                 option.push_back(ready.at(m.x)[0]);
                 option.push_back(stoi(ready.at(m.x)[1]));
             }
+            // Only attach previews to choices already visible to this player.
+            if (m.group == -7 || m.group == -6) {
+                const auto &choice = m.group == -7 ? pending.front().options.at(m.x) : actions.at(m.x);
+                if (choice.diceMask && m.group == -6) {
+                    option.push_back({{"diceMask", choice.diceMask}, {"targetFace", choice.targetFace},
+                                      {"status", choice.spend}});
+                    if (choice.previewSeat >= 0) {
+                        option[4]["seat"] = choice.previewSeat;
+                        option[4]["skill"] = choice.skill;
+                    }
+                } else if (choice.diceMask) {
+                    int value = 0;
+                    for (int k = 0; k < int(effectDice.size()); ++k)
+                        if (choice.diceMask & (1 << k)) value += effectDice[k];
+                    option.push_back({{"diceMask", choice.diceMask}, {"value", value}});
+                } else if (choice.previewSeat >= 0)
+                    option.push_back({{"seat", choice.previewSeat}, {"skill", choice.skill}});
+                else if (choice.cardFace || choice.card) {
+                    int id = choice.cardFace ? choice.cardFace : choice.card;
+                    option.push_back({{"seat", who}, {"card", id}, {"cardAction", choice.cardAction}});
+                }
+            } else if ((m.group == 4 || m.group == 7) && m.x >= 0 && m.y >= 1000 && m.y < 2000) {
+                const auto &list = seals[m.x];
+                if (m.y - 1000 < int(list.size()))
+                    option.push_back({{"seat", m.x}, {"skill", next(list.begin(), m.y - 1000)->first}});
+            }
+            if ((m.group == 1 || m.group == 4 || m.group == 7) && m.x >= 0) {
+                if (option.size() == 4) option.push_back(json::object());
+                option[4]["targetStatus"] = statusTarget(m.y);
+            }
+            auto preview = forecast(m);
+            if (!preview.empty()) {
+                if (option.size() == 4) option.push_back(json::object());
+                option[4]["forecast"] = preview;
+            }
             j["moves"].push_back(option);
         }
+        if (phase != Over)
+            for (int id : pile[who].hand)
+                if (!usable.count(id))
+                    j["cardBlocks"][to_string(id)] = cardBlock(id);
     }
     return j;
 }

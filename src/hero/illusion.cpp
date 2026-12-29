@@ -61,7 +61,7 @@ void Game::seal(int a, int n) {
                             add(i, "seal");
                             note("封印 " + label);
                             seal(a, n - 1);
-                        }});
+                        }, i, key});
     ask(a, "封印 · 选择敌方进攻能力", opts);
 }
 void Game::illusion(int a) {
@@ -82,17 +82,16 @@ void Game::illusion(int a) {
                                   illusionResult = order[k];
                                   illusionIndex = k;
                                   if (illusionResult == 0)
-                                      hit.halves++;
+                                      hit.halve("幻象");
                                   if (illusionResult == 1)
                                       trick(1 - a, 1, a);
                                   if (illusionResult == 2) {
-                                      hit.all = true;
+                                      hit.cancel("幻象");
                                       flags[a]["illusionDone"] = 1;
                                   }
-                                  note("幻象揭晓 · " + string(illusionResult == 0   ? "防止一半"
-                                                              : illusionResult == 1 ? "攻击者获得诡计多端"
-                                                                                    : "防止全部"));
-                                  ask(1 - a, "幻象揭晓", {{"继续结算", [] {}}});
+                                  string result = illusionResult == 0 ? "防止一半" :
+                                                  illusionResult == 1 ? "攻击者获得诡计多端" : "防止全部";
+                                  ask(1 - a, "幻象揭晓", {{"确定", [=] { note("幻象揭晓 · " + result); }}});
                               };
                               vector<Option> picks;
                               for (int k = 0; k < 3; k++)
@@ -164,7 +163,7 @@ void Game::trickRoll(int i, int change) {
                             if (it != queue.end())
                                 queue.erase(it);
                             p[i].lostStatus("trick", 1);
-                            rollFor(i, 1, [=](Cards v) {
+                            rollFor(i, 1, "诡计多端", [=](Cards v) {
                                 if (v[0] == 1 || v[0] == 6) {
                                     if (v[0] == 1)
                                         p[i].cp = max(0, p[i].cp - 1);

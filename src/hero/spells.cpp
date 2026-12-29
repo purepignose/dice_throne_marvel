@@ -17,18 +17,20 @@ void Game::foresight(int i, int n) {
     vector<Option> opts;
     for (int k = start; k < int(pile[i].hand.size()); k++) {
         int id = pile[i].hand[k];
-        for (bool top : {true, false})
+        for (bool top : {true, false}) {
             opts.push_back({cardInfo(heroes[i], id).name + (top ? " · 放顶" : " · 放底"), [=] {
                                 auto &b = pile[i];
                                 b.hand.erase(b.hand.begin() + k);
                                 b.deck.insert(top ? b.deck.end() : b.deck.begin(), id);
                             }});
+            opts.back().showCard(id, top ? "放回牌顶" : "放回牌底");
+        }
     }
     ask(i, "预感 · 归还一张新抽到的牌", opts);
 }
 void Game::prepare(int a, int id, Task done) {
     book[a].push_back(id);
-    note("准备 " + cardInfo(Doctor, id).name);
+    noteCard("准备 " + cardInfo(Doctor, id).name, a, id);
     switch (id) {
     case 19:
         independent(1 - a, 1, done);
@@ -57,7 +59,7 @@ void Game::prepare(int a, int id, Task done) {
                                             seals[i].erase(slot);
                                             p[i].lostStatus("seal", 1);
                                             done();
-                                        }});
+                                        }, i, ability});
                     continue;
                 }
                 if (key == "trick" && !trickOwners[i].empty()) {
@@ -136,6 +138,7 @@ void Game::chooseSpell(int a, int zone, int left, Cards exclude, Task done, bool
                             } else
                                 cast(a, id, zone == 1, next);
                         }});
+        opts.back().showCard(id, zone == 2 ? "准备法术" : "施放法术");
     }
     if (opts.empty()) {
         done();
@@ -161,7 +164,9 @@ void Game::cast(int a, int id, bool discarded, Task done) {
     }
     if (!discarded || id == 19)
         pool.erase(it);
-    note("施放 " + cardInfo(Doctor, id).name);
+    ++spellCount[a];
+    lastSpell[a] = id;
+    noteCard("施放 " + cardInfo(Doctor, id).name, a, id);
     auto finish = [=] {
         if (id == 19)
             pile[a].hand.push_back(id);
@@ -173,7 +178,7 @@ void Game::cast(int a, int id, bool discarded, Task done) {
     auto &hit = exchange.incoming[1 - a];
     switch (id) {
     case 19:
-        hit.modify(1);
+        hit.modify(1, cardInfo(Doctor, id).name);
         break;
     case 20:
         chooseSpell(a, 1, 2, {}, finish);
@@ -198,10 +203,10 @@ void Game::cast(int a, int id, bool discarded, Task done) {
             hit.kind = Kind::Undefendable;
         break;
     case 26:
-        hit.modify(3);
+        hit.modify(3, cardInfo(Doctor, id).name);
         break;
     case 27:
-        hit.modify(min(4, int(pile[a].hand.size())));
+        hit.modify(min(4, int(pile[a].hand.size())), cardInfo(Doctor, id).name);
         break;
     }
     finish();
@@ -217,6 +222,7 @@ void Game::eye(int a, Cards top, int left) {
             rest.erase(rest.begin() + k);
             opts.push_back({"准备 " + cardInfo(Doctor, id).name,
                             [=] { prepare(a, id, [=] { eye(a, rest, left - 1); }); }});
+            opts.back().showCard(id, "准备法术");
         }
     auto finish = [=] {
         orderDeck(a, top, [=] {

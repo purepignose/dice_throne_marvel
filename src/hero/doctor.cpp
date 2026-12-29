@@ -19,7 +19,7 @@ const bool initDoctor = [] {
                     {"预兆", "星际侵入", "宇宙感知", "秘术雷击", "束缚术", "瓦图姆魔杖", "维山帝之书",
                      "悬浮斗篷", "全知之眼"},
                     2};
-    tokens["bands"] = {"深红系带", "从下一投掷阶段起至防御投掷完全结束不能出牌，仍可使用能力和状态。", Doctor,
+    tokens["bands"] = {"深红系带", "持有者下次进攻投掷开始后不能出牌，仍可用能力和状态。该次投掷阶段结束时移除。", Doctor,
                        1, 13};
     tokens["foresight"] = {"预感", "收入时花费 1 或 3 预感抽取更多牌，将其中一张放在牌顶或牌底。", Doctor, 3,
                            21};
@@ -29,13 +29,24 @@ const bool initDoctor = [] {
 } // namespace
 void Game::doctorActions(int a) {
     if (active == a && (phase == Roll || phase == Declare) && countStatus(a, "again") && bursts.empty())
-        offer("即视感 · 重新开始进攻投掷", [=] {
+        offerCost("again", 1, "即视感 · 重新开始进攻投掷", [=] {
             p[a].lostStatus("again", 1);
             clearSeal(a);
             changed = false;
             announcedSkill.clear();
             sub = 0;
             enterRoll();
+            // 重开会撤掉原骰池。保留其他瞬时行动，等优先响应完成后按新局面复核。
+            if (inReply()) {
+                auto &r = replies.back();
+                if (editsDie(heroes[r.owner], r.intent.group)) {
+                    note(r.name + " · 进攻已重开，原改骰取消，保留手牌");
+                    replies.pop_back();
+                } else {
+                    r.phase = phase;
+                    r.savedPasses = 0;
+                }
+            }
         });
 }
 void Game::doctorMoves(vector<Strings> &out) {
@@ -135,7 +146,7 @@ void Game::doctorDefense(int d) {
     if (b)
         add(d, "foresight");
     if (c)
-        exchange.incoming[d].blocked += 2;
+        exchange.incoming[d].block(2, "防御骰");
     counter(d, r + 3 * s);
 }
 void Game::doctorCard(int a, int id, bool options, vector<Move> &out, Move) {
@@ -164,7 +175,7 @@ void Game::doctorCard(int a, int id, bool options, vector<Move> &out, Move) {
     if (id == 32)
         targetHero(a, "时间循环 · 选择获得即视感的英雄", [=](int i) { add(i, "again"); });
     if (id == 33)
-        rollFor(a, 1, [=](Cards v) {
+        rollFor(a, 1, cardInfo(heroes[a], id).name, [=](Cards v) {
             if (v[0] == 6) {
                 add(a, "again");
                 add(a, "foresight", 2);
@@ -172,7 +183,7 @@ void Game::doctorCard(int a, int id, bool options, vector<Move> &out, Move) {
                 draw(a, 1);
         });
     if (id == 29 || id == 30)
-        rollFor(a, 2, [=](Cards v) {
+        rollFor(a, 2, cardInfo(heroes[a], id).name, [=](Cards v) {
             bool r = false, b = false, c = false, s = false;
             for (int f : v) {
                 r |= f <= 2;
@@ -181,7 +192,7 @@ void Game::doctorCard(int a, int id, bool options, vector<Move> &out, Move) {
                 s |= f == 6;
             }
             if (id == 29) {
-                exchange.incoming[1 - a].modify(r + 2 * c);
+                exchange.incoming[1 - a].modify(r + 2 * c, cardInfo(heroes[a], id).name);
                 auto finish = [=] {
                     if (s)
                         add(1 - a, "bands");
@@ -191,7 +202,7 @@ void Game::doctorCard(int a, int id, bool options, vector<Move> &out, Move) {
                 else
                     finish();
             } else {
-                exchange.incoming[a].blocked += r + 2 * b + 3 * c;
+                exchange.incoming[a].block(r + 2 * b + 3 * c, cardInfo(heroes[a], id).name);
                 if (s)
                     add(a, "foresight");
             }

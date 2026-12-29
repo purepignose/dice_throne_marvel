@@ -21,7 +21,7 @@ const bool initWitch = [] {
                    5};
     tokens["twist"] = {"扭曲现实", "下次进攻投掷开始时移除，换用一颗女巫骰。点数照常，只有女巫能使用其符号。",
                        Witch, 1, 24};
-    tokens["prob"] = {"操控概率", "将一颗己方偶数骰调整 1 点，不能从 6 改到 1。", Witch, 2, 22};
+    tokens["prob"] = {"操控概率", "花费 1 枚，将自己的 2 或 4 增减 1 点，6 只能改为 5。", Witch, 2, 22};
     tokens["magic"] = {"终极魔法", "主要阶段选择场上英雄的正面状态或施加扭曲现实，每回合限一次。", Witch, 1,
                        8};
     tokens["blast"] = {"爆裂", "攻击时按持有的正负面状态数量加伤，单次最多 3，每回合最多两次。", Witch, 3,
@@ -29,45 +29,60 @@ const bool initWitch = [] {
     return true;
 }();
 bool positive(string id) {
-    return id == "agile" || id == "bolt" || id == "break" || id == "light" || id == "flare" || id == "prob" ||
+    return id == "well" || id == "smoke" || id == "ninjutsu" || id == "chi" || id == "purify" || id == "guard" || id == "parry" || id == "critical" || id == "accuracy" ||
+           id == "shadow" || id == "sneak" || id == "fire" || id == "evade" || id == "agile" || id == "bolt" || id == "break" || id == "light" || id == "flare" || id == "prob" ||
            id == "magic" || id == "blast" || id == "foresight" || id == "again" || id == "trick" ||
            id == energy;
 }
 bool negative(string id) {
-    return id == "twist" || id == "web" || id == "bomb1" || id == "bomb2" || id == "bands";
+    return id == "vines" || id == "delayedPoison" || id == "poison" || id == "burn" || id == "knockdown" || id == "blind" || id == "entangle" || id == "target" || id == "concussion" || id == "stun" || id == "twist" || id == "web" || id == "bomb1" || id == "bomb2" || id == "bands";
 }
 } // namespace
 void Game::witchActions(int a) {
-    if (a == roller && countStatus(a, "prob") &&
-        (rollingCard || phase == Roll || phase == Declare || phase == Defense || phase == Extra)) {
-        bool any =
-            !rollingCard && phase == Defense && heroes[a] == Witch && up(a, 7) && !flags[a]["witchDef"];
-        for (int k = 0; k < int(faces.size()); k++)
-            for (int n = 1; n <= 6; n++) {
-                bool normal = faces[k] % 2 == 0 && abs(n - faces[k]) == 1;
-                if (!normal && (!any || n == faces[k]))
-                    continue;
-                offer("操控概率 · 骰 " + to_string(k + 1) + " 改为 " + to_string(n), [=] {
-                    if (!normal)
-                        flags[a]["witchDef"] = 1;
-                    p[a].lostStatus("prob", 1);
-                    edit(0, k, n);
-                });
+    if (a == roller && countStatus(a, "prob") && diceOpen()) {
+        // 双重麻烦 II 花费相同的标记，但有独立的目标和次数。
+        // 例如 4 → 5 两种来源都可以选，只有选择升级技能才会用掉它的机会。
+        auto offerEdit = [&](int k, int n, bool defense) {
+            string source = defense ? cardInfo(Witch, 26).name : tokens.at("prob").name;
+            auto &opt = offerCost("prob", 1, source + " · 骰 " + to_string(k + 1) + " 改为 " + to_string(n), [=] {
+                if (defense) flags[a]["witchDef"] = 1;
+                p[a].lostStatus("prob", 1);
+                edit(0, k, n, p[a].name + "  " + source);
+                if (defense)
+                    history.front().push_back({{"seat", a}, {"skill", "slot7"}, {"up", visibleUpgrades(a)},
+                                               {"title", source}});
+            });
+            opt.diceMask = 1 << k;
+            opt.targetFace = n;
+            if (defense) {
+                opt.previewSeat = a;
+                opt.skill = "slot7";
             }
+        };
+        for (int k = 0; k < int(faces.size()); ++k) {
+            int face = faces[k];
+            if (face != 2 && face != 4 && face != 6) continue;
+            offerEdit(k, face - 1, false);
+            if (face < 6) offerEdit(k, face + 1, false);
+        }
+        if (!rollDone && phase == Defense && heroes[a] == Witch && up(a, 7) && !flags[a]["witchDef"])
+            for (int k = 0; k < int(faces.size()); ++k)
+                for (int n = 1; n <= 6; ++n)
+                    if (n != faces[k]) offerEdit(k, n, true);
     }
-    if (active != a || !bursts.empty() || rollingCard)
+    if (rollDone || active != a || !bursts.empty())
         return;
     if (countStatus(a, "magic") && (phase == Main || phase == After) && !flags[a]["magic"]) {
         auto pay = [=] {
             flags[a]["magic"] = 1;
             p[a].lostStatus("magic", 1);
         };
-        offer("终极魔法 · 施加扭曲现实", [=] {
+        offerCost("magic", 1, "终极魔法 · 施加扭曲现实", [=] {
             pay();
             add(1 - a, "twist");
         });
         auto choose = [=](string key, string name) {
-            offer("终极魔法 · 获得" + name, [=] {
+            offerCost("magic", 1, "终极魔法 · 获得" + name, [=] {
                 pay();
                 int d = 1 - a;
                 auto grant = [=] {
@@ -81,18 +96,21 @@ void Game::witchActions(int a) {
                     return;
                 }
                 vector<Option> opts = {{"允许获得", grant}};
-                for (int c : pile[d].hand)
+                for (int c : pile[d].hand) {
                     opts.push_back({"弃置 " + cardInfo(heroes[d], c).name, [=] {
                                         auto &b = pile[d];
                                         b.hand.erase(find(b.hand.begin(), b.hand.end(), c));
                                         b.discarded.push_back(c);
                                     }});
+                    opts.back().showCard(c, "弃牌阻止");
+                }
                 ask(d, "阻止对方获得" + name + "？", opts);
             });
         };
         // 从本局两张英雄提示卡中选取，无需该英雄已持有此标记。
         for (auto &[id, t] : tokens)
-            if ((heroes[0] == t.hero || heroes[1] == t.hero) && positive(id))
+            if ((heroes[0] == t.hero || heroes[1] == t.hero ||
+                 (id=="evade" && (heroes[0]==Monk || heroes[1]==Monk))) && positive(id))
                 choose(id, t.name);
         if (heroes[0] == Panther || heroes[1] == Panther)
             choose(energy, "动能");
@@ -107,10 +125,10 @@ void Game::witchActions(int a) {
             if (positive(key) || negative(key) || key == "seal")
                 n += num;
         n = min(3, n);
-        offer("爆裂 · 攻击 +" + to_string(n), [=] {
+        offerCost("blast", 1, "爆裂 · 攻击 +" + to_string(n), [=] {
             p[a].lostStatus("blast", 1);
             flags[a]["blast"]++;
-            exchange.incoming[1 - a].modify(n);
+            exchange.incoming[1 - a].modify(n, "爆裂");
         });
     }
 }
@@ -269,8 +287,7 @@ void Game::witchCard(int a, int id, bool options, vector<Move> &out, Move m) {
         if (id == 29 && phase == Final && active != a && exchange.incoming[a].attack &&
             exchange.incoming[a].preventable())
             out.push_back({id, "打出"});
-        if (id >= 30 && id <= 32 &&
-            (rollingCard == 30 || phase == Roll || phase == Declare || phase == Defense || phase == Extra)) {
+        if (id >= 30 && id <= 32 && rollPhase() && diceOpen()) {
             if ((id == 30 && roller != a) || (id == 31 && roller == a) || countStatus(a, "prob") < id - 30)
                 return;
             for (int i = 0; i < int(faces.size()); i++)
@@ -286,12 +303,12 @@ void Game::witchCard(int a, int id, bool options, vector<Move> &out, Move m) {
         p[a].lostStatus("prob", id - 30);
         edit(id, m.x, m.y);
     } else
-        rollFor(a, id == 29 ? 5 : 1, [=](Cards d) {
+        rollFor(a, id == 29 ? 5 : 1, cardInfo(heroes[a], id).name, [=](Cards d) {
             if (id == 27)
                 add(a, "blast", 1 + d[0] % 2);
             if (id == 29) {
-                for (int f : d)
-                    exchange.incoming[a].blocked += f <= 3;
+                int prevented = count_if(d.begin(), d.end(), [](int f){ return f <= 3; });
+                exchange.incoming[a].block(prevented, cardInfo(heroes[a], id).name);
                 if (count(d.begin(), d.end(), 6) >= 2)
                     add(1 - a, "twist");
             }
