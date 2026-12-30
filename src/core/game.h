@@ -283,7 +283,7 @@ struct Game {
     void ninjaDefense(int d);
     void ninjaCard(int a, int id, bool options, std::vector<Move> &out, Move m);
     void smokeDiscard(int a,Task next);
-    void useNinjutsu(int a);
+    void useNinjutsu(int a, int refill = 0);
     int limitedReroll=0;
     void rerollChoices(std::vector<Move> &out, int limit);
     int defenseRerollLimit() const {

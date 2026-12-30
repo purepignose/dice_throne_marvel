@@ -102,7 +102,12 @@ struct UI {
     void hammerLayer(bool compact);
     float revealAt = -10;
     void flipIllusion(int face,float x,float y,float w,float h);
-    struct Flight { std::string key; float start, from, to, y1, y2; int delta; };
+    struct Flight {
+        std::string key;
+        float start, from, to, y1, y2;
+        int delta;
+        bool compact = false;
+    };
     void abilityFx(bool compact);
     float spellAt[2]{-10,-10}, bombAt[2]{-10,-10}, warpAt[5]{-10,-10,-10,-10,-10};
     void tokenFx(const Flight &f, float x, float y, float p);
@@ -133,6 +138,10 @@ struct UI {
     float castAt = -10, saleAt = -10, playX = 0, playY = 0, saleX = 0, saleY = 0;
     int castHero = 0, saleSeat = 0, saleId = 0;
     bool finale = false;
+#ifdef __EMSCRIPTEN__
+    int castSlot = -1;
+    bool castAfterChoice = false;
+#endif
     std::string castName;
     std::vector<Flight> flights;
     int pinned = -1;

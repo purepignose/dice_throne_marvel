@@ -12,8 +12,50 @@ let mouse=[-1,-1], clicks=[];
 const dialog=$('dialog');
 const invitePrefix='DT'+protocol+'.';
 let showBotSeries;
+// The splash uses the live roster, never the match RNG or either seat's selection.
+// A tall strip needs an eye-line and more shoulder room than the square avatar.
+// Coordinates are on the same 240-unit portrait as the character selector.
+function showLineup(heroes){
+    const framing={
+        thor:[118,14,169], black_widow:[117,17,179], doctor_strange:[54,10,147],
+        miles_morales:[138,13,161], black_panther:[138,4,148], scarlet_witch:[70,13,161],
+        captain_marvel:[119,10,156], loki:[77,10,158], barbarian:[119,12,170],
+        moon_elf:[47,13,141], pyromancer:[121,15,178], shadow_thief:[92,12,152],
+        paladin:[50,10,139], monk:[51,4,121], ninja:[120,24,173], treant:[96,22,170]
+    };
+    const strips=Array.from(document.querySelectorAll('.art div'));
+    const pool=heroes.filter(([,path])=>Arena.art[path]);
+    const draw=()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+    const lineup=strips.slice(0,pool.length).map(draw);
+    const key='dice-throne.lineup';
+    const signature=()=>lineup.map(h=>h[1]).sort().join('|');
+    // Avoid the same trio in a different order, including after leaving a match.
+    try{
+        if(pool.length && localStorage.getItem(key)===signature())
+            lineup[Math.floor(Math.random()*lineup.length)]=draw();
+        localStorage.setItem(key,signature());
+    }catch{} // Storage can be disabled. Random selection still works.
+    function paint(strip,[name,path,x,,side,book]){
+        const folder=path.split('/')[2];
+        const [focus,top,height]=framing[folder]||[x+side/2,12,160];
+        const img=new Image();
+        img.alt='';
+        img.style.width=24000/height+'cqh';
+        img.style.top=-100*top/height+'cqh';
+        img.style.transform='translateX('+(-100*focus/240)+'%)';
+        img.onload=()=>{
+            strip.dataset.hero=name;
+            strip.style.setProperty('--accent','rgb('+book.accent.join(',')+')');
+            strip.firstElementChild.replaceChildren(img);
+        };
+        img.onerror=()=>{if(pool.length)paint(strip,draw());};
+        img.src=Arena.art[path][2];
+    }
+    lineup.forEach((hero,i)=>paint(strips[i],hero));
+}
 function buildRoster(){
     const heroes=JSON.parse(Module.ccall('roster_info','string',[],[]));
+    showLineup(heroes);
     heroes.forEach(([name,path,x,y,side],id)=>{
         const [w,h,file]=Arena.art[path];
         const label=document.createElement('label'), input=document.createElement('input');
@@ -302,11 +344,11 @@ dialog.onclick=e=>{
     const r=dialog.getBoundingClientRect();
     if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 };
-var Module={locateFile:file=>file+'?v=21'};
+var Module={locateFile:file=>file+'?v=22'};
 const engine=new Promise((resolve,reject)=>{
     Module.onRuntimeInitialized=resolve;
     Module.onAbort=reject;
-    const script=document.createElement('script');script.src='game.js?v=21';script.onerror=reject;
+    const script=document.createElement('script');script.src='game.js?v=22';script.onerror=reject;
     document.body.append(script);
 });
 function followInvite(){

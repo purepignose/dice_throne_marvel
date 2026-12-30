@@ -29,6 +29,15 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         await p.evaluate(()=>{
             window.sent=[];
             window.labels=new Map();
+            const cast=Arena.seasonCast, token=Arena.seasonToken;
+            window.finishers=new Set();
+            window.tokenCues=new Set();
+            Arena.seasonCast=(hero,slot,t,ultimate,...colors)=>{
+                const drawn=cast(hero,slot,t,ultimate,...colors);
+                if(drawn && ultimate && slot===8 && t>.25)finishers.add(hero);
+                return drawn;
+            };
+            Arena.seasonToken=(id,...args)=>{token(id,...args);tokenCues.add(id);};
             const sprite=Arena.sprite.bind(Arena);
             Arena.sprite=(id,left,top,...args)=>{
                 const src=Arena.items[id].img.src;
@@ -310,6 +319,8 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
             assert(await seen('我方 1 / 2    '));
         }
         assert.equal((await packets()).length,28);
+        const seasonIds=statuses.slice(statuses.indexOf('concussion'));
+        assert.deepEqual(await p.evaluate(ids=>ids.filter(id=>!tokenCues.has(id)),seasonIds),[]);
         console.log(statuses.length,'status textures, tray, removal, base and upgraded seal targets and card previews passed');
         Object.assign(j,{heroes:[2,7],phase:6,active:0,actor:1,hand:[10,7,28],dice:[],passes:1,
             log:[j.players[1].name+'  普通伤害   2 点',j.players[1].name+'打出 下次一定',
@@ -474,12 +485,19 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         assert.equal(roster.length,16);
         for(let h=0;h<roster.length;h++){
             j.heroes[0]=h;j.announcement=roster[h][5].skills[8].name;j.activated=false;
+            j.skill='slot8';
             j.phase=4;j.players[1].cards=3;j.players[1].hp=23;
             j.players[0].name='房主 · '+roster[h][0];
             await show('',0);j.activated=true;j.ultimate=true;
             await show('',0);await p.waitForTimeout(380);
             await snap('ultimate-'+h);
+            if(h>=8){
+                const folder=roster[h][1].split('/')[2];
+                await p.waitForFunction(name=>finishers.has(name),folder,{timeout:4000});
+                await snap('finisher-'+h);
+            }
         }
+        console.log('Eight finishers and',seasonIds.length,'Season One token effects passed');
         // An open panel must not mask a result. Lost connections after the last update
         // must not send the remaining player back to the lobby.
         await tap(640,165);

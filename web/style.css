@@ -12,22 +12,25 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #lobby:before{content:"";position:absolute;inset:0;background:radial-gradient(#fffb 1px,transparent 1.6px) 0 0/8px 8px;opacity:.15;mask-image:linear-gradient(125deg,#000,transparent 53%)}
 /* The last strip of the first atlas continues the comic below the menu. */
 #lobby:after{content:"";position:absolute;z-index:-1;pointer-events:none;left:0;bottom:0;width:55%;height:18vw;background:url(assets/ui/skylines-1.webp) 77% bottom / 108vw 72vw;opacity:.52;mask-image:linear-gradient(transparent,#000 84%)}
-.art{position:absolute;inset:0 -5vw 0 45%;display:flex;transform:skew(-10deg);gap:.6vw;background:#ffcd45;border-left:.6vw solid #ed243c}
-.art div{width:33.33%;position:relative;background:#0b0b17;overflow:hidden;transition:width .42s cubic-bezier(.22,1,.36,1)}
-.art div:before{content:"";position:absolute;inset:0 -62%;transform:skew(10deg);background:linear-gradient(0deg,#0b0b17 3%,transparent 42%),var(--pic) calc(50% + var(--offset)) 0 / auto 244% no-repeat}
+.art{position:absolute;inset:0 -10svh 0 45%;display:flex;transform:skew(-10deg);gap:.5vw;background:var(--gold);border-left:.55vw solid #ed243c;container-type:size}
+.art div{flex:1;min-width:0;position:relative;background:#101221;overflow:hidden;transition:flex-grow .42s cubic-bezier(.22,1,.36,1)}
+.art div:last-child{padding-right:9svh}
+.art span{position:absolute;inset:0;transform:skew(10deg)}
+.art div:last-child span{right:9svh}
+.art img{position:absolute;left:50%;pointer-events:none;animation:reveal .44s cubic-bezier(.16,1,.3,1) both}
+.art div:nth-child(2) img{animation-delay:65ms}
+.art div:nth-child(3) img{animation-delay:130ms}
+@keyframes reveal{from{clip-path:inset(0 0 62%);opacity:.34}to{clip-path:inset(0);opacity:1}}
+.art div:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(0deg,#0b0b17 1%,transparent 36%),linear-gradient(180deg,#09071740,transparent 19%)}
+.art div:before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(var(--accent) 1.2px,transparent 1.6px) 0 0/7px 7px;mask-image:linear-gradient(165deg,transparent 79%,#000);opacity:.4}
 @media (hover:hover) and (min-width:1000px){
-.art:has(div:hover) div{width:31%}
-.art:has(div:hover) div:hover{width:38%}
+.art div:hover{flex-grow:1.24}
 }
-.art div:first-child{--offset:31svh;--pic:url(assets/marvel/doctor_strange/portrait.webp)}
-.art div:nth-child(2){--offset:-7svh;--pic:url(assets/charactors/black_panther/skills/introduce.webp)}
-.art div:nth-child(3){--offset:20svh;--pic:url(assets/marvel/scarlet_witch/portrait.webp)}
 .menu{position:relative;margin:5vh 0 5vh 8vw;width:min(31vw,455px)}
-header{font:900 clamp(12px,1.25vw,22px) Arial;letter-spacing:.17em;white-space:nowrap}
-header b{display:inline-block;letter-spacing:-1px;padding:.2em .35em;margin-right:.55em;background:var(--red)}
-h1{width:max-content;font-size:min(7vw,102px);line-height:1.18;margin:2.4vh 0 1.8vh;font-weight:1000;transform:skew(-8deg);text-shadow:2px 2px #9b1533,4px 5px #d51f39,8px 9px #090912;white-space:nowrap}
-h1 .edition{display:block;text-align:right;font-size:.39em;line-height:1.3;color:var(--gold);text-shadow:2px 2px #8f1c2f,4px 4px #090912}
-.subtitle{font-size:clamp(14px,1.5vw,21px);letter-spacing:.18em;color:#e7e4ef;font-weight:bold}
+h1{width:max-content;font-size:min(7.4vw,106px);line-height:1.18;margin:0 0 1.6vh;font-weight:1000;transform:skew(-8deg);text-shadow:2px 2px #9b1533,4px 5px #d51f39,8px 9px #090912;white-space:nowrap}
+.wordmark{display:flex;align-items:center;gap:.63em;transform:skew(-8deg);font:900 clamp(13px,1.42vw,22px) Arial,sans-serif;letter-spacing:.22em;color:var(--gold);white-space:nowrap}
+.wordmark img{width:2.2em}
+.wordmark:before,.wordmark:after{content:"";height:3px;background:var(--gold);flex:1}
 fieldset{border:0;padding:0;display:grid;gap:12px;margin-top:5.5vh}
 .row{display:flex;gap:12px}.row button{flex:1;white-space:nowrap;font-size:clamp(13px,1.2vw,18px)}
 button,textarea{font:inherit;color:inherit;border:1px solid #69677e;background:#242439;padding:13px 18px;border-radius:2px}
@@ -83,7 +86,7 @@ canvas{width:min(100vw,160dvh);height:auto;aspect-ratio:8/5;touch-action:none;ou
 #controls button:is(:hover,:focus-visible){background:var(--gold);color:var(--black)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:760px) and (orientation:portrait){
-.art{inset:0 -5% 53% -5%;transform:none}.art div{width:34%}.art div:before{transform:none;background-size:auto,auto 242%;background-position:center,calc(50% + var(--offset) * .47) top}
+.art{inset:0 -5% 53% -5%;transform:none}.art div:last-child{padding-right:0}.art span{transform:none}.art div:last-child span{right:0}
 #lobby{align-items:flex-end}.menu{margin:39svh auto 4vh;width:85vw}h1{font-size:15vw;margin:1vh 0}fieldset{margin-top:3vh}
 }
 @media(max-height:560px){.menu{margin:10px 0 10px 5vw;width:34vw}fieldset{margin-top:15px;gap:6px}#modes button,#modes>button{padding:7px 12px}h1{margin:6px 0}#status{margin:5px 0}}

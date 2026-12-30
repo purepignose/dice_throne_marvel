@@ -84,6 +84,17 @@ void UI::art(int id, float x, float y, float w, float h, Portrait framing, int o
         int height = int(crop.width * h / std::abs(w));
         crop.top += (crop.height - height) / 2;
         crop.height = height;
+#ifdef __EMSCRIPTEN__
+        if (id >= Barbarian && id <= Treant && std::abs(w) > 2*h) {
+            // A wide cut-in must centre on the eyes, not the square avatar.
+            static constexpr int eyeOffset[][2] = {
+                {26,6}, {-1,10}, {15,8}, {-8,0}, {-2,-2}, {0,-8}, {6,6}, {2,2}
+            };
+            const auto &offset=eyeOffset[id-Barbarian];
+            crop.left += int(offset[0]*s);
+            crop.top += int(offset[1]*s);
+        }
+#endif
     } else if (framing == Portrait::Result) {
         // Keep the face in the open part of the panel, clear of the score and the name.
         float width = 185, height = width * h / w;

@@ -279,7 +279,7 @@ void Game::add(int i, string id, int amount) {
     if (id=="ninjutsu" && amount>gained && i==active && !rollDone &&
         (phase==Attack || phase==Final) && exchange.incoming[1-i].kind!=Kind::Pure) {
         ask(i,"忍术已满 · 先花费一枚再补充？",{
-            {"投一骰并补回忍术",[=]{useNinjutsu(i);add(i,"ninjutsu",amount-gained);}},
+            {"投一骰并补回忍术",[=]{useNinjutsu(i,amount-gained);}},
             {"保留已有忍术",[]{}}
         });
     }

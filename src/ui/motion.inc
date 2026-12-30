@@ -2,12 +2,26 @@ void UI::trackChanges() {
     auto &j = link.state;
     int me = j["me"], seat = j["by"];
     if (j["illusion"] != -1 && prior["illusion"] == -1) revealAt=now;
+#ifdef __EMSCRIPTEN__
+    // Growth and other compulsory choices immediately cover the player's board.
+    // Defer only their local animation. Neither seat has to wait to play.
+    bool choosing = j["actor"] == me && j["question"] != "" && !j["moves"].empty();
+    if (castAfterChoice && !choosing) {
+        castAt = reduced ? -10.f : now;
+        castAfterChoice = false;
+    }
+#endif
     if (j.value("activated", false) || (j["burst"] && !prior["burst"].get<bool>())) {
         castAt = now;
         castHero = j["burst"] ? Panther : heroOf(j["active"]);
         finale = j.value("ultimate", false);
         castName = j["burst"] ? "动能爆发" : str(prior["announcement"]);
         if (castName.empty()) castName = str(j["announcement"]);
+#ifdef __EMSCRIPTEN__
+        castSlot = castHero >= Barbarian ? slotFor(str(prior["skill"])) : -1;
+        castAfterChoice = !reduced && choosing && castHero >= Barbarian;
+        if (castAfterChoice || reduced) castAt = -10.f;
+#endif
     }
     int sold = j.value("sold", 0), id = sold ? sold : j["played"].get<int>();
     if (id) {
@@ -84,6 +98,9 @@ void UI::trackChanges() {
             }
         }
     }
+#ifdef __EMSCRIPTEN__
+    int lane[2]{};
+#endif
     for (auto &[key, delta] : changes) {
         if (!catalog.contains(key)) continue;
         if (delta[0] && delta[0] == -delta[1]) {
@@ -94,6 +111,21 @@ void UI::trackChanges() {
             float target = trayX(gain ? j : prior, i, key);
             // Web and reality distortion travel from the opposing player.
             bool aimed=gain && (key=="web" || key=="twist" || key=="bands" || key=="seal");
+#ifdef __EMSCRIPTEN__
+            // Stagger simultaneous counters in the HUD. A curse comes from
+            // the other player, a buff rises beside its own destination.
+            if (tokens.count(key) && tokens.at(key).hero >= Barbarian &&
+                (castAfterChoice || now-castAt < (finale ? 2.38f : 1.08f))) {
+                bool curse = gain && negative(key);
+                float origin = curse ? (i==me?1032.f:318.f) : target+(i==me?132.f:-132.f);
+                float start = now + .14f*lane[i]++;
+                flights.push_back({key,start,gain?origin:target,gain?target:origin,
+                                   curse?66.f:81.f,gain?66.f:103.f,delta[i],true});
+                continue;
+            }
+            if (gain && tokens.count(key) && tokens.at(key).hero >= Barbarian)
+                aimed = negative(key);
+#endif
             float origin=aimed ? (i==me?1032.f:318.f) : 435.f;
             float start=now;
             if(key=="bolt" && gain && !hammers.empty() && hammers.back().recall)
@@ -140,7 +172,7 @@ void UI::motion() {
         float p=unit(elapsed/.72f),a=sin(p*3.14159f);
         auto point=[&](float time){
             float u=unit(time), q=u*u*(3-2*u);
-            float arc=transfer?136.f:f.delta<0?29.f:54.f;
+            float arc=f.compact?46.f:transfer?136.f:f.delta<0?29.f:54.f;
             return sf::Vector2f(f.from+(f.to-f.from)*q,f.y1+(f.y2-f.y1)*q+arc*sin(q*3.14159f));
         };
         if(f.delta>0){
@@ -156,7 +188,7 @@ void UI::motion() {
             line(b.x,b.y,c.x,c.y,weight*4,fade(ink,.88f*weight*a));
         }
         tokenFx(f,at.x,at.y,p);
-        float r=21+19*a;
+        float r=21+(f.compact?6:19)*a;
         emblem(f.key,at.x,at.y,2*r,(f.to>f.from?1:-1)*14*a,1-unit((p-.87f)/.13f));
         string label=(f.delta>0?"+":"")+to_string(f.delta);
         rawText(label,at.x+r,at.y,24,fade(tint,a),true);
@@ -191,6 +223,27 @@ void UI::signature() {
     float p = age/duration, alpha = unit((1-p)*4)*unit(p*12), rise = easeOut(p*2);
     float cx = 435, cy = 389, r = (finale ? 210 : 157)*rise;
     box(18,128,834,509,fade(C(5,9,21),alpha*(finale ? .82f : .56f)));
+#ifdef __EMSCRIPTEN__
+    // The browser paints paths and gradients in one batch. Leave the original
+    // board renderer as the fallback if the optional effects script is missing.
+    if (castHero >= Barbarian && castHero <= Treant) {
+        const auto &colors = battleTheme(castHero);
+        if (EM_ASM_INT({
+            return Arena.seasonCast ? Arena.seasonCast(UTF8ToString($0), $1, $2, !!$3, css($4), css($5)) : 0;
+        }, folder[castHero].c_str(), castSlot, p, int(finale), c.pack(), colors.highlight.pack())) {
+            // Caption below the impact, so the drawing and current action stay readable.
+            float y=534+22*(1-easeOut(p*6));
+            C dark(7,10,20);
+            slant(252,y-2,366,73,21,fade(c,alpha));
+            slant(255,y,360,69,20,fade(dark,.96f*alpha));
+            slant(239,y,5,69,20,fade(colors.highlight,alpha));
+            if (catalog.contains(motif)) emblem(motif,311,y+34,52,0,alpha);
+            rawText(heroName[castHero]+(finale?"   /   终极技能":"   /   技能发动"),463,y+17,16,fade(c,alpha),true,254,true);
+            rawText(castName,463,y+45,28,fade(ink,alpha),true,260,true);
+            return;
+        }
+    }
+#endif
     auto line = [&](float x,float y,float u,float v,float w,float opacity) {
         float dx = u-x, dy = v-y, scale = w / max(1.f, sqrt(dx*dx+dy*dy));
         sf::Vertex q[] = {{{x-dy*scale,y+dx*scale},fade(c,opacity*alpha)},
@@ -426,6 +479,13 @@ void UI::tokenFx(const Flight &f,float x,float y,float p) {
             line(x+r*cos(u),y+r*sin(u),x+r*cos(v),y+r*sin(v),width,fade(color,a));
         }
     };
+#ifdef __EMSCRIPTEN__
+    if (tokens.count(id) && tokens.at(id).hero >= Barbarian) {
+        EM_ASM({ if (Arena.seasonToken) Arena.seasonToken(UTF8ToString($0),$1,$2,$3,$4,!!$5); },
+               id.c_str(),x,y,p,f.delta,int(f.compact));
+        return;
+    }
+#endif
     if (id=="bomb1" || id=="bomb2" || id=="covert") {
         C red(255,63,60);
         ring(32,56-18*p,0,red,2);

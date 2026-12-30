@@ -63,6 +63,9 @@ void UI::resetBattle() {
     fill(begin(bombAt),end(bombAt),-10.f);
     fill(begin(warpAt),end(warpAt),-10.f);
     castAt = saleAt = -10;
+#ifdef __EMSCRIPTEN__
+    castAfterChoice = false;
+#endif
     opponent = false;
     prior = nullptr;
     spinBits = running = 0;

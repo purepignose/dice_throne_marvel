@@ -31,8 +31,25 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
                 await p.waitForSelector('#dialog',{state:'hidden'});
             }
             assert(await p.evaluate(()=>document.body.scrollHeight<=innerHeight && document.body.scrollWidth<=innerWidth));
-            assert.equal(await p.title(),'王权骰铸漫威版');
-            assert.equal(await p.locator('h1').innerText(),'王权骰铸\n——漫威版');
+            assert.equal(await p.title(),'王权骰铸');
+            assert.equal(await p.locator('h1').innerText(),'王权骰铸');
+            const lineup=async()=>{
+                await p.waitForFunction(()=>document.querySelectorAll('.art div[data-hero] img').length===3);
+                const ids=await p.locator('.art div').evaluateAll(els=>els.map(e=>e.dataset.hero).sort());
+                assert.equal(ids.length,3);
+                assert.equal(new Set(ids).size,3);
+                assert(ids.every(Boolean));
+                return ids;
+            };
+            const initial=await lineup();
+            const colors=await p.evaluate(()=>JSON.parse(Module.ccall('roster_info','string',[],[]))
+                .map(h=>h[5].accent.join(',')));
+            assert.equal(new Set(colors).size,colors.length);
+            if(width===1440){
+                await p.reload({waitUntil:'networkidle'});
+                await p.waitForSelector('#modes:enabled');
+                assert.notDeepEqual(await lineup(),initial);
+            }
             // The room link disables the menu until its dialog has closed.
             if (process.env.SNAPSHOTS) await p.evaluate(()=>
                 Promise.all(document.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished)));
@@ -88,8 +105,14 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
             await hit(1280,665);
             assert.equal((await state()).cursor[0],7);
             await p.waitForTimeout(420);await snap('versus');
-            await hit(721,835);await p.waitForTimeout(1100);
+            await hit(721,835);
+            // A bot move invalidates clicks on the previous snapshot. Wait for a stable turn.
+            await p.waitForFunction(()=>{
+                const j=JSON.parse(Module.ccall('visible_state','string',[],[]));
+                return j?.heroes && j.actor===j.me;
+            });
             assert.deepEqual((await state()).heroes,[7,2]);
+            await p.waitForTimeout(600);
             await snap('table');
             await p.evaluate(()=>{
                 const label=Arena.label.bind(Arena);

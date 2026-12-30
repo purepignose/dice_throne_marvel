@@ -112,7 +112,8 @@ void Game::pyromancerSkill() {
             add(d,"burn");
             add(d,"stun");
             clearSeal(a);
-            finishAttack();
+            // 星火流不发起攻击，仍要在追加进攻投掷之前结算本轮刺藤。
+            independent(a,clearVines(),[=]{finishAttack();});
         } else {
             add(a,"fire",2);
             add(d,"stun");

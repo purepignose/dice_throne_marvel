@@ -220,6 +220,15 @@ static void testMoonElf() {
 }
 static void testPyromancer() {
     {
+        // 星火流没有直接攻击伤害，刺藤仍属于这一轮，不能拖入眩晕追加的投掷。
+        Game g(Pyromancer,Treant,7);setup(g);g.pile[0].upgrades={24};
+        g.add(0,"vines");g.enterRoll();
+        take(g,-1);stop(g,{1,2,3,4,5});take(g,-1);stop(g,{6,6,6,2,3});
+        take(g,-2);confirm(g);
+        CHECK(g.countStatus(1,"burn") && g.countStatus(1,"knockdown"));
+        CHECK(g.phase==Roll && g.rolls==3 && !g.countStatus(0,"vines") && g.p[0].hp==49);
+    }
+    {
         Game g(Pyromancer,Barbarian,8);setup(g);g.pile[0].upgrades={21};
         declare(g,{5,5,5,5,2},2);
         CHECK(g.countStatus(0,"fire")==6 && g.p[0].limits["fire"]==6);
@@ -404,6 +413,15 @@ static void testMonk() {
     }
 }
 static void testNinja() {
+    {
+        // 影牙一次获得两枚忍术。满层时每枚都可以先花再补，投出 6 的选择要先做完。
+        Game g(Ninja,Barbarian,13);setup(g);g.add(0,"ninjutsu",3);
+        declare(g,{1,2,3,4,5},4);
+        take(g,-7,0);stop(g,{6});confirm(g);take(g,-7,1);
+        CHECK(g.countStatus(1,"delayedPoison")==1 && !g.pending.empty());
+        take(g,-7,0);stop(g,{4});confirm(g);
+        CHECK(g.pending.empty() && g.countStatus(0,"ninjutsu")==3 && g.exchange.incoming[1].total()==10);
+    }
     {
         Game g(Ninja,Barbarian,2);setup(g);
         declare(g,{1,2,3,4,5},4);take(g,-6);stop(g,{6});confirm(g);

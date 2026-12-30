@@ -1,8 +1,10 @@
-# 王权骰铸漫威版 · Marvel Dice Throne
+# 王权骰铸 · Dice Throne
 
-**[打开网页版，开始对战](https://purepignose.github.io/dice_throne_marvel/)** · [Windows 局域网原版](https://github.com/purepignose/dice_throne_marvel/tree/master) · [网页构建与测试](web/README.md) · [规则书](规则.PDF)
+**[打开网页版，开始对战](https://purepignose.github.io/dice_throne_marvel/)** · [Windows 局域网版](https://github.com/purepignose/dice_throne_marvel/tree/master) · [网页构建与测试](web/README.md) · [规则书](规则.PDF)
 
 双人回合制骰子卡牌游戏。选一名英雄，投骰组合技能，用手牌改变骰面、升级能力或抵挡伤害。双方可以选择同一名英雄。
+
+网页版大厅随机展示三位英雄。每位英雄都有自己的对局配色，按 F8 可精简动效。
 
 选人页可在两个系列之间切换。两边各自选择系列，可以跨系列对战。网页版的「英雄图鉴」和「单人练习」也有相同的系列选项。
 
@@ -44,7 +46,7 @@
 | 分支 | 用途 |
 | --- | --- |
 | [main](https://github.com/purepignose/dice_throne_marvel/tree/main) | 默认分支。包含共享 C++ 规则、界面、Windows 构建和网页版源码。 |
-| [master](https://github.com/purepignose/dice_throne_marvel/tree/master) | 保留原始 SFML 八英雄局域网版。复现旧版请使用此分支。 |
+| [master](https://github.com/purepignose/dice_throne_marvel/tree/master) | 独立维护的 SFML 局域网版。[下载已发布的版本](https://github.com/purepignose/dice_throne_marvel/releases)。 |
 | [gh-pages](https://github.com/purepignose/dice_throne_marvel/tree/gh-pages) | 在线站点的静态发布文件。 |
 
 浏览器端通过 WebRTC 连接，Windows 客户端通过 SFML TCP 连接，两种客户端不能混连。请使用同一版本并只向信任的玩家分享连接信息。房主负责完整对局的结算。

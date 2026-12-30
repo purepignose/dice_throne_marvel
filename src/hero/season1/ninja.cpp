@@ -175,15 +175,22 @@ void Game::ninjaCard(int a,int id,bool options,vector<Move> &out,Move) {
     }
 }
 
-void Game::useNinjutsu(int a) {
+void Game::useNinjutsu(int a,int refill) {
     p[a].lostStatus("ninjutsu",1);
     int d=1-a;
     rollFor(a,1,"忍术",[=](Cards v){
-        if (v[0]!=6) return exchange.incoming[d].modify(v[0]<=3?1:2,"忍术");
+        // 一次可获得多枚。等这次判定和六点选择完成，再为剩余的新忍术腾位置。
+        auto finish=[=]{if (refill) add(a,"ninjutsu",refill);};
+        if (v[0]!=6) {
+            exchange.incoming[d].modify(v[0]<=3?1:2,"忍术");
+            return finish();
+        }
         vector<Option> opts={{"攻击 +2",[=]{exchange.incoming[d].modify(2,"忍术");}},
                              {"施加慢性中毒",[=]{add(d,"delayedPoison");}}};
         if (phase==Attack && exchange.incoming[d].canDefend())
             opts.push_back({"变为不可防御",[=]{exchange.incoming[d].kind=Kind::Undefendable;}});
+        if (refill)
+            for (auto &o:opts) o.second=[=,use=o.second]{use();finish();};
         ask(a,"忍术 · 选择效果",std::move(opts));
     });
 }
