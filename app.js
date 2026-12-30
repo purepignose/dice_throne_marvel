@@ -21,7 +21,17 @@ function showLineup(heroes){
         miles_morales:[138,13,161], black_panther:[138,4,148], scarlet_witch:[70,13,161],
         captain_marvel:[119,10,156], loki:[77,10,158], barbarian:[119,12,170],
         moon_elf:[47,13,141], pyromancer:[121,15,178], shadow_thief:[92,12,152],
-        paladin:[50,10,139], monk:[51,4,121], ninja:[120,24,173], treant:[96,22,170]
+        paladin:[50,10,139], monk:[51,4,121], ninja:[120,24,173], treant:[96,22,170],
+        gunslinger:[77,5,156],
+        samurai:[109,11,166],
+        tactician:[84,18,155],
+        huntress:[107,3,147],
+        cursed_pirate:[162,4,153],
+        artificer:[165,11,166],
+        seraph:[121,29,155],
+        vampire_lord:[109,8,161],
+        santa:[128,13,165],
+        krampus:[127,8,168]
     };
     const strips=Array.from(document.querySelectorAll('.art div'));
     const pool=heroes.filter(([,path])=>Arena.art[path]);
@@ -344,11 +354,11 @@ dialog.onclick=e=>{
     const r=dialog.getBoundingClientRect();
     if(e.target===dialog && (e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))dialog.close();
 };
-var Module={locateFile:file=>file+'?v=22'};
+var Module={locateFile:file=>file+'?v=23'};
 const engine=new Promise((resolve,reject)=>{
     Module.onRuntimeInitialized=resolve;
     Module.onAbort=reject;
-    const script=document.createElement('script');script.src='game.js?v=22';script.onerror=reject;
+    const script=document.createElement('script');script.src='game.js?v=23';script.onerror=reject;
     document.body.append(script);
 });
 function followInvite(){

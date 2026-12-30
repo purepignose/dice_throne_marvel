@@ -37,7 +37,7 @@ function seriesTabs(prefix,series,show){
 function setupAtlas(heroes,series){
     const atlas=$('atlas'), detail=$('atlasDetail'), page=$('atlasPage'), content=$('detailPage');
     const rail=$('atlasHeroes'), tabs=Array.from($('atlasTabs').children);
-    let hero=0, section=0, group=0;
+    let hero=0, section=0, group=0, flipped=false;
     const lastViewed=new Map();
     const make=(tag,text)=>{
         const el=document.createElement(tag);
@@ -65,7 +65,7 @@ function setupAtlas(heroes,series){
         return frame;
     }
     function cardFace(book,card){
-        if(card.image)return crop(card.image,card.name,[0,0,1,1]);
+        if(card.image)return crop(card.image,card.name,card.rect||[0,0,1,1]);
         const [w,h]=Arena.art[book.deck],rows=Math.round(h/(w/5*1.613));
         const i=(card.cell??card.id)-1;
         return crop(book.deck,card.name,[i%5/5,Math.floor(i/5)/rows,1/5,1/rows]);
@@ -98,7 +98,13 @@ function setupAtlas(heroes,series){
         };
     }
     function render(){
-        const [name,path,,,,book]=heroes[hero];
+        const [name,path,,,,base]=heroes[hero];
+        const book=base.reverse && flipped ? {...base,...base.reverse} : base;
+        const toggle=$('turnBoard');
+        toggle.hidden=!(base.reverse && section===0);
+        $('atlasAlias').hidden=!toggle.hidden;
+        toggle.textContent=flipped?'↻ 看人形':'↻ 看咒缚';
+        toggle.onclick=()=>{flipped=!flipped;render();};
         for(const node of [atlas,detail])node.style.setProperty('--accent','rgb('+book.accent.join(' ')+')');
         $('atlasName').textContent=name;
         $('atlasAlias').textContent=book.title;
