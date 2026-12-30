@@ -38,16 +38,11 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
                 return drawn;
             };
             Arena.seasonToken=(id,...args)=>{token(id,...args);tokenCues.add(id);};
-            const landscape=Arena.landscape;
-            Arena.landscape=(hero,...args)=>{
-                landscape(hero,...args);
-                window.scene=['landscape',hero];
-            };
             const sprite=Arena.sprite.bind(Arena);
             Arena.sprite=(id,left,top,...args)=>{
                 const src=Arena.items[id].img.src;
                 if(src?.includes('/assets/ui/skylines-')){
-                    window.scene=[src.split('/').pop(), Math.floor(top/256)];
+                    window.scene=[src.split('/').pop(), Math.floor(top*6/Arena.items[id].w)];
                 }
                 sprite(id,left,top,...args);
             };
@@ -64,7 +59,6 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         const packets=()=>p.evaluate(()=>sent.map(m=>m[2]));
         const roster=await p.evaluate(()=>JSON.parse(Module.ccall('roster_info','string',[],[])));
         const expectScene=async h=>assert.deepEqual(await p.evaluate(()=>window.scene),
-            h>=16?['landscape',roster[h][1].split('/')[2]]:
             ['skylines-'+(1+Math.floor(h/4))+'.webp',h%4]);
         async function show(question,n,moves){
             j.question=question;

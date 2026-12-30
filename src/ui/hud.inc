@@ -196,23 +196,19 @@ float UI::handX(int index, int count) {
     return 662.f + (col - (n - 1) * .5f) * (n == 8 ? 138 : 152);
 }
 
-// Each atlas holds four full-bleed panoramas in FighterId order. Inset the
-// sample by a few pixels to prevent colour bleeding across rows when scaled.
+// Up to four 6:1 strips in FighterId order. The holiday sheet has two
+// higher-resolution strips. Inset the sample to avoid bleeding at the seams.
 void UI::skyline(int hero, float x, float y, float w, float h, int opacity) {
-#ifdef __EMSCRIPTEN__
-    if(hero>=seasonTwoStart){
-        const auto &theme=battleTheme(hero);
-        EM_ASM({if (Arena.landscape) Arena.landscape(UTF8ToString($0),$1,$2,$3,$4,$5,css($6),css($7));},
-            folder[hero].c_str(),x,y,w,h,opacity,theme.glow.pack(),theme.highlight.pack());
-        return;
-    }
-#endif
     const string sheet = "../../ui/skylines-" + to_string(1 + hero / 4) + ".png";
+    auto &art = texture(sheet);
+    const int fullWidth = art.getSize().x;
+    const int row = fullWidth / 6, inset = row / 50;
+    const int height = row - 2 * inset;
+    const int width = min(fullWidth, int(round(w * height / h)));
     // Background art is decorative and must not consume an outside click.
-    int width = min(1536, int(round(w * 246 / h)));
-    sf::Sprite city(texture(sheet), {1536 - width, (hero % 4) * 256 + 5, width, 246});
+    sf::Sprite city(art, {fullWidth - width, (hero % 4) * row + inset, width, height});
     city.setPosition(x,y);
-    city.setScale(w / width, h / 246);
+    city.setScale(w / width, h / height);
     city.setColor(C(255,255,255,opacity));
     screen.draw(city);
 }
