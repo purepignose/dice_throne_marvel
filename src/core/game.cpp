@@ -18,6 +18,15 @@ Game::Game(int left, int right, unsigned seed) : heroes{left, right}, rng(seed) 
             b.limits[key] = def.cap;
         if (heroes[i] != Panther)
             b.name += " · " + heroName[heroes[i]];
+        if(heroes[i]==Krampus){
+            dollDeck[i]={0,1,2,3,4,5};
+            shuffle(dollDeck[i].begin(),dollDeck[i].end(),rng);
+            drawDolls(i,1);
+        }
+        if(heroes[i]==Artificer)b.setStatus("synth",3);
+        if(heroes[i]==CursedPirate){
+            b.limits["coin"]=5;b.setStatus("coin",3);
+        }
         if (heroes[i] == Widow)
             b.setStatus("covert", 3);
         if (heroes[i] == Thor)
@@ -39,6 +48,8 @@ Game::Game(int left, int right, unsigned seed) : heroes{left, right}, rng(seed) 
     active = actor = d[1] > d[0];
     note("先手骰  " + to_string(d[0]) + " : " + to_string(d[1]) + "   " + p[active].name + "先行");
     note("先手跳过首次收入");
+    if(heroes[active]==Gunslinger) add(active,"reload");
+    if(heroes[active]==Samurai) add(active,"honor");
 }
 void Game::note(string line) {
     log.push_front(line);
@@ -61,6 +72,8 @@ void Game::reportHit(int seat, int hp, const Hit &hit, int healing, string type,
     auto detail = hit.breakdown(hp);
     if (collateral) detail += "   附属伤害 +" + to_string(collateral);
     if (healing) detail += "   同时治疗 +" + to_string(healing);
+    if(exchange.steal[seat])detail+="   偷取生命 +"+to_string(exchange.steal[seat]);
+    if(exchange.steal[1-seat])detail+="   被偷取生命 −"+to_string(exchange.steal[1-seat]);
     history.front().push_back({{"seat", seat}, {"before", hp}, {"after", p[seat].hp},
                                {"absorbed", max(0, hit.amount + collateral - damage)}, {"detail", detail},
                                {"kind", int(hit.kind)}, {"source", type}, {"damage", damage}});
@@ -87,10 +100,11 @@ void Game::gain(int i, int n) {
     if (b.getStatus(energy) < b.limits.at(energy))
         return;
     b.setStatus(energy, 0);
+    int before=b.cp;
     fireEvent(new GainCP(&b, 2));
     draw(i, 2);
     bursts.push_back(i);
-    note(b.name + "动能爆发  +2 CP  抽 2 张");
+    note(b.name + "动能爆发  +"+to_string(b.cp-before)+" CP  抽 2 张");
     actor = i;
     passes = 0;
 }
@@ -102,6 +116,8 @@ void Game::stage(Phase next, int who) {
         int damage=clearVines();
         if (damage) return independent(active,damage,[=]{stage(After,who);});
     }
+    if(next==After)closePirateRoll();
+    if(phase==Over)return;
     if (next == After || next == Main)
         endBands();
     phase = next;
@@ -116,6 +132,14 @@ void Game::nextTurn() {
         return independent(active,3*poison,[=]{nextTurn();});
     }
     hpByTurn.push_back({p[0].hp, p[1].hp});
+    if(heroes[active]==CursedPirate && !cursed[active]){
+        if(countStatus(active,"coin"))removeOne(active,"coin");
+        else {
+            cursed[active]=true;
+            note(p[active].name+" · 诅咒金币耗尽，永久翻至咒缚面");
+        }
+    }
+    if (heroes[active]==Samurai && flags[active]["turnAttempts"]<3) add(active,"honor");
     if (flags[active]["shadowStart"]) removeOne(active,"shadow");
     active = 1 - active;
     turn++;
@@ -149,7 +173,7 @@ void Game::finalise() {
         ask(a, "收入 · 是否花费预感？", opts);
     } else
         draw(a, 1);
-    note(p[a].name + (p[a].cp > before ? "收入  +1 CP" : "收入  CP 已满"));
+    note(p[a].name + (p[a].cp > before ? "收入  +1 CP" : before==p[a].cp_max?"收入  CP 已满":"收入 · 煤块抵消 1 CP"));
 }
 bool Game::finished() {
     for (int i:{0,1}) {
@@ -199,6 +223,13 @@ void Game::resolve() {
     syncVines();
     clearVines();
     if (exchange.incoming[d].shadowed) exchange.collateral[d] = 0;
+    if (heroes[d]==Huntress && nyraRedirect(d))return;
+    for(int i:{active,d})if(flags[i]["bloodHeal"]){
+        flags[i]["bloodHeal"]=0;
+        int heal=exchange.incoming[1-i].total()+exchange.collateral[1-i];
+        exchange.healing[i]+=heal;
+        note("鲜血之力 · 按实际伤害治疗 "+to_string(heal)+" 点");
+    }
     auto original = exchange;
     int hp[] = {p[0].hp, p[1].hp};
     for (auto &h : exchange.incoming)
@@ -218,6 +249,7 @@ void Game::resolve() {
     }
     int dealt = exchange.incoming[d].amount;
     exchange = {};
+    if (original.reward) original.reward();
     if (heroes[active] == Barbarian && dealt >= 8 && flags[d]["defended"] && canPlay(active) &&
         count(pile[active].hand.begin(), pile[active].hand.end(), 32)) {
         int a = active;
@@ -233,6 +265,8 @@ void Game::resolve() {
     finishAttack();
 }
 void Game::finishAttack() {
+    closePirateRoll();
+    if(phase==Over)return;
     endBands();
     ultimate = false;
     int d = 1 - active;
@@ -271,9 +305,16 @@ void Game::advance() {
         }
         break;
     case Attack:
+        if(!removeAfterReply.empty()){
+            removeOne(d,removeAfterReply);
+            removeAfterReply.clear();
+        }
         clearSeal(active);
         if (stunned(d) || shadowsProtect(d))
             stage(Final, active);
+        else if (heroes[d]==Huntress && nyraActive[d] && !ultimate &&
+                 exchange.incoming[d].attack && exchange.incoming[d].amount>0)
+            nyraChoice(d);
         else if (exchange.incoming[d].canDefend())
             beginDefense(d);
         else if (!ultimate && exchange.incoming[d].attack && exchange.incoming[d].amount > 0 &&
@@ -534,6 +575,7 @@ bool Game::perform(int who, int index, int mask, bool confirmed) {
         else if (phase == Roll) {
             --rolls;
             ++flags[active]["attempts"];
+            ++flags[active]["turnAttempts"];
         } else
             --defRolls;
         spinning = ((1 << size) - 1) & ~mask;
@@ -640,8 +682,14 @@ json Game::view(int who) {
         auto &c = pile[i];
         auto hit = exchange.incoming[i];
         int amount = bursts.empty() ? hit.total() + exchange.collateral[i] : (i == bursts.front() ? 0 : burstTotal());
+        if (bursts.empty() && heroes[i]==Huntress && flags[i]["nyraShield"]==1) amount=0;
         if (bursts.empty() && shadowsProtect(i)) amount=0;
         json tray = json::array();
+        if(heroes[i]==Krampus)
+            for(int k:dolls[i])
+                tray.push_back({{"id","doll"+to_string(k)},{"count",1},{"max",1},{"used",bool(flags[i]["usedDolls"]&(1<<k))}});
+        if(heroes[i]==Huntress)
+            tray.push_back({{"id",nyraActive[i]?"nyra":"nyraDown"},{"count",nyraHP[i]},{"max",7},{"hp",true}});
         std::map<std::string, int> ordered(b.statuses.begin(), b.statuses.end());
         for (const auto &[id, count] : ordered) {
             if (count <= 0)
@@ -656,6 +704,7 @@ json Game::view(int who) {
             if (id=="chi") tray.back()["ready"]=attackChi(i);
         }
         j["players"].push_back({{"name", b.name},
+                                {"cursed",cursed[i]},
                                 {"book", book[i]},
                                 {"bound", bound[i]},
                                 {"tray", tray},
@@ -731,7 +780,8 @@ json Game::view(int who) {
                     option.push_back({{"seat", choice.previewSeat}, {"skill", choice.skill}});
                 else if (choice.cardFace || choice.card) {
                     int id = choice.cardFace ? choice.cardFace : choice.card;
-                    option.push_back({{"seat", who}, {"card", id}, {"cardAction", choice.cardAction}});
+                    if(id<0)option.push_back({{"seat",who},{"doll",-id-1},{"cardAction",choice.cardAction}});
+                    else option.push_back({{"seat", who}, {"card", id}, {"cardAction", choice.cardAction}});
                 }
             } else if ((m.group == 4 || m.group == 7) && m.x >= 0 && m.y >= 1000 && m.y < 2000) {
                 const auto &list = seals[m.x];

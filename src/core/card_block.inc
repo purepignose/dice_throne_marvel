@@ -14,7 +14,9 @@ string Game::cardBlock(int id) {
     if (extraCard) return "请先完成上一张牌的骰子操作。";
     if (stunned(a)) return "眩晕中，攻击结束前不能行动。";
     if (!canPlay(a)) return "深红系带生效，当前不能出牌。";
-    if (rollDone && !editsDie(h, id) && !(id >= 5 && id <= 9))
+    if (h==Gunslinger && id==29 && (!rollDone || effectName!="重新装弹" || roller!=a))
+        return "先花费重新装弹，等判定骰停下后使用。";
+    if (rollDone && !editsDie(h, id) && !isInstant(h,id) && !(h==Gunslinger && id==29))
         return "请先确认当前效果骰，再继续原来的操作。";
     if (rollDone && editsDie(h, id) && !rollPhase() && !isInstant(h, id))
         return "当前不在投掷阶段，只能用瞬时牌或可用的状态改骰。";
@@ -30,7 +32,18 @@ string Game::cardBlock(int id) {
         return "升级要等到自己的主要阶段。";
     }
     if (h >= Barbarian && id >= 19 && !editsDie(h,id)) {
+        if (h==Krampus && id==31) return "需要一个此刻可激活的废弃娃娃，已激活过的本回合不能再用。";
+        if (h==Krampus && id==27 && main && !status("gift"))return "需要 1 枚礼物。";
+        if (h==Krampus && id>=28 && id<=30){
+            int doll=id==28?1:id==29?2:0;
+            if(id==30 && countStatus(1-a,"coal")<2)return "对手需要至少 2 枚煤块。";
+            return "须在自己的攻击修正或伤害结算时，配合尚未激活的"+dollNames[doll]+"使用。";
+        }
         if (def.timing==RollAction && !rollPhase()) return "请等到投掷阶段再使用。";
+        if (h==Santa && id==26 && main && status("nog")<5) return "需要 5 蛋酒，当前有 "+to_string(status("nog"))+" 枚。";
+        if (h==Santa && id==28) return "在乖不乖啊判定对手不乖后，防御开始前使用。";
+        if (h==Santa && id==30 && !status("bell")) return "需要自己的圣诞铃铛来增加伤害。";
+        if (h==VampireLord && id==33 && main && !status("blood")) return "需要至少 1 枚鲜血之力换取 CP。";
         if (h==Treant && id==28) return "双方都已拥有生命源泉。";
         if (h==Treant && id==29 && !spirits(a)) return "需要先养成一个树灵。";
         if (h==Treant && id==31 && main) return "现在没有可升级的树灵。";
@@ -42,6 +55,9 @@ string Game::cardBlock(int id) {
             return "在自己的攻击修正或伤害结算阶段使用。";
         if (def.timing == AttackBoost && exchange.incoming[1 - a].kind == Kind::Pure)
             return "真实伤害不能进行攻击修正。";
+        if (def.timing==ReceiveHit) return "对手攻击你时，等到伤害结算、确认扣血前使用。";
+        if (def.timing==PostHit) return "造成攻击伤害后自动询问，无须手动打出。";
+        if (h==MoonElf && id==32) return "双方的闪避已达到上限。";
         return def.detail;
     }
     if (h == Doctor && id >= 19 && id <= 27 && flag("prepared"))
@@ -69,7 +85,7 @@ string Game::cardBlock(int id) {
         if (faces.empty()) return "还没有骰面，请先投骰并停骰。";
         if ((id == 12 || id == 14 || id == 18 || (h == Witch && id == 30) ||
              (h == Thor && id == 28)) && roller != a) return "现在是对方的骰子，这张牌只能用于己方。";
-        if ((id == 16 || (h == Witch && id == 31)) && roller == a)
+        if ((id == 16 || (h==CursedPirate && id==24) || (h == Witch && id == 31)) && roller == a)
             return "现在是己方骰子，这张牌只能用于对方。";
         if (h == Witch && id >= 31 && status("prob") < id - 30)
             return "还差 " + to_string(id - 30 - status("prob")) + " 枚操控概率。";

@@ -8,6 +8,8 @@ int UI::heroOf(int seat) const {
 }
 string UI::board(int seat) {
     int h = heroOf(seat < 0 ? viewing() : seat);
+    if(h==CursedPirate && link.state["players"][seat<0?viewing():seat].value("cursed",false))
+        return "../../"+heroPath(h)+"art/board_cursed.png";
     return h == Panther ? "main.png" : "../../" + heroPath(h) + "art/board.png";
 }
 string UI::guidePath(bool back) {
@@ -18,7 +20,8 @@ string UI::guidePath(bool back) {
 }
 string UI::card(int id, int seat) {
     int h = heroOf(seat);
-    if (h == Panther || (id <= 18 && kits[h].commonCells.empty()))
+    if(id<0)return "@doll"+to_string(-1-id);
+    if (h == Panther || (id <= 18 && h<holidayStart && kits[h].commonCells.empty()))
         return bpCard(id);
     auto path = "assets/" + heroPath(h) + "art/deck.png";
     auto key = path + "#" + to_string(id);

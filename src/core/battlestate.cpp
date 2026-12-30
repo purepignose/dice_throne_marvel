@@ -16,6 +16,11 @@ void BattleState::healHP(int amount) {
 
 //CP
 void BattleState::addCP(int amount) {
+    // 收入、卖牌、技能和行动牌都经过这里。达到 CP 上限时没有获得事件。
+    if(coalPenalty(amount)){
+        setStatus("coal",0);
+        --amount;
+    }
     cp += amount;
     if (cp > cp_max) cp = cp_max;
 }

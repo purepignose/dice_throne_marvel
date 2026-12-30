@@ -67,8 +67,9 @@ string UI::prompt() {
         if (has(-1) && j.value("rerollChi",false)) return "点选一颗骰子花费 1 气重投，也可直接确认。";
         if (has(-1)) return j.value("singleReroll",false) ? "点选一颗骰子重投，或直接确认当前结果。"
                                                            : "点击要保留的骰子，可重投其余骰子一次。";
-        if (has(-6)) return "可用「英雄行动」修改骰面，双方确认后结算。";
+        if (has(-6)) return "可用「英雄行动」响应，双方确认后结算。";
         if (canEdit) return "可打出亮边牌改骰或重投，双方确认后结算。";
+        if (cardReady) return "可打出亮边的瞬时牌，或确认当前骰面。";
         return j["passes"] != 0 ? "对方已确认，结束响应后按当前骰面结算。" : "确认这组骰面，再由对方响应。";
     }
     if (!mine) {

@@ -199,6 +199,14 @@ float UI::handX(int index, int count) {
 // Each atlas holds four full-bleed panoramas in FighterId order. Inset the
 // sample by a few pixels to prevent colour bleeding across rows when scaled.
 void UI::skyline(int hero, float x, float y, float w, float h, int opacity) {
+#ifdef __EMSCRIPTEN__
+    if(hero>=seasonTwoStart){
+        const auto &theme=battleTheme(hero);
+        EM_ASM({if (Arena.landscape) Arena.landscape(UTF8ToString($0),$1,$2,$3,$4,$5,css($6),css($7));},
+            folder[hero].c_str(),x,y,w,h,opacity,theme.glow.pack(),theme.highlight.pack());
+        return;
+    }
+#endif
     const string sheet = "../../ui/skylines-" + to_string(1 + hero / 4) + ".png";
     // Background art is decorative and must not consume an outside click.
     int width = min(1536, int(round(w * 246 / h)));

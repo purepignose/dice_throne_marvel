@@ -255,7 +255,7 @@ void UI::token(const json &s, float x, float y, float size) {
         hotOwner = s.value("owner", -1);
     }
     if (catalog.contains(id) && catalog[id].contains("icon"))
-        pic(str(catalog[id]["icon"]), x, y, size, size);
+        pic(str(catalog[id]["icon"]), x, y, size, size, {}, s.value("used",false)?112:255);
     else {
         sf::CircleShape gem(size * .46f, 6);
         gem.setPosition(x, y);
@@ -293,7 +293,7 @@ void UI::tray(int i, float x) {
         bool focus=over(left,35,50,62);
         float grow=focus && !reduced?3:0;
         token(list[k],left-grow,43-grow,45+2*grow);
-        if (list[k]["count"]>1) {
+        if (list[k]["count"]>1 || list[k].value("hp",false)) {
             box(left+29,74,22,21,theme.bg,theme.edge,1);
             rawText(num(list[k]["count"]),left+40,84,15,ink,true,20,true);
         }
@@ -333,10 +333,12 @@ void UI::trayFull(int i) {
             hotStatus = id;
             hotOwner = owner;
         }
-        if (owner >= 0)
+        if(s.contains("used"))
+            rawText(s["used"]?"本回合已用":"本回合未用",1005,y+28,20,s["used"]?soft:teal,true,138);
+        else if (owner >= 0)
             rawText(owner == i ? "在手" : "已飞掷", 1005, y + 28, 20, owner == i ? teal : rose, true, 138);
         else
-            text(num(s["count"]) + (s["max"] > 0 ? " / " + num(s["max"]) : "") + " 层", 1005, y + 28, 20, teal,
+            text(num(s["count"]) + (s["max"] > 0 ? " / " + num(s["max"]) : "") + (s.value("hp",false)?" HP":" 层"), 1005, y + 28, 20, teal,
                  true, 138);
         auto desc = def.value("description", string());
         auto u = sf::String::fromUtf8(desc.begin(), desc.end());

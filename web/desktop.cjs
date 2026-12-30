@@ -66,7 +66,8 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
                 assert.equal(await p.locator('#atlasPage button').count(),15);
                 for(const name of ['第二季','圣诞特别']){
                     await p.getByRole('tab',{name}).click();
-                    assert(await p.isVisible('#atlas .comingSoon') && !await p.isVisible('#atlasHeroes'));
+                    assert.equal(await p.locator('#atlasHeroes button:visible').count(),name==='第二季'?8:2);
+                    assert(!await p.isVisible('#atlas .comingSoon') && await p.isVisible('#atlasPage.deckView'));
                 }
                 await p.getByRole('tab',{name:'漫威版'}).click();
                 assert.equal(await p.innerText('#atlasName'),'洛基');
@@ -94,10 +95,11 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
             assert(pixels>=1440 && pixels<=2880 && pixels>=Math.min(2880,rect.width*scale)-4);
             assert((await state()).selecting,'Entering the roster must not auto-lock the default hero');
             if(width===1440){
-                const before=await state();
                 await hit(892,39);await hit(1280,665);
-                await p.keyboard.press('Enter');await hit(721,835);
-                assert.deepEqual(await state(),before,'Browsing a future series must not select or lock a hero');
+                assert.equal((await state()).cursor[0],23);
+                await hit(1049,39);await hit(800,665);
+                assert.equal((await state()).cursor[0],25);
+                assert.equal((await state()).locked[0],false);
                 await hit(735,39);await hit(1280,665);
                 assert.equal((await state()).cursor[0],15);
                 await hit(578,39);

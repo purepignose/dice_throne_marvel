@@ -21,10 +21,18 @@ EMSCRIPTEN_KEEPALIVE const char* roster_info(){
                        {"reference",h==Panther ? root+"skills/skills.png" : art+"reference.png"}};
             for(int slot=0;slot<9;++slot){
                 const auto &base=tilesBP[slot];
-                auto rect=areaFor(slot,0,0,1,1);
+                auto rect=areaFor(slot,0,0,1,1,h);
                 auto help=h==Panther ? AbilityHelp{base.need,base.base} : abilityHelp(h,slot,1);
                 book["skills"].push_back({{"name",h==Panther ? std::string(base.name) : kits[h].names.at(slot)},
                     {"rect",{rect.left,rect.top,rect.width,rect.height}},{"need",help.need},{"effects",help.effects}});
+            }
+            if(h==CursedPirate){
+                book["reverse"]={{"board",art+"board_cursed.png"},{"skills",book["skills"]}};
+                for(int slot=0;slot<9;++slot){
+                    auto help=abilityHelp(h,slot,2);
+                    auto &entry=book["reverse"]["skills"][slot];
+                    entry["name"]=pirateBack[slot];entry["need"]=help.need;entry["effects"]=help.effects;
+                }
             }
             if(h!=Panther) book["deck"]=art+"deck.png";
             for(int id=19;id<=(h==Panther ? 33 : 18+int(kits[h].cards.size()));++id){
@@ -32,6 +40,9 @@ EMSCRIPTEN_KEEPALIVE const char* roster_info(){
                 book["cards"].push_back({{"id",id},{"cell",cardCell(h,id)},{"name",def.name},{"slot",def.slot},
                     {"image",h==Panther ? root+bpCard(id) : std::string()}});
             }
+            if(h==Krampus)for(int k=0;k<6;++k)
+                book["cards"].push_back({{"id",-k-1},{"name","废弃娃娃 · "+dollNames[k]},{"slot",-1},
+                    {"image",art+"minions.png"},{"rect",{k%3/3.,k/3/3.,1./3,1./3}}});
             list.push_back({heroName[h],path,f.x,f.y,f.side,std::move(book)});
         }
         return list.dump();

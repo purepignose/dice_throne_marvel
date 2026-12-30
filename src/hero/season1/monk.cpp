@@ -192,10 +192,16 @@ void Game::monkActions(int a) {
             if (burst) burstDamage-=n;
             else exchange.incoming[a].block(n,"气");
         });
+    purifyAction(a);
+}
+void Game::purifyAction(int a){
     if (!countStatus(a,"purify") || ultimate) return;
     for (auto &[id,n]:p[a].statuses) {
         if (n<=(id=="purify") || !(id==energy || id==suit || (tokens.count(id) && tokens.at(id).removable))) continue;
-        offerCost("purify",1,"净化 · 移除自身一个状态",[=]{chooseCleanse(a,"净化 · 选择移除的状态",true);});
+        offerCost("purify",1,"净化 · 移除自身一个状态",[=]{
+            if(rollDone)suspendRoll();
+            chooseCleanse(a,"净化 · 选择移除的状态",true);
+        });
         break;
     }
 }

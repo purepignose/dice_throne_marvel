@@ -37,6 +37,16 @@ const BattleTheme &battleTheme(int hero) {
         {{7,23,24}, {16,50,48}, {48,112,97}, {85,232,182}, {255,207,122}},   // Monk · jade
         {{9,15,26}, {18,32,49}, {52,87,115}, {109,233,255}, {195,255,111}},  // Ninja · ice on slate
         {{17,23,9}, {37,50,21}, {83,118,54}, {159,218,81}, {255,210,125}},   // Treant · spring leaf
+        {{11,18,35}, {23,39,71}, {65,98,137}, {113,181,246}, {255,209,95}}, // Gunslinger
+        {{27,13,27}, {63,25,41}, {135,60,62}, {255,151,60}, {255,231,169}}, // Samurai
+        {{11,23,35}, {24,45,63}, {71,100,116}, {252,84,52}, {255,223,151}}, // Tactician
+        {{8,23,23}, {17,51,42}, {66,105,56}, {187,241,82}, {255,204,91}}, // Huntress
+        {{31,10,31}, {58,22,60}, {100,66,98}, {245,111,202}, {223,246,96}}, // CursedPirate
+        {{14,20,39}, {26,47,77}, {68,107,145}, {95,222,255}, {250,178,81}}, // Artificer
+        {{17,26,46}, {34,54,80}, {108,136,156}, {255,225,129}, {195,252,255}}, // Seraph
+        {{33,11,25}, {69,20,38}, {148,57,78}, {252,78,108}, {255,210,171}}, // VampireLord
+        {{12,31,36}, {24,63,61}, {73,137,119}, {246,84,66}, {255,222,137}}, // Santa
+        {{26,15,43}, {55,32,73}, {113,64,127}, {184,230,67}, {251,164,255}}, // Krampus
     };
     static_assert(sizeof(themes) / sizeof(*themes) == Link::rosterSize);
     return themes[hero];
@@ -55,6 +65,8 @@ UI::UI(sf::RenderTarget &target, Link &l) : theme(battleTheme(Panther)), screen(
     for (auto &[id, t] : tokens) {
         string icon = "../../" + heroPath(t.hero) + "art/tokens/token_" + (t.icon < 10 ? "0" : "") +
                       to_string(t.icon) + ".png";
+        if(t.art=="minions")icon="@toy"+to_string(t.icon);
+        else if(!t.art.empty())icon="../../"+heroPath(t.hero)+"art/"+t.art+".png";
         catalog[id] = {{"name", t.name}, {"description", t.desc}, {"icon", icon}};
     }
     for (auto &entry : catalog.items())
@@ -102,7 +114,15 @@ void UI::rawText(const string &s, float x, float y, int size, C color, bool stro
 sf::Texture &UI::texture(const string &path) {
     auto &t = textures[path];
     if (!t.getSize().x) {
-        if (!t.loadFromFile(root + path))
+        if(path.rfind("@toy",0)==0 || path.rfind("@doll",0)==0){
+            auto &sheet=sheets[-1];
+            if(!sheet.getSize().x && !sheet.loadFromFile("assets/"+heroPath(Krampus)+"art/minions.png"))
+                throw runtime_error("Missing Krampus minions");
+            int k=path.back()-'0',w=sheet.getSize().x/3,h=sheet.getSize().y/3;
+            bool icon=path.rfind("@toy",0)==0;
+            if(!t.loadFromImage(sheet,{k%3*w,k/3*h+(icon?h/9:0),w,icon?w:h}))
+                throw runtime_error(path);
+        }else if (!t.loadFromFile(root + path))
             throw runtime_error("Missing asset: " + path);
         t.setSmooth(true);
         t.generateMipmap();
@@ -598,7 +618,7 @@ void UI::table() {
             auto def = cardInfo(h, id);
             def.cp = cardCost(h, id, j["players"][j["me"].get<int>()]["up"]);
             string tag = def.slot >= 0 ? "升级" : h == Doctor && id >= 19 && id <= 27 ? "准备"
-                         : id == 12 || id == 16 ? "重投" : editsDie(h, id) ? "改骰"
+                         : id == 12 || id == 16 || (id==24 && h==CursedPirate) ? "重投" : editsDie(h, id) ? "改骰"
                          : id == 10 ? "减伤" : id == 15 || id == 17 ? "加投"
                          : Game::isInstant(h, id) ? "瞬时" : "打出";
             string cost = h == Captain && id == 27 ? "1–3" : h == Loki && id == 28 ? "1/3" : to_string(def.cp);
@@ -975,6 +995,7 @@ void UI::tick(float time) {
             sheets.clear();
             for (auto it = textures.begin(); it != textures.end();) {
                 if (it->first.find("marvel/") != string::npos || it->first.find("season1/") != string::npos ||
+                    it->first.find("season2/") != string::npos || it->first.find("christmas/") != string::npos ||
                     it->first.find("#die") != string::npos)
                     it = textures.erase(it);
                 else
@@ -1135,7 +1156,7 @@ void UI::dicePicker(const vector<int> &opts) {
     auto &moves = j["moves"];
     const auto faces = j["dice"].get<Cards>();
     bool repeat = j["extra"] != 0;
-    bool reroll = selected == 12 || selected == 16;
+    bool reroll = selected == 12 || selected == 16 || (heroOf()==CursedPirate && selected==24);
     text(repeat ? "02    选择第二次操作的骰子" : "01    选择要" + string(reroll ? "重投" : "修改") + "的骰子",
          680, 270, 23, ink, true);
     text(j["roller"] == j["me"] ? "我方骰子" : "对方骰子", 1192, 270, 18, soft);

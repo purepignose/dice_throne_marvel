@@ -38,6 +38,11 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
                 return drawn;
             };
             Arena.seasonToken=(id,...args)=>{token(id,...args);tokenCues.add(id);};
+            const landscape=Arena.landscape;
+            Arena.landscape=(hero,...args)=>{
+                landscape(hero,...args);
+                window.scene=['landscape',hero];
+            };
             const sprite=Arena.sprite.bind(Arena);
             Arena.sprite=(id,left,top,...args)=>{
                 const src=Arena.items[id].img.src;
@@ -57,7 +62,9 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         let revision=0;
         const frames=()=>p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))));
         const packets=()=>p.evaluate(()=>sent.map(m=>m[2]));
+        const roster=await p.evaluate(()=>JSON.parse(Module.ccall('roster_info','string',[],[])));
         const expectScene=async h=>assert.deepEqual(await p.evaluate(()=>window.scene),
+            h>=16?['landscape',roster[h][1].split('/')[2]]:
             ['skylines-'+(1+Math.floor(h/4))+'.webp',h%4]);
         async function show(question,n,moves){
             j.question=question;
@@ -311,7 +318,12 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
             'trick','twist','web','kinetic_energy','vibranium_suit',
             'concussion','stun','blind','entangle','evade','target','fire','burn','knockdown',
             'shadow','sneak','poison','parry','critical','guard','accuracy','blessing','chi','purify',
-            'delayedPoison','smoke','ninjutsu','seed','sapling','dryad','vines','well'];
+            'delayedPoison','smoke','ninjutsu','seed','sapling','dryad','vines','well',
+            'reload','bounty','honor','dishonor','riposte','advantage','constrict','bond','bleed',
+            'nyra','nyraDown','coin','keg','wither','truce','synth','nano',
+            'healBot','healBot2','shockBot','shockBot2','nanoBot','nanoBot2',
+            'flight','glare','presence','blood','hypnosis','bell','nog','coal','gift',
+            'doll0','doll1','doll2','doll3','doll4','doll5'];
         for(let start=0;start<statuses.length;start+=3){
             j.players[1].tray=statuses.slice(start,start+3).map(id=>mark(id,1,2));
             await show('',0,[[0,'进入投掷',0,0]]);
@@ -481,8 +493,7 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
         Object.assign(j,savedDesk);
         console.log('Effect roll ownership, held-dice packet, instant edit, confirmation and card source passed');
         j.heroes=[2,7];j.players[1].name='挑战者 · 洛基';j.players[0].up=[];
-        const roster=await p.evaluate(()=>JSON.parse(Module.ccall('roster_info','string',[],[])));
-        assert.equal(roster.length,16);
+        assert.equal(roster.length,26);
         for(let h=0;h<roster.length;h++){
             j.heroes[0]=h;j.announcement=roster[h][5].skills[8].name;j.activated=false;
             j.skill='slot8';
@@ -491,13 +502,11 @@ const url=process.env.GAME_URL || 'http://127.0.0.1:8123/';
             await show('',0);j.activated=true;j.ultimate=true;
             await show('',0);await p.waitForTimeout(380);
             await snap('ultimate-'+h);
-            if(h>=8){
-                const folder=roster[h][1].split('/')[2];
-                await p.waitForFunction(name=>finishers.has(name),folder,{timeout:4000});
-                await snap('finisher-'+h);
-            }
+            const folder=roster[h][1].split('/')[2];
+            await p.waitForFunction(name=>finishers.has(name),folder,{timeout:4000});
+            await snap('finisher-'+h);
         }
-        console.log('Eight finishers and',seasonIds.length,'Season One token effects passed');
+        console.log(roster.length,'finishers and',seasonIds.length,'token effects passed');
         // An open panel must not mask a result. Lost connections after the last update
         // must not send the remaining player back to the lobby.
         await tap(640,165);

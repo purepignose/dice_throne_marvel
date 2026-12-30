@@ -29,13 +29,13 @@ const bool initWitch = [] {
     return true;
 }();
 bool positive(string id) {
-    return id == "well" || id == "smoke" || id == "ninjutsu" || id == "chi" || id == "purify" || id == "guard" || id == "parry" || id == "critical" || id == "accuracy" ||
+    return id=="bell" || id=="nog" || id=="blood" || id=="hypnosis" || id=="flight" || id=="synth" || id == "bond" || id == "advantage" || id == "honor" || id == "riposte" || id == "reload" || id == "well" || id == "smoke" || id == "ninjutsu" || id == "chi" || id == "purify" || id == "guard" || id == "parry" || id == "critical" || id == "accuracy" ||
            id == "shadow" || id == "sneak" || id == "fire" || id == "evade" || id == "agile" || id == "bolt" || id == "break" || id == "light" || id == "flare" || id == "prob" ||
            id == "magic" || id == "blast" || id == "foresight" || id == "again" || id == "trick" ||
            id == energy;
 }
 bool negative(string id) {
-    return id == "vines" || id == "delayedPoison" || id == "poison" || id == "burn" || id == "knockdown" || id == "blind" || id == "entangle" || id == "target" || id == "concussion" || id == "stun" || id == "twist" || id == "web" || id == "bomb1" || id == "bomb2" || id == "bands";
+    return id=="coal" || id=="glare" || id=="nano" || id=="keg" || id=="truce" || id=="wither" || id == "bleed" || id == "constrict" || id == "dishonor" || id == "bounty" || id == "vines" || id == "delayedPoison" || id == "poison" || id == "burn" || id == "knockdown" || id == "blind" || id == "entangle" || id == "target" || id == "concussion" || id == "stun" || id == "twist" || id == "web" || id == "bomb1" || id == "bomb2" || id == "bands";
 }
 } // namespace
 void Game::witchActions(int a) {
@@ -110,7 +110,9 @@ void Game::witchActions(int a) {
         // 从本局两张英雄提示卡中选取，无需该英雄已持有此标记。
         for (auto &[id, t] : tokens)
             if ((heroes[0] == t.hero || heroes[1] == t.hero ||
-                 (id=="evade" && (heroes[0]==Monk || heroes[1]==Monk))) && positive(id))
+                 (id=="evade" && (heroes[0]==Monk || heroes[1]==Monk)) ||
+                 (id=="purify" && (heroes[0]==Seraph || heroes[1]==Seraph)) ||
+                 (id=="guard" && (heroes[0]==Tactician || heroes[1]==Tactician))) && positive(id))
                 choose(id, t.name);
         if (heroes[0] == Panther || heroes[1] == Panther)
             choose(energy, "动能");

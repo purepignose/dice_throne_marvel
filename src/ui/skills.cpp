@@ -69,7 +69,16 @@ const Tile tilesBP[] = {
      {377, 561, 352, 104},
      {"获得振金战甲和 3 动能，然后造成 11 点终极伤害。", "激活后对手无法响应，伤害不可防御或避免。"},
      {}}};
-sf::FloatRect areaFor(int i, float x, float y, float w, float h) {
+sf::FloatRect areaFor(int i, float x, float y, float w, float h,int hero) {
+    if(hero==Krampus || hero==Santa){
+        // 圣诞面板的纵横比不同，图鉴、悬停、升级与点击共用相同边界。
+        static const int left[]={13,239,239,915,915,1130,13,1130};
+        bool demon=hero==Krampus;
+        float height=demon?756.f:841.f;
+        if(i==8)return {x+w*.349f,y+h*(demon?638:722)/height,w*.308f,h*110/height};
+        bool bottom=i==1 || i==4 || i==6 || i==7;
+        return {x+left[i]*w/1350,y+((demon?111:196)+(bottom?325:0))*h/height,w*210/1350,h*317/height};
+    }
     auto r = tilesBP[i].bounds;
     return {x + r.left * w / 1100, y + r.top * h / 671, r.width * w / 1100, r.height * h / 671};
 }
@@ -108,7 +117,7 @@ void UI::skillImage(int k, float x, float y, float w, float h, bool advanced, in
         return;
     }
     auto size = texture(board(seat)).getSize();
-    auto r = areaFor(k, 0, 0, size.x, size.y);
+    auto r = areaFor(k, 0, 0, size.x, size.y,heroOf(seat));
     pic(board(seat), x, y, w, h,
         {int(round(r.left)), int(round(r.top)), int(round(r.width)), int(round(r.height))});
 }
@@ -141,7 +150,7 @@ void UI::stopControls() {
 }
 void UI::tiles(float x, float y, float w, float h, bool interactive) {
     for (int i = 0; i < 9; i++) {
-        auto r = areaFor(i, x, y, w, h);
+        auto r = areaFor(i, x, y, w, h,heroOf(viewing()));
         bool advanced = upgraded(i);
         bool hot = interactive && r.contains(mouse);
         bool available = false;
@@ -187,7 +196,7 @@ void UI::tiles(float x, float y, float w, float h, bool interactive) {
         float t=now-f.at;
         if(t<0 || t>=1.26f) continue;
         bool onBoard=f.seat==viewing();
-        auto r=areaFor(f.slot,x,y,w,h);
+        auto r=areaFor(f.slot,x,y,w,h,heroOf(f.seat));
         const auto &colors=battleTheme(heroOf(f.seat));
         // The remote player's upgrade lands in their badge, never on our board.
         float tx=onBoard?r.left+r.width/2:f.seat==link.state["me"]?531:1245;
@@ -234,8 +243,9 @@ void UI::skillDetail(int slot, int which, bool full) {
             for (auto &id : link.state["players"][seat]["up"])
                 if (cardInfo(h, id).slot == slot)
                     tier = upgradeTier(h, id);
-        name = kits[h].names.at(slot);
-        auto help = abilityHelp(h, slot, tier);
+        bool flipped=h==CursedPirate && link.state["players"][seat].value("cursed",false);
+        name = flipped ? pirateBack.at(slot) : kits[h].names.at(slot);
+        auto help = abilityHelp(h, slot, flipped?2:tier);
         req = help.need;
         lines = help.effects;
     }

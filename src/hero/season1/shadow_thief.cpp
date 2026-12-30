@@ -12,7 +12,7 @@ const bool initShadowThief = [] {
          actionCard("遁入阴影",4,20,InstantAction,"获得暗影。无法避免已经激活的终极能力。"),
          actionCard("暗影币",0,21,InstantAction,"获得 2 CP，有暗影则改为 3 CP。"),
          actionCard("暗影操控",4,22,RollAction,"改变任意一颗骰子的点数，有暗影则改两颗不同的骰子。"),
-         actionCard("毒伤",2,23,RollAction,"对对手施加一枚中毒。"),
+         actionCard("毒伤",2,23,InstantAction,"对对手施加一枚中毒。"),
          actionCard("鬼鬼祟祟",1,32,MainAction,"获得隐匿攻击。")},
         {"匕首突刺","破隐一击","迅捷突袭","暗影之舞","卡牌大师","暗影防御","扒窃","后发制人","暗影刺杀"},
         4,{6,4,8,12,17,14,15,16,13,1,33,7,11,3,2,5,10,9},"shadow"};
@@ -140,7 +140,7 @@ void Game::shadowThiefCard(int a,int id,bool options,vector<Move> &out,Move m) {
                 edit.group=id;
                 out.push_back(edit);
             }
-        } else if ((id==29 && !shadow) || id==30 || (id==32 && rollPhase()) ||
+        } else if ((id==29 && !shadow) || id==30 || id==32 ||
                    ((id==27 || id==28 || id==33) && a==active && (phase==Main || phase==After)))
             out.push_back({id,"打出"});
         return;

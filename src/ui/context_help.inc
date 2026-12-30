@@ -97,6 +97,8 @@ void UI::statusHint() {
                     if (hotOwner < 0 || owner == hotOwner)
                         counts += string(owner == me ? "我方" : "对方") + "的锤 · " +
                                   (owner == seat ? "在手" : "已飞掷") + "    ";
+                } else if(item.contains("used")){
+                    counts+=string(seat==me?"我方":"对方")+(item["used"]?" · 本回合已用    ":" · 本回合未用    ");
                 } else
                     counts += string(seat == me ? "我方 " : "对方 ") + num(item["count"]) +
                               (item["max"] > 0 ? " / " + num(item["max"]) : "") +

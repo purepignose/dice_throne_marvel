@@ -110,7 +110,19 @@ void Game::maintain(int i) {
     upkeepDelta[0] = upkeepDelta[1] = 0;
     maintenanceHit[0] = maintenanceHit[1] = {};
     upkeepEffects.clear();
+    if(cursed[i])note(p[i].name+" · 咒缚维持损失 4 点生命，不能防止");
+    if(countStatus(i,"coin") && heroes[i]!=CursedPirate)upkeepDelta[i]-=countStatus(i,"coin");
+    if(countStatus(i,"keg"))upkeepEffects.push_back(10);
+    if(heroes[i]==Artificer){
+        upkeepEffects.push_back(11);
+        if(robot(i,2) || countStatus(i,"synth")>=3)upkeepEffects.push_back(13);
+    }
+    for(int n=0;n<countStatus(i,"nano");++n)upkeepEffects.push_back(12);
+    if (heroes[i]==Gunslinger) add(i,"reload");
     if (heroes[i]==Treant) upkeepEffects.push_back(7);
+    if(countStatus(i,"presence"))upkeepDelta[1-i]-=countStatus(i,"presence");
+    if (heroes[i]==Huntress && !nyraActive[i]) upkeepEffects.push_back(8);
+    for(int k=0;k<countStatus(i,"bleed");++k)upkeepEffects.push_back(9);
     if (countStatus(i, "burn")) upkeepEffects.push_back(4);
     if (countStatus(i, "fire")) upkeepEffects.push_back(5);
     if (countStatus(i, "poison")) upkeepEffects.push_back(6);
@@ -131,7 +143,7 @@ void Game::continueMaintenance(int i) {
         finishMaintenance(i);
         return;
     }
-    const char *labels[] = {"宇宙光耀", "诡计多端", "定时炸弹 01", "定时炸弹 02", "灼烧", "火焰专精", "中毒", "默默耕耘"};
+    const char *labels[] = {"宇宙光耀", "诡计多端", "定时炸弹 01", "定时炸弹 02", "灼烧", "火焰专精", "中毒", "默默耕耘", "妮拉", "流血", "炸药桶", "收集配件", "纳米爆弹", "布置或引爆纳米爆弹"};
     vector<Option> opts;
     for (int k : set<int>(upkeepEffects.begin(), upkeepEffects.end())) {
         opts.push_back({labels[k], [=] {
@@ -142,6 +154,24 @@ void Game::continueMaintenance(int i) {
                                 continueMaintenance(i);
                             } else if (k == 1)
                                 trickRoll(i, 0);
+                            else if(k>=11 && k<=13)robotUpkeep(i,k);
+                            else if(k==10){
+                                if(countStatus(i,"keg"))pirateUpkeep(i);else continueMaintenance(i);
+                            }
+                            else if (k==8) {
+                                if(nyraHP[i]>=5){nyraActive[i]=true;note(p[i].name+" · 妮拉重新激活");}
+                                else nyraHealth(i,1);
+                                continueMaintenance(i);
+                            } else if (k==9) {
+                                if(!countStatus(i,"bleed"))return continueMaintenance(i);
+                                rollFor(i,1,"流血",[=](Cards v){
+                                    if(countStatus(i,"bleed")){
+                                        if(v[0]<=4)--upkeepDelta[i];
+                                        else removeOne(i,"bleed");
+                                    }
+                                    continueMaintenance(i);
+                                });
+                            }
                             else if (k==7)
                                 grow(i,1,[=]{continueMaintenance(i);});
                             else if (k >= 4 && k <= 6) {
@@ -163,10 +193,9 @@ void Game::finishMaintenance(int i) {
     auto apply = [=] {
         for (int t : {i, 1 - i}) {
             int hp = p[t].hp;
-            if (upkeepDelta[t] < 0)
-                p[t].loseHP(-upkeepDelta[t]);
-            if (upkeepDelta[t] > 0)
-                p[t].healHP(upkeepDelta[t]);
+            int net=upkeepDelta[t]-(t==i && cursed[i]?4:0);
+            if(net<0)p[t].loseHP(-net);
+            if(net>0)p[t].healHP(net);
             if (maintenanceHit[t].amount)
                 reportHit(t, hp, maintenanceHit[t], 0, "维持伤害");
             else if (upkeepDelta[t])

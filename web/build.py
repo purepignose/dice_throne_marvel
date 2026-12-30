@@ -13,7 +13,7 @@ shutil.copy2("NOTICE.txt",out/"NOTICE.txt")
 shutil.copytree(web/"vendor", out/"vendor", dirs_exist_ok=True)
 shutil.copytree("assets/audio",out/"assets/audio",dirs_exist_ok=True)
 (out/".nojekyll").touch()
-for name in ("index.html","crown.svg","rooms.js","atlas.js","app.js","render.js","season-fx.js","style.css"):
+for name in ("index.html","crown.svg","rooms.js","atlas.js","app.js","render.js","landscapes.js","marvel-fx.js","season-fx.js","style.css"):
     shutil.copy2(web/name,out/name)
 
 def images():
@@ -24,12 +24,14 @@ def images():
         for p in (bp/d).glob("*.png"):
             if p.name not in ("cards.png","dice.png"):
                 yield p
-    for folder in sorted([*Path("assets/marvel").iterdir(), *Path("assets/season1").iterdir()]):
+    for folder in sorted(p for series in ("marvel", "season1", "season2", "christmas")
+                         for p in (Path("assets") / series).iterdir()):
         if folder.name == "black_panther" or not folder.is_dir():
             continue
         yield folder/"portrait.png"
         for p in (folder/"art").rglob("*"):
-            if p.is_file() and (p.stem in ("reference","deck","board","illusions","dice") or p.parent.name=="tokens"):
+            if p.is_file() and (p.stem in ("reference","deck","board","board_cursed","illusions","dice",
+                                               "nyra","nyra_down","minions") or p.parent.name=="tokens"):
                 yield p
 
 def assets():
@@ -43,7 +45,7 @@ def assets():
             if target.exists() and target.stat().st_mtime >= p.stat().st_mtime and "--force-assets" not in sys.argv:
                 continue
             # Keep the original coordinate system for SFML texture rectangles.
-            limit = 3840 if p.stem=="deck" else 2400 if p.stem in ("board","main") else 1800
+            limit = 3840 if p.stem=="deck" else 2400 if p.stem in ("board","main","board_cursed","minions") else 1800
             if p.stem != "dice":
                 im.thumbnail((limit,limit),Image.Resampling.LANCZOS)
             im.save(target,quality=89,method=3)

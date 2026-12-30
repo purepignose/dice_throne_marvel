@@ -16,6 +16,7 @@ void UI::pickEffectDice(const vector<int> &ids) {
     const auto &moves = j["moves"];
     const auto &faces = j["effectDice"];
     int first = moves[ids.front()][4]["diceMask"];
+    bool hypnotize = j.value("question", "").find("催眠")==0;
     bool pair = (first & (first - 1)) != 0;
     int need = pair ? 2 : 1;
     int n = faces.size();
@@ -24,13 +25,13 @@ void UI::pickEffectDice(const vector<int> &ids) {
     if (pair)
         rawText(upgraded ? "连锁闪电 II" : "连锁闪电", 317, 280, 33, theme.highlight, true, 490);
     else {
-        token({{"id", "beam"}}, 312, 257, 47);
-        rawText("宇宙光束", 370, 280, 33, theme.highlight, true, 440);
+        token({{"id", hypnotize?"hypnosis":"beam"}}, 312, 257, 47);
+        rawText(hypnotize?"催眠":"宇宙光束", 370, 280, 33, theme.highlight, true, 440);
     }
     rawText(pair ? "选择两颗骰子" : "选择一颗骰子", 906, 280, 20, ink, true, 156);
     box(316, 325, 808, 1, theme.edge);
-    int size = n > 3 ? 148 : 166;
-    int step = size + 47;
+    int size = n > 4 ? 124 : n > 3 ? 148 : 166;
+    int step = size + (n > 4 ? 36 : 47);
     for (int k = 0; k < n; ++k) {
         float center = 720 + (k - (n - 1) * .5f) * step;
         auto old = find(pickedDice.begin(), pickedDice.end(), k);
@@ -62,8 +63,8 @@ void UI::pickEffectDice(const vector<int> &ids) {
         }
     }
     int x = pair ? 554 : 321;
-    rawText(pair ? "攻击伤害" : "攻击加成", x, 619, 20, soft, true);
-    string points = move < 0 ? "—" : (pair ? "" : "+") + num(moves[move][4]["value"]);
+    rawText(hypnotize?"对手重投":pair ? "攻击伤害" : "攻击加成", x, 619, 20, soft, true);
+    string points = move < 0 ? "—" : hypnotize?"第 "+to_string(pickedDice.front()+1)+" 颗":(pair ? "" : "+") + num(moves[move][4]["value"]);
     rawText(points, x + 138, 619, 36, move < 0 ? soft : theme.highlight, true, 90, true);
     if (move >= 0) {
         if (button("确认选择", 862, 588, 260, 62, true, 22)) {
@@ -83,7 +84,8 @@ void UI::pickStatusDice(const map<string, Cards> &groups) {
     int n = dice.size();
     dialogPlate(268, 149, 904, 602);
     bool defense = diceSource == "slot7", tax = diceSource=="slot0";
-    bool reroll = tax || diceSource=="seed";
+    bool bell=diceSource=="bell";
+    bool reroll = tax || diceSource=="seed" || diceSource=="advantage";
     bool inspectSkill = false;
     if ((defense || diceSource == "prob") && groups.count("slot7") && groups.count("prob")) {
         // Two different ways to spend the same token. A change of source
@@ -121,9 +123,21 @@ void UI::pickStatusDice(const map<string, Cards> &groups) {
     if (chosenDie >= 0)
         for (int i : ids)
             if (moves[i][4]["diceMask"] == (1 << chosenDie)) targets.push_back(i);
-    if (reroll) {
+    if (bell && !targets.empty()) {
+        if(targets.size()==1)preview=targets.front();
+        for(int k=0;k<int(targets.size());++k){
+            int id=targets[k], x=720+(2*k+1-int(targets.size()))*161;
+            bool six=moves[id][4]["targetFace"]==6;
+            if(button("",x-144,476,288,111,preview==id,21))preview=id;
+            if(six)pic(die(6,chosenDie),x-119,495,72,72);
+            else token({{"id","bell"}},x-119,495,72);
+            rawText(six?"3 枚 · 改为 6":"1 枚 · 重投",x+38,532,23,ink,true,164,true);
+        }
+        reroll=preview>=0 && moves[preview][4]["targetFace"]==0;
+    } else if (reroll) {
         if (!targets.empty()) preview=targets.front();
-        rawText(preview>=0?(tax?"花费 1 CP 重投选中的骰子":"花费幼种树灵重投选中的骰子"):"点选亮边骰子",720,535,22,ink,true,646,true);
+        string cost=tax?"1 CP":diceSource=="advantage"?"1 战术优势":"幼种树灵";
+        rawText(preview>=0?"花费 "+cost+" 重投选中的骰子":"点选亮边骰子",720,535,22,ink,true,646,true);
     } else if (targets.empty()) {
         rawText("点选亮边骰子查看可改的骰面", 720, 535, 21, soft, false, 646, true);
     } else {
@@ -138,7 +152,7 @@ void UI::pickStatusDice(const map<string, Cards> &groups) {
         }
     }
     box(316, 630, 808, 1, theme.edge);
-    impactPreview(moves[ids.front()], 317, 657, 470);
+    if(!bell || preview>=0)impactPreview(moves[preview>=0?preview:ids.front()], 317, 657, 470);
     if (preview >= 0) {
         if (button(reroll ? "确认重投" : "确认修改", 862, 657, 260, 62, true, 22)) {
             action = preview;

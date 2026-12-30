@@ -20,14 +20,25 @@ constexpr Fighter fighters[] = {{"雷神", "THOR", "thor", 1468, 55, 36, 120},
                                 {"圣骑士", "PALADIN", "paladin", 1526, 7, 9, 96},
                                 {"武僧", "MONK", "monk", 1526, 8, 6, 82},
                                 {"忍者", "NINJA", "ninja", 1526, 58, 47, 112},
-                                {"树精", "TREANT", "treant", 1526, 38, 45, 114}};
+                                {"树精", "TREANT", "treant", 1526, 38, 45, 114},
+                                {"枪手", "GUNSLINGER", "gunslinger", 1106, 18, 9, 110},
+                                {"武士", "SAMURAI", "samurai", 1100, 52, 23, 111},
+                                {"战术家", "TACTICIAN", "tactician", 1100, 29, 19, 112},
+                                {"女猎手", "HUNTRESS", "huntress", 1100, 60, 2, 91},
+                                {"咒缚海盗", "CURSED PIRATE", "cursed_pirate", 1100, 111, 3, 112},
+                                {"发明家", "ARTIFICER", "artificer", 1100, 115, 20, 113},
+                                {"炽天使", "SERAPH", "seraph", 1100, 61, 50, 113},
+                                {"吸血鬼领主", "VAMPIRE LORD", "vampire_lord", 1100, 50, 19, 110},
+                                {"圣诞老人", "SANTA", "santa", 1477, 70, 31, 115},
+                                {"圣诞恶魔", "KRAMPUS", "krampus", 1473, 75, 19, 111}};
 // Hero IDs stay global. Empty series never create a network selection.
 struct HeroSeries {
     const char *name;
     int first, count;
 };
-constexpr HeroSeries heroSeries[] = {{"漫威版", 0, Barbarian}, {"第一季", Barbarian, HeroCount - Barbarian},
-                                     {"第二季", HeroCount, 0}, {"圣诞特别", HeroCount, 0}};
+constexpr HeroSeries heroSeries[] = {{"漫威版", 0, Barbarian}, {"第一季", Barbarian, seasonTwoStart - Barbarian},
+                                    {"第二季", seasonTwoStart, std::min<int>(HeroCount,holidayStart) - seasonTwoStart},
+                                    {"圣诞特别", holidayStart, std::max(0,HeroCount - holidayStart)}};
 static_assert(std::size(fighters) == Link::rosterSize);
 static_assert(std::string_view(fighters[Link::panther].folder) == "black_panther");
 } // namespace
@@ -85,12 +96,13 @@ void UI::art(int id, float x, float y, float w, float h, Portrait framing, int o
         crop.top += (crop.height - height) / 2;
         crop.height = height;
 #ifdef __EMSCRIPTEN__
-        if (id >= Barbarian && id <= Treant && std::abs(w) > 2*h) {
+        if (id >= 0 && id < HeroCount && std::abs(w) > 2*h) {
             // A wide cut-in must centre on the eyes, not the square avatar.
             static constexpr int eyeOffset[][2] = {
-                {26,6}, {-1,10}, {15,8}, {-8,0}, {-2,-2}, {0,-8}, {6,6}, {2,2}
+                {3,-4},{0,-2},{-4,0},{5,0},{12,-9},{4,1},{6,-4},{5,-4},
+                {26,6}, {-1,10}, {15,8}, {-8,0}, {-2,-2}, {0,-8}, {6,6}, {2,2},{2,-9},{3,-3},{-2,-4},{2,-8},{-1,-2},{0,5},{2,-7},{3,-1},{3,-6},{-4,-9}
             };
-            const auto &offset=eyeOffset[id-Barbarian];
+            const auto &offset=eyeOffset[id];
             crop.left += int(offset[0]*s);
             crop.top += int(offset[1]*s);
         }
@@ -112,7 +124,12 @@ void UI::art(int id, float x, float y, float w, float h, Portrait framing, int o
 void UI::selection() {
     const auto &j = link.state;
     int me = j["me"];
-    if (shown[me] == -1 && j["cursor"][me].get<int>() >= Barbarian) selectedSeries = 1;
+    if (shown[me] == -1) {
+        const int id=j["cursor"][me];
+        for (int k=0;k<int(std::size(heroSeries));++k)
+            if (id>=heroSeries[k].first && id<heroSeries[k].first+heroSeries[k].count)
+                selectedSeries=k;
+    }
     const C red(229, 29, 51), paper(255, 249, 228), black(10, 11, 19), yellow(255, 209, 55);
     const C team[] = {C(55, 222, 255), C(255, 154, 55)};
     box(0, 0, 1440, 900, black);

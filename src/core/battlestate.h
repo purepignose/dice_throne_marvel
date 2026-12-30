@@ -17,6 +17,9 @@ struct BattleState {
     void healHP(int amount);
 
     // -- CP --
+    int coalPenalty(int amount,int cost=0) const {
+        return amount>0 && cp-cost<cp_max && getStatus("coal")>=4;
+    }
     void addCP(int amount);
     bool spendCP(int amount);
 

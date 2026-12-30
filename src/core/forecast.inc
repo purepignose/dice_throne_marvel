@@ -6,6 +6,13 @@ json Game::forecast(const Move &m) {
     auto row = [&](int seat, string key, int from, int to) {
         out.push_back({seat, key, from, to});
     };
+    auto previewCP = [&](int seat,int cost,int gain,int high=0){
+        const auto &b=p[seat];
+        int base=b.cp-cost-b.coalPenalty(gain,cost);
+        row(seat,high?"cpRange":"cp",b.cp,min(b.cp_max,base+gain));
+        if(high)out.back().push_back(min(b.cp_max,base+high));
+        if(b.coalPenalty(gain,cost))row(seat,"coal",4,0);
+    };
     auto status = [&](int seat, string key, int delta) {
         int old = countStatus(seat, key);
         auto &limits = p[seat].limits;
@@ -13,8 +20,7 @@ json Game::forecast(const Move &m) {
         if (limits.count(key)) n = min(n, limits.at(key));
         if (key == energy && delta > 0 && n >= limits.at(key)) {
             n = 0;
-            int cp = p[seat].cp - (seat == a ? cardInfo(h, id).cp : 0);
-            row(seat, "cp", cp, min(p[seat].cp_max, cp + 2));
+            previewCP(seat,seat==a && id>0?cardInfo(h,id).cp:0,2);
         }
         row(seat, key, old, n);
         if ((key == "target" || key == "shadow") && bursts.empty() && seat != active &&
@@ -54,8 +60,13 @@ json Game::forecast(const Move &m) {
         const auto &o = id == -6 ? actions.at(x) : pending.front().options.at(x);
         if (o.spend=="cp") row(a,"cp",p[a].cp,p[a].cp-o.quantity);
         else if (o.quantity) status(a, o.spend, -o.quantity);
+        if(o.spend=="advantage"){
+            if(o.first.find("1 CP")!=string::npos)previewCP(a,0,1);
+            if(o.first.find("施加锁定")!=string::npos)status(1-a,"target",1);
+            if(o.first.find("获得守护")!=string::npos)status(a,"guard",1);
+        }
         if (id==-6 && o.spend=="sapling")
-            row(a,"cp",p[a].cp,min(p[a].cp_max,p[a].cp+(o.first.find("抽")!=string::npos?-1:1)));
+            previewCP(a,0,o.first.find("抽")!=string::npos?-1:1);
         if (id==-6 && o.spend=="chi" && o.first.find("抵挡")!=string::npos) reduce(a,o.quantity);
         if (id==-6 && o.spend=="guard") {
             auto hit=exchange.incoming[a];
@@ -79,10 +90,9 @@ json Game::forecast(const Move &m) {
         id = o.card;
     }
     if (id <= 0 || extraCard) return out;
-    int cp = p[a].cp;
     int fee = this->fee(a, id);
     if (x == -1) {
-        row(a, "cp", cp, min(cp + 1, p[a].cp_max));
+        previewCP(a,0,1);
         return out;
     }
     if (h == Captain && id == 27) fee += x;
@@ -91,10 +101,51 @@ json Game::forecast(const Move &m) {
     int gain = id == 9 ? 2 : h == Panther && id == 27 ? 3 : 0;
     if (h == Thor && (id == 31 || id == 33)) gain++;
     if (h == ShadowThief && id == 30) gain = 2 + countStatus(a,"shadow");
-    if (id == 3) {
-        row(a, "cpRange", cp, min(p[a].cp_max, cp - fee + 1));
-        out.back().push_back(min(p[a].cp_max, cp - fee + 3));
-    } else if (fee || gain) row(a, "cp", cp, min(cp - fee + gain, p[a].cp_max));
+    if(h==CursedPirate && id==27 && p[1-a].cp)gain=1;
+    if(h==VampireLord && id==32)gain=1;
+    if(h==VampireLord && id==33)gain=2*x;
+    if(h==Krampus && id==30)gain=2;
+    if(id==3)previewCP(a,fee,1,3);
+    else if(fee || gain)previewCP(a,fee,gain);
+    if(h==Gunslinger && id==31)status(1-a,"bounty",1);
+    if(h==Gunslinger && id==32)status(a,"reload",1);
+    if(h==Samurai){
+        if(id==28)status(1-a,"dishonor",1);
+        if(id==30)status(a,"riposte",1);
+        if(id==31)status(a,"honor",2);
+        if(id==32)status(1-a,"dishonor",2);
+    }
+    if(h==Tactician){
+        if(id==29)status(a,"advantage",2);
+        if(id==31){reduce(a,3);status(1-a,"constrict",1);}
+    }
+    if(h==Huntress && id==29)status(a,"bond",1);
+    if(h==CursedPirate){
+        if(id==27 && p[1-a].cp)previewCP(1-a,1,0);
+        if(id==28)status(1-a,"truce",1);
+        if(id==31 && !cursed[a])status(a,"coin",1);
+        if(id==32 || id==33)status(1-a,"keg",1);
+    }
+    if(h==Seraph && id==31)status(a,"presence",1);
+    if(h==VampireLord){
+        if(id==32)status(a,"blood",1);
+        if(id==33)status(a,"blood",-x);
+        if(id==34){status(a,"hypnosis",1);status(a,"blood",2);status(1-a,"bleed",1);}
+    }
+    if(h==Santa){
+        if(id==26){status(a,"nog",-5);status(a,"bell",1);}
+        if(id==31 && countStatus(a,"nog")<3)status(a,"nog",5);
+    }
+    if(h==Krampus){
+        if(id==27)status(a,"gift",-1);
+        if(id==29)status(1-a,"coal",2);
+    }
+    if(h==Artificer){
+        if(id==28 || id==31)status(1-a,"nano",1);
+        if(id==30)status(a,"synth",2);
+        if(id==28 || id==29)reduce(a,2+x);
+        if(id==29 && x)status(a,"synth",-1);
+    }
     if (h==ShadowThief) {
         if (id==29) status(a,"shadow",1);
         if (id==32) status(1-a,"poison",1);

@@ -2,6 +2,7 @@
 #include "battlestate.h"
 #include <algorithm>
 #include <array>
+#include <functional>
 
 enum class Kind { Normal, Undefendable, Pure, Collateral, Ultimate };
 inline const std::string kindName[] = {"普通", "不可防御", "真实", "附属", "终极"};
@@ -18,7 +19,7 @@ struct Hit {
     std::string modifiers, shields, halfSources, fullSource;
     // 只有按当前驭电数计伤的攻击才启用，保留其他增伤和防护。
     int boltBonus = -1;
-    int targetBonus = 0, reflected = 0;
+    int targetBonus = 0, reflected = 0, redirected = 0;
     bool shadowed = false; // Reversible until damage resolves. A spent shield is tracked separately.
     void syncTarget(bool targeted) {
         int extra = targeted && attack && amount > 0 && kind != Kind::Pure && kind != Kind::Collateral ? 2 : 0;
@@ -53,17 +54,19 @@ struct Hit {
         else if (all) line += "   " + fullSource + "全部抵挡";
         else if (!halfSources.empty()) line += halfSources;
         else if (halves) line += "   减半 ×" + std::to_string(halves);
+        if (redirected) line += "   妮拉承担 "+std::to_string(redirected);
         if (survivor) line += "   不屈的意志";
         return line + "   →   " + std::to_string(total(hpBefore)) + " 点";
     }
     int total(int hpBefore = -1) const {
         int sub = std::max(0, amount - blocked);
         int damage = (all || shadowed) ? 0 : std::max(0, sub - halves * ((sub + 1) / 2));
+        damage=std::max(0,damage-redirected);
         return survivor ? std::min(damage, std::max(0, (hpBefore < 0 ? survivor->hp : hpBefore) - 1)) : damage;
     }
     void settle() {
         amount = total();
-        halves = blocked = 0;
+        halves = blocked = redirected = 0;
         all = shadowed = false;
         survivor = nullptr;
     }
@@ -75,8 +78,10 @@ struct Hit {
 struct Exchange {
     // 每个下标存放该玩家即将承受的伤害
     Hit incoming[2];
-    int healing[2]{};
+    int healing[2]{}, steal[2]{};
     // 与本次攻击同时结算的附属伤害，不受锁定、攻击修正或防御能力影响。
     int collateral[2]{};
+    // 牌面写在攻击伤害“然后”之后的奖励，须等本次攻击和防御全部结算。
+    std::function<void()> reward;
     void apply(std::array<BattleState, 2> &players) const;
 };

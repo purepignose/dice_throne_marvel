@@ -67,11 +67,17 @@ void Game::removeOne(int seat, const string &key) {
     string name = key == energy ? "动能" : key == suit ? "振金战甲" : tokens.at(key).name;
     note(p[seat].name + " 移除" + name);
 }
-void Game::chooseCleanse(int seat, const string &title, bool spendPurify) {
+void Game::chooseCleanse(int seat, const string &title, bool spendPurify,int chooser,bool spendBlood) {
     vector<Option> opts;
     auto entry = [&](const string &key, const string &name) {
-        if (countStatus(seat,key)<=(spendPurify && key=="purify")) return;
-        opts.push_back({"移除" + name, [=] { removeOne(seat, key); }});
+        int cost = spendBlood && key=="blood" ? 2 : (spendPurify && key=="purify");
+        if (countStatus(seat,key)<=cost) return;
+        opts.push_back({"移除" + name, [=] {
+            if(chooser>=0 && chooser!=seat && phase==Attack){
+                removeAfterReply=key;
+                note("神圣净化 · 攻击修正结束时移除"+name+"，可先花费");
+            }else removeOne(seat,key);
+        }});
     };
     for (auto &[key, def] : tokens) {
         if (!def.removable) continue;
@@ -91,8 +97,15 @@ void Game::chooseCleanse(int seat, const string &title, bool spendPurify) {
             remove();
         };
     }
+    if(spendBlood){
+        for(auto &o:opts)o.second=[=,remove=o.second]{
+            p[seat].lostStatus("blood",2);
+            flags[seat]["blood2"]=1;
+            remove();
+        };
+    }
     opts.push_back({"不移除", [] {}});
-    ask(seat, title, std::move(opts));
+    ask(chooser<0?seat:chooser, title, std::move(opts));
 }
 void Game::preventStatus(int seat) {
     vector<Option> opts;
@@ -106,15 +119,20 @@ void Game::preventStatus(int seat) {
 }
 
 void Game::endRollPenalties() {
+    if (flags[active]["tightRoll"]) {
+        p[active].lostStatus("constrict",1);
+        flags[active]["tightRoll"]=0;
+    }
     if (flags[active]["tangledRoll"]) {
         p[active].lostStatus("entangle", 1);
         flags[active]["tangledRoll"] = 0;
     }
     p[active].setStatus("blind", 0);
+    p[active].setStatus("glare",0);
 }
 void Game::checkBlind() {
     int a = active;
-    bool blind = countStatus(a, "blind");
+    bool blind = countStatus(a, "blind"),glare=countStatus(a,"glare");
     endRollPenalties();
     auto activate = [=] {
         activated = true;
@@ -122,13 +140,27 @@ void Game::checkBlind() {
         inflicted[1].clear();
         selectskill();
     };
-    if (!blind || skill == "slot8" || skill == "wakanda_forever") return activate();
+    if (skill == "slot8" || skill == "wakanda_forever") return activate();
+    auto dazzle=[=]{
+        if(!glare)return activate();
+        rollFor(a,1,"眩光",[=](Cards v){
+            if(v[0]==1){
+                flags[a]["madeAttack"]=1;
+                note("眩光 · "+announcedSkill+" 未生效");
+                skill.clear();stage(After,a);return;
+            }
+            flags[a]["glareHalf"]=v[0]<=3;
+            activate();
+        });
+    };
+    if(!blind)return dazzle();
     rollFor(a, 1, "致盲", [=](Cards v) {
         if (v[0] <= 2) {
+            flags[a]["madeAttack"]=1;
             note("致盲 · " + announcedSkill + " 未生效");
             skill.clear();
             stage(After, a);
-        } else activate();
+        } else dazzle();
     });
 }
 
@@ -179,6 +211,16 @@ void Game::seasonActions(int a) {
             if (burst) ++burstHalves;
             else exchange.incoming[a].halve("守护");
         });
+    if (attackBoost(a) && countStatus(a,"reload"))
+        offerCost("reload",1,"重新装弹 · 增加一骰点数的一半",[=]{spendReload(a);});
+    krampusActions(a);
+    santaActions(a);
+    vampireActions(a);
+    flightActions(a);
+    artificerActions(a);
+    huntressActions(a);
+    tacticianActions(a);
+    samuraiActions(a);
     treantActions(a);
     monkActions(a);
     churchTax(a);
@@ -225,6 +267,16 @@ void Game::extraProtection(int t, int damage, int halves, int die, vector<Option
         o.quantity=o.prevent=n;
         o.damage=damage;
         o.halves=halves;
+    }
+    if (countStatus(t,"advantage")>=4 && !countStatus(t,"guard")) {
+        opts.push_back({"战术优势 · 获得守护",[=]{
+            contestProtection(t,"advantage",[=]{
+                if(countStatus(t,"advantage")>=4){p[t].lostStatus("advantage",4);add(t,"guard");}
+                retry();
+            },retry);
+        }});
+        opts.back().spend="advantage";
+        opts.back().quantity=4;
     }
     if (countStatus(t,"guard")) {
         opts.push_back({"守护 · 防止一半伤害",[=]{

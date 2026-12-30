@@ -18,8 +18,9 @@ void UI::trackChanges() {
         castName = j["burst"] ? "动能爆发" : str(prior["announcement"]);
         if (castName.empty()) castName = str(j["announcement"]);
 #ifdef __EMSCRIPTEN__
-        castSlot = castHero >= Barbarian ? slotFor(str(prior["skill"])) : -1;
-        castAfterChoice = !reduced && choosing && castHero >= Barbarian;
+        castSlot = j["burst"] ? -2 : slotFor(prior.value("skill",string()));
+        castForm = j["players"][j["active"].get<int>()].value("cursed",false)?1:0;
+        castAfterChoice = !reduced && choosing;
         if (castAfterChoice || reduced) castAt = -10.f;
 #endif
     }
@@ -114,8 +115,7 @@ void UI::trackChanges() {
 #ifdef __EMSCRIPTEN__
             // Stagger simultaneous counters in the HUD. A curse comes from
             // the other player, a buff rises beside its own destination.
-            if (tokens.count(key) && tokens.at(key).hero >= Barbarian &&
-                (castAfterChoice || now-castAt < (finale ? 2.38f : 1.08f))) {
+            if (castAfterChoice || now-castAt < (finale ? 2.38f : 1.08f)) {
                 bool curse = gain && negative(key);
                 float origin = curse ? (i==me?1032.f:318.f) : target+(i==me?132.f:-132.f);
                 float start = now + .14f*lane[i]++;
@@ -226,11 +226,11 @@ void UI::signature() {
 #ifdef __EMSCRIPTEN__
     // The browser paints paths and gradients in one batch. Leave the original
     // board renderer as the fallback if the optional effects script is missing.
-    if (castHero >= Barbarian && castHero <= Treant) {
+    if (castHero >= 0 && castHero < HeroCount) {
         const auto &colors = battleTheme(castHero);
         if (EM_ASM_INT({
-            return Arena.seasonCast ? Arena.seasonCast(UTF8ToString($0), $1, $2, !!$3, css($4), css($5)) : 0;
-        }, folder[castHero].c_str(), castSlot, p, int(finale), c.pack(), colors.highlight.pack())) {
+            return Arena.seasonCast ? Arena.seasonCast(UTF8ToString($0), $1, $2, !!$3, css($4), css($5), $6) : 0;
+        }, folder[castHero].c_str(), castSlot, p, int(finale), c.pack(), colors.highlight.pack(), castForm)) {
             // Caption below the impact, so the drawing and current action stay readable.
             float y=534+22*(1-easeOut(p*6));
             C dark(7,10,20);
@@ -462,7 +462,12 @@ void UI::hammerLayer(bool compact) {
         if(t<.49f) {
             auto pt=point(p);
             float angle=dir*720*p, size=42+(compact?22:52)*sin(3.141593f*p);
-            emblem("hammer",pt.x,pt.y,size,angle,1);
+#ifdef __EMSCRIPTEN__
+            if (!EM_ASM_INT({
+                return Arena.hammerTrail ? Arena.hammerTrail($0,$1,$2,$3,$4,!!$5) : 0;
+            },pt.x,pt.y,size,angle,p,int(f.recall)))
+#endif
+                emblem("hammer",pt.x,pt.y,size,angle,1);
         }
         shock(f.to,66,t-.49f,68,blue);
         sparks(f.to,66,t-.49f,blue,.62f);
@@ -480,6 +485,9 @@ void UI::tokenFx(const Flight &f,float x,float y,float p) {
         }
     };
 #ifdef __EMSCRIPTEN__
+    if (EM_ASM_INT({
+        return Arena.marvelToken ? Arena.marvelToken(UTF8ToString($0),$1,$2,$3,$4,!!$5) : 0;
+    },id.c_str(),x,y,p,f.delta,int(f.compact))) return;
     if (tokens.count(id) && tokens.at(id).hero >= Barbarian) {
         EM_ASM({ if (Arena.seasonToken) Arena.seasonToken(UTF8ToString($0),$1,$2,$3,$4,!!$5); },
                id.c_str(),x,y,p,f.delta,int(f.compact));

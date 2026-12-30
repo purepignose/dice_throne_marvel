@@ -47,16 +47,21 @@ void Game::paladinSkill() {
         p[a].addCP(1);
         note("教会税 II · 使用祷告，获得 1 CP");
     }
+    auto then=[&](Task reward){
+        if(phase==Attack)exchange.reward=std::move(reward);
+        else if(phase!=Over)reward(); // 休战等效果跳过攻击，仍保留技能的后半段。
+    };
     switch(k) {
     case 1:
         if (!sub) {
             startAttack(3+better,Kind::Undefendable);
-            add(a,"critical");
-            add(a,"accuracy");
+            then([=]{add(a,"critical");add(a,"accuracy");});
         } else {
             startAttack(2,Kind::Undefendable);
-            ask(a,"进攻姿态 · 选择获得的状态",
-                {{"暴击",[=]{add(a,"critical");}},{"精准",[=]{add(a,"accuracy");}}});
+            then([=]{
+                ask(a,"进攻姿态 · 选择获得的状态",
+                    {{"暴击",[=]{add(a,"critical");}},{"精准",[=]{add(a,"accuracy");}}});
+            });
         }
         break;
     case 2:
@@ -93,8 +98,11 @@ void Game::paladinSkill() {
             stage(After,a);
         } else {
             startAttack(8,better?Kind::Undefendable:Kind::Normal);
-            add(a,"critical");
-            p[a].addCP(2);
+            then([=]{
+                add(a,"critical");
+                p[a].addCP(2);
+                note("正义祷告 · 伤害结算后获得 2 CP");
+            });
         }
         break;
     case 6:

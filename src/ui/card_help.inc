@@ -39,6 +39,9 @@ static CardGuide cardGuide(int h, int id) {
                 "升级对应技能，不能重复安装或降低等级。"};
     if (h >= Barbarian) {
         const auto def = cardInfo(h, id);
+        if(h==Krampus && id==31)return {"瞬时行动 · 激活一个废弃娃娃时",def.detail};
+        if(h==Krampus && id>=28 && id<=30)return {"投掷阶段 · 激活"+dollNames[id==28?1:id==29?2:0]+"时",def.detail};
+        if(h==Santa && id==28)return {"攻击修正 · 乖不乖啊判定为不乖后",def.detail};
         switch (def.timing) {
         case MainAction: return {main, def.detail};
         case InstantAction: return {quick, def.detail};

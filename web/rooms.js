@@ -2,7 +2,7 @@
 // PeerJS is used for discovery only. The host continues to send Game::view(1).
 let endpoint=null, alarm, isHost=false;
 // Keep room discovery stable, but reject mixed rulesets before exchanging any game state.
-const roomPrefix='dt-marvel-v1-', protocol=2;
+const roomPrefix='dt-marvel-v1-', protocol=3;
 const readyMessage='ready-v'+protocol, startMessage='start-v'+protocol;
 const versionMismatch='双方版本不符，请刷新后重试。';
 function closeRoom(){

@@ -139,7 +139,7 @@ struct UI {
     int castHero = 0, saleSeat = 0, saleId = 0;
     bool finale = false;
 #ifdef __EMSCRIPTEN__
-    int castSlot = -1;
+    int castSlot = -1, castForm = 0;
     bool castAfterChoice = false;
 #endif
     std::string castName;

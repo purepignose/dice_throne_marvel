@@ -36,7 +36,7 @@ static void declare(Game &g, Cards dice, int slot, int variant=-1) {
     for(auto &v:g.matches()) {
         if(v[0]=="slot"+to_string(slot) && (variant==-1 || stoi(v[1])==variant)) {
             take(g,-2,k);
-            CHECK(g.phase==Declare && g.actor==1);
+            CHECK(g.phase==Declare && g.actor==1-g.active);
             take(g,0); take(g,0);
             return;
         }
@@ -270,6 +270,26 @@ static void testPyromancer() {
     }
 }
 static void testShadowThief() {
+    // 《毒伤》左侧是瞬时感叹号，可在主要阶段、对手的行动响应和效果骰窗口打出。
+    CHECK(Game::isInstant(ShadowThief,32) && cardGuide(ShadowThief,32).timing.find("瞬时")!=string::npos);
+    for(auto phase:{Main,After}){
+        Game a(ShadowThief,Thor,12);setup(a);a.stage(phase,0);a.pile[0].hand={32};
+        a.p[0].cp=1;CHECK(moveAt(a,32)<0 && a.cardBlock(32).find("费用不足")!=string::npos);
+        a.p[0].cp=2;take(a,32);CHECK(a.countStatus(1,"poison")==1 && !a.p[0].cp);
+    }
+    Game reply(Barbarian,ShadowThief,24);setup(reply);
+    reply.pile[0].hand={3};reply.pile[1].hand={32};
+    take(reply,3);CHECK(reply.inReply() && reply.actor==1);take(reply,32);
+    CHECK(reply.countStatus(0,"poison")==1);take(reply,0);stop(reply,{4});confirm(reply);
+    Game nested(ShadowThief,Barbarian,22);setup(nested);nested.p[0].cp=2;
+    nested.pile[0].hand={3};take(nested,3);stop(nested,{5});
+    nested.pile[1].hand={29};take(nested,0);take(nested,29);stop(nested,{1,2,3});
+    nested.pile[0].hand={32};take(nested,0);take(nested,32);confirm(nested);
+    CHECK(nested.faces==Cards({5}) && nested.rollingCard==3 && nested.actor==0 && nested.rollDone);
+    confirm(nested);CHECK(nested.p[0].cp==3 && nested.countStatus(1,"poison")==1 && !nested.rollDone);
+    Game target(Barbarian,Doctor,12);setup(target);target.pile[0].hand={3};take(target,3);stop(target,{2});
+    target.pile[1].hand={32};take(target,0);take(target,32);CHECK(!target.rollDone && target.actor==1);
+    take(target,-7,0);CHECK(target.rollDone && target.roller==0 && target.faces==Cards({2}));confirm(target);
     {
         // A removal in the final window should only lift the status, not erase prior shields.
         Game g(Barbarian,ShadowThief,19);setup(g);g.add(1,"shadow");
@@ -350,11 +370,31 @@ static void testPaladin() {
         CHECK(g.p[0].cp==7 && g.spinning==1);stop(g,{5});confirm(g);
         CHECK(g.p[0].hp==34 && g.phase==Main);
     }
+    // 正义祷告的“然后”在伤害之后。已有的暴击可以先用，新暴击不能倒回这次攻击。
+    for(bool upgraded:{false,true})for(bool old:{false,true}){
+        Game g(Paladin,Barbarian,10);setup(g);
+        if(upgraded)g.pile[0].upgrades={19,24};
+        if(old)g.add(0,"critical");
+        auto crit=[&]{
+            for(auto &m:g.moves())if(m.group==-6 && m.text.find("暴击")==0)return m.x;
+            return -1;
+        };
+        declare(g,{6,6,6,6,3},5,0);
+        CHECK(g.p[0].cp==9+upgraded && (crit()>=0)==old);
+        CHECK(g.exchange.incoming[1].canDefend()!=upgraded);
+        if(old)take(g,-6,crit());
+        CHECK(g.exchange.incoming[1].total()==8+4*old && !g.countStatus(0,"critical"));
+        confirm(g);
+        if(!upgraded){take(g,-1);stop(g,{1,1,1});confirm(g);}
+        CHECK(g.phase==Final && crit()<0 && g.p[0].cp==9+upgraded);
+        confirm(g);
+        CHECK(g.phase==After && g.countStatus(0,"critical")==1 && g.p[0].cp==11+upgraded);
+    }
     {
-        Game g(Paladin,Barbarian,10);setup(g);g.pile[0].upgrades={19,24};
-        declare(g,{6,6,6,6,3},5,0);CHECK(g.p[0].cp==12);
-        CHECK(g.exchange.incoming[1].kind==Kind::Undefendable);
-        take(g,-6,0);CHECK(g.exchange.incoming[1].total()==12 && !g.countStatus(0,"critical"));
+        Game g(Paladin,Barbarian,83);setup(g);g.pile[0].upgrades={20};
+        declare(g,{1,2,4,5,6},1,1);CHECK(g.pending.empty());
+        confirm(g);confirm(g);CHECK(g.phase==After && !g.pending.empty());
+        take(g,-7,0);CHECK(g.countStatus(0,"critical")==1);
     }
     {
         Game g(Barbarian,Paladin,15);setup(g);g.add(1,"blessing");g.p[1].hp=2;
@@ -535,4 +575,5 @@ int main(int argc,char **argv) {
     playMatch(Loki,h,586+h);
     playMatch(h,Witch,213+h);
     cout << "PASS " << heroName[h] << endl;
+    return 0;
 }

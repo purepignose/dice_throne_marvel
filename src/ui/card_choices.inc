@@ -12,7 +12,8 @@ UI::CardMenu UI::cardMenu(const Cards &ids) const {
         int id = 0;
         if (!menu.reveal && !(m.size() > 4 && m[4].contains("skill"))) {
             // Older hosts only sent the text of a visible choice.
-            id = m.size() > 4 && m[4].contains("card") ? m[4]["card"].get<int>() : namedCard(str(m[1]));
+            if(m.size()>4 && m[4].contains("doll"))id=-1-m[4]["doll"].get<int>();
+            else id = m.size() > 4 && m[4].contains("card") ? m[4]["card"].get<int>() : namedCard(str(m[1]));
         }
         if (!id) {
             menu.other.push_back(i);
@@ -135,8 +136,9 @@ void UI::pickCard(const CardMenu &menu) {
     }
 
     const auto &tile = menu.tiles[focus];
-    rawText(cardInfo(hero, tile.id).name, 1109, 122, 23, ink, true, 324, true);
-    rawText(cardGuide(hero, tile.id).timing, 1109, 150, 16, teal, true, 326, true);
+    auto titleOf=[&](int id){return id<0?dollNames.at(-1-id):cardInfo(hero,id).name;};
+    rawText(titleOf(tile.id), 1109, 122, 23, ink, true, 324, true);
+    rawText(tile.id<0?"废弃娃娃 · 同伴":cardGuide(hero, tile.id).timing, 1109, 150, 16, teal, true, 326, true);
     pic(card(tile.id), 946, 171, 326, 526);
     box(945, 170, 328, 528, C::Transparent, menu.reveal ? teal : focus == pickedCard ? gold : theme.edge, 2);
 
@@ -194,7 +196,7 @@ void UI::pickCard(const CardMenu &menu) {
             else if (label.find("承受") == 0) hint = "保留防护资源，接受当前伤害。";
             else if (label.find("结束") == 0) hint = "跳过剩余选择，继续结算。";
             else hint = label;
-        } else if (pickedCard >= 0) hint = "已选   " + cardInfo(hero, menu.tiles[pickedCard].id).name;
+        } else if (pickedCard >= 0) hint = "已选   " + titleOf(menu.tiles[pickedCard].id);
         else if (discard) hint = "弃牌不会触发牌面效果，也不消耗 CP。";
         else if (primary == "放回牌顶") hint = "选一张放回牌顶或牌底，其余牌留在手中。";
         else hint = primary;

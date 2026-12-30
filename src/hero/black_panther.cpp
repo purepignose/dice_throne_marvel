@@ -55,11 +55,19 @@ void Game::startAttack(int amount, Kind kind, bool charged) {
         afterDamage([=] { startAttack(amount, kind, charged); });
         return;
     }
+    flags[active]["madeAttack"]=1;
+    if(countStatus(active,"truce")){
+        note("休战 · 本次进攻不造成伤害");
+        exchange={};ultimate=false;
+        stage(After,active);
+        return;
+    }
     int base = amount;
     int bolts = charged ? countStatus(active, "bolt") : 0;
     amount += bolts;
     if (heroes[active] == Widow && pile[active].upgrades.size() >= 5 && kind != Kind::Pure)
         amount++;
+    if(kind==Kind::Normal && flags[active]["flying"])kind=Kind::Undefendable;
     if (kind == Kind::Normal && countStatus(1 - active, "web")) {
         p[1 - active].lostStatus("web", 1);
         kind = Kind::Undefendable;
@@ -75,7 +83,20 @@ void Game::startAttack(int amount, Kind kind, bool charged) {
     if (amount != base + bolts) hit.modifiers = "   升级奖励 +1";
     if (amount != hit.amount)
         hit.modifiers += hit.amount > amount ? "   动能 +" + to_string(hit.amount - amount) : "   取消";
+    if(heroes[active]==Huntress && nyraActive[active]) hit.modify(2,"妮拉");
+    if (countStatus(1-active,"bounty")) {
+        fireEvent(new GainCP(&p[active],1));
+        hit.modify(1,"悬赏");
+        note("悬赏 · "+p[active].name+" 获得 1 CP");
+    }
     hit.syncTarget(countStatus(1 - active, "target"));
+    if(flags[active]["glareHalf"] && kind!=Kind::Ultimate)hit.halve("眩光");
+    if(int n=countStatus(active,"wither"))hit.modify(-n,"凋零");
+    if (int shame=countStatus(active,"dishonor")) {
+        if(kind!=Kind::Ultimate) hit.modify(-shame,"耻辱");
+        p[active].setStatus("dishonor",0);
+        note("发动伤害能力 · 移除全部耻辱");
+    }
     note("攻击伤害 " + to_string(hit.amount) + "  " +
          (kind == Kind::Normal ? "可防御" : kindName[int(kind)]));
     stage(Attack, active);

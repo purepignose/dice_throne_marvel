@@ -20,7 +20,11 @@ void Hit::prevent(int points) {
 void Exchange::apply(std::array<BattleState, 2> &players) const {
     for (int i = 0; i < 2; ++i) {
         int loss = incoming[i].amount + collateral[i] - healing[i];
-        if (loss >= 0) {
+        // 偷取生命与伤害同时结算，不触发受伤、减伤或治疗效果。
+        if (steal[i] || steal[1-i]) {
+            int delta=steal[i]-steal[1-i]-loss;
+            if(delta>0)players[i].healHP(delta);else players[i].loseHP(-delta);
+        } else if (loss >= 0) {
             DealDamage d(&players[1 - i], &players[i], loss, kindName[int(incoming[i].kind)]);
             d.attack = incoming[i].attack;
             fireEvent(&d, false);

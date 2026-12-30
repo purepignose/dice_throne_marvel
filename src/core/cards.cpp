@@ -14,7 +14,7 @@ void Game::cardMoves(vector<Move> &out, int id) {
     bool main = !rollDone && bursts.empty() && a == active && (phase == Main || phase == After);
     auto add = [&](string label = "打出", int x = 0, int y = 0) { out.push_back({id, label, x, y}); };
     if (canSell())
-        add(p[a].cp == p[a].cp_max ? "出售  CP 已满" : "出售  +1 CP", -1);
+        add(saleLabel(a), -1);
     if (!extraCard && p[a].cp < cost[id])
         return;
     bool action = id <= 4 || (id >= 19 && id <= 28) || id == 33;
@@ -144,6 +144,8 @@ void Game::play(Move m) {
         edit(id, x, m.y);
         return;
     }
+    if (rollDone && id>=19 && isInstant(heroes[a],id) && !editsDie(heroes[a],id))
+        suspendRoll();
     cards.hand.erase(find(cards.hand.begin(), cards.hand.end(), id));
     lastPlayer = a;
     CardDef def = cardInfo(heroes[a], id);

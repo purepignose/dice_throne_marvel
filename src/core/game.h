@@ -61,20 +61,24 @@ struct Move {
     int x = 0, y = 0;
 };
 enum FighterId { Thor, Widow, Doctor, Miles, Panther, Witch, Captain, Loki,
-                 Barbarian, MoonElf, Pyromancer, ShadowThief, Paladin, Monk, Ninja, Treant, HeroCount };
+                 Barbarian, MoonElf, Pyromancer, ShadowThief, Paladin, Monk, Ninja, Treant, Gunslinger, Samurai, Tactician, Huntress, CursedPirate, Artificer, Seraph, VampireLord, Santa, Krampus, HeroCount };
 inline const std::string folder[] = {"thor",          "black_widow",   "doctor_strange", "miles_morales",
                                      "black_panther", "scarlet_witch", "captain_marvel", "loki",
-                                     "barbarian", "moon_elf", "pyromancer", "shadow_thief", "paladin", "monk", "ninja", "treant"};
+                                     "barbarian", "moon_elf", "pyromancer", "shadow_thief", "paladin", "monk", "ninja", "treant", "gunslinger", "samurai", "tactician", "huntress", "cursed_pirate", "artificer", "seraph", "vampire_lord", "santa", "krampus"};
 inline const std::string heroName[] = {"雷神", "黑寡妇",   "奇异博士", "蜘蛛侠",
                                        "黑豹", "绯红女巫", "惊奇队长", "洛基",
-                                       "野蛮人", "月精灵", "火法", "暗影贼", "圣骑士", "武僧", "忍者", "树精"};
+                                       "野蛮人", "月精灵", "火法", "暗影贼", "圣骑士", "武僧", "忍者", "树精", "枪手", "武士", "战术家", "女猎手", "咒缚海盗", "发明家", "炽天使", "吸血鬼领主", "圣诞老人", "圣诞恶魔"};
 static_assert(std::size(folder) == HeroCount && std::size(heroName) == HeroCount);
+inline const Strings dollNames={"癫癫","咬咬","弹弹","军军","糊糊","虫虫"};
+inline const Strings pirateBack={"灵魂突刺","深海潜行","死亡印记","死亡吐息","亡灵之爪","灵魂指令","咒缚","你还嫩了点","无情诅咒"};
+inline constexpr int seasonTwoStart = Treant + 1, holidayStart = seasonTwoStart + 8;
 inline std::string heroPath(int h) {
-    return (h >= Barbarian ? "season1/" : "marvel/") + folder[h] + "/";
+    return (h >= holidayStart ? "christmas/" : h >= seasonTwoStart ? "season2/" :
+            h >= Barbarian ? "season1/" : "marvel/") + folder[h] + "/";
 }
 inline bool editsDie(int h, int id) {
     return id == 8 || id == 11 || id == 12 || id == 13 || id == 14 || id == 16 || id == 18 ||
-           (h == Witch && id >= 30 && id <= 32) || (h == Thor && id == 28) || (h == ShadowThief && id == 31);
+           (h == Witch && id >= 30 && id <= 32) || (h == Thor && id == 28) || (h == ShadowThief && id == 31) || (h==CursedPirate && id==24);
 }
 enum CardTiming { Standard, MainAction, InstantAction, RollAction, AttackBoost, ReceiveHit, PostHit };
 struct CardDef {
@@ -136,6 +140,7 @@ struct TokenDef {
     std::string name, desc;
     int hero, cap, icon;
     bool movable = true, removable = true;
+    std::string art;
 };
 inline std::map<std::string, TokenDef> tokens;
 // Numeric choices are local to this roster. Snapshots identify the icon by its stable name.
@@ -241,7 +246,8 @@ struct Game {
                          std::function<void(int, int, int)> again);
     void syncRecoil();
     void removeOne(int seat, const std::string &key);
-    void chooseCleanse(int seat, const std::string &title, bool spendPurify=false);
+    void chooseCleanse(int seat, const std::string &title, bool spendPurify=false,int chooser=-1,bool spendBlood=false);
+    std::string removeAfterReply;
     std::map<std::string,int> inflicted[2];
     void preventStatus(int seat);
     void moonElfMoves(std::vector<Strings> &out);
@@ -303,6 +309,93 @@ struct Game {
     int vineDamage();
     void syncVines();
     int clearVines();
+    void gunslingerMoves(std::vector<Strings> &out);
+    void gunslingerSkill();
+    void gunslingerDefense(int d);
+    void gunslingerCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void spendReload(int a);
+    bool mainAction(int a) const {
+        return active==a && (phase==Main || phase==After) && !maintaining && bursts.empty() && !rollDone;
+    }
+    bool attackBoost(int a) const {
+        const auto &hit=exchange.incoming[1-a];
+        return a==active && !rollDone && bursts.empty() && (phase==Attack || phase==Final)
+               && hit.attack && hit.kind!=Kind::Pure && hit.kind!=Kind::Collateral;
+    }
+    void samuraiMoves(std::vector<Strings> &out);
+    void samuraiSkill();
+    void samuraiDefense(int d);
+    void samuraiCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void samuraiActions(int a);
+    void tacticianMoves(std::vector<Strings> &out);
+    void tacticianSkill();
+    void tacticianDefense(int d);
+    void tacticianCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void tacticianActions(int a);
+    void advantageOverflow(int a);
+    std::vector<Option> transferChoices(int a);
+    void huntressMoves(std::vector<Strings> &out);
+    void huntressSkill();
+    void huntressDefense(int d);
+    void huntressCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    int nyraHP[2]{5,5};
+    bool nyraActive[2]{true,true};
+    void nyraHealth(int i,int change);
+    void nyraChoice(int d);
+    bool nyraRedirect(int d);
+    void huntressActions(int a);
+    void cursedPirateMoves(std::vector<Strings> &out);
+    void cursedPirateSkill();
+    void cursedPirateDefense(int d);
+    void cursedPirateCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    bool cursed[2]{};
+    void takeCoin(int i,int n,Task done);
+    void chooseDiscard(int i,std::string name,Task done);
+    void stealPoint(int a);
+    void pirateUpkeep(int i);
+    void closePirateRoll();
+    void restoreRoll();
+    void artificerMoves(std::vector<Strings> &out);
+    void artificerSkill();
+    void artificerDefense(int d);
+    void artificerCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    int robot(int a,int k);
+    void makeRobot(int a,int k,bool advanced);
+    void fireRobot(int a,int k,Task done);
+    void freeRobots(int a,int remaining,int used=0);
+    void robotUpkeep(int i,int k);
+    void artificerActions(int a);
+    void seraphMoves(std::vector<Strings> &out);
+    void seraphSkill();
+    void seraphDefense(int d);
+    void seraphCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void flightActions(int a);
+    void purifyAction(int a);
+    void vampireLordMoves(std::vector<Strings> &out);
+    void vampireLordSkill();
+    void vampireLordDefense(int d);
+    void vampireLordCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void vampireActions(int a);
+    void bloodOverflow(int a);
+    void santaMoves(std::vector<Strings> &out);
+    void santaSkill();
+    void santaDefense(int d);
+    void santaCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    void santaActions(int a);
+    void drinkNog(int a, Task done={});
+    void giveNog(int a,int n,Task done={});
+    void krampusMoves(std::vector<Strings> &out);
+    void krampusSkill();
+    void krampusDefense(int d);
+    void krampusCard(int a, int id, bool options, std::vector<Move> &out, Move m);
+    Cards dollDeck[2], dolls[2], dollBin[2];
+    void krampusActions(int a);
+    void drawDolls(int a,int n,Task done={});
+    void trimDolls(int a,Task done);
+    void discardDoll(int a,int k);
+    bool canDoll(int a,int k);
+    void chooseDoll(int a,std::string title,bool keep,Task next,bool optional);
+    void activateDoll(int a,int k,bool keep,int support,Task done,bool askSave=true);
     void barbarianMoves(std::vector<Strings> &out);
     void barbarianSkill();
     void barbarianDefense(int d);
@@ -334,6 +427,9 @@ struct Game {
         int roller, actor, passes;
     };
     RollSave beforeRoll;
+    // 停骰后打出的瞬时牌可以产生自己的选择与判定。逐层保存外层判定，最后回到原投掷者。
+    std::vector<Task> suspendedRolls;
+    void suspendRoll();
     void resume();
     int restoreActor = -1;
     std::deque<int> beamTurns[2];
@@ -494,6 +590,10 @@ struct Game {
     std::vector<Strings> matches();
     std::vector<Move> moves();
     bool canSell() const;
+    std::string saleLabel(int a) const {
+        if(p[a].cp==p[a].cp_max)return "出售  CP 已满";
+        return p[a].coalPenalty(1)?"出售  煤块抵消 1 CP":"出售  +1 CP";
+    }
     void cardMoves(std::vector<Move> &out, int id);
     void play(Move m);
     void edit(int id, int x, int y, const std::string &source = {});

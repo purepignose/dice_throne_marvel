@@ -85,11 +85,14 @@ async function until(fn){
         await Promise.all(pages.map(p=>p.waitForSelector('canvas')));
         await until(async()=>!!(await state(guest))?.selecting);
         const roster=process.env.ROSTER?process.env.ROSTER.split(',').map(Number):process.env.REVERSE?[2,7]:[7,2];
-        assert(roster.length===2 && roster.every(id=>Number.isInteger(id) && id>=0 && id<16));
+        const teams=await host.evaluate(()=>JSON.parse(Module.ccall('roster_series','string',[],[])));
+        const tabOf=id=>teams.findIndex(s=>id>=s.first && id<s.first+s.count);
+        assert(roster.length===2 && roster.every(id=>Number.isInteger(id) && tabOf(id)>=0));
         const selectHeroes=()=>Promise.all(pages.map(async(p,i)=>{
-            await click(p,roster[i]<8?578:735,39);
+            const tab=tabOf(roster[i]),team=teams[tab];
+            await click(p,578+157*tab,39);
             await delay(150);
-            await click(p,160+160*(roster[i]%8),650);
+            await click(p,800-80*team.count+160*(roster[i]-team.first),650);
         }));
         await selectHeroes();
         await until(async()=>(await state(guest)).cursor.join()===roster.join());
@@ -172,12 +175,12 @@ async function until(fn){
                     else if(has(-7)){
                         if(j.moves[0][4]?.diceMask){
                             const n=j.effectDice.length, bits=j.moves[0][4].diceMask;
-                            for(let i=0;i<n;i++)if(bits&(1<<i))click(720+(i-(n-1)/2)*(n>3?195:213),448);
+                            for(let i=0;i<n;i++)if(bits&(1<<i))click(720+(i-(n-1)/2)*(n>4?160:n>3?195:213),448);
                             click(992,620);
                         }else if(j.reveal)click(720,766);
                         else if(j.choiceCards?.length)click(700,665);
-                        else if(j.moves.some(m=>m[4]?.card)){
-                            const count=new Set(j.moves.map(m=>m[4]?.card).filter(Boolean)).size;
+                        else if(j.moves.some(m=>m[4]?.card || m[4]?.doll!=null)){
+                            const count=new Set(j.moves.map(m=>m[4]?.card || -(1+m[4]?.doll)).filter(Boolean)).size;
                             click(500,count>5?320:420);
                             click(1030,750);
                         }else if(j.question.startsWith('幻象 · 从左'))click(720,730);
@@ -296,18 +299,20 @@ async function until(fn){
         await Promise.all([first.close(),second.close()]);
         console.log('Same-browser: two windows in game, reload returns both to a usable lobby');
         if(process.env.ALL_HEROES){
-            for(let i=0;i<16;i++){
+            const total=teams.reduce((n,s)=>n+s.count,0);
+            for(let i=0;i<total;i++){
+                const tab=tabOf(i),team=teams[tab],pos=i-team.first;
                 const p=await load();
                 await p.click('#solo');
-                if(i>=8)await p.click('#botSeries1');
-                await p.getByRole('radio').nth((i+1)%8).check();
+                if(tab)await p.click('#botSeries'+tab);
+                await p.getByRole('radio').nth((pos+1)%team.count).check();
                 await p.click('#next');await p.waitForSelector('canvas');
-                await delay(150);if(i>=8){await click(p,735,39);await delay(150);}
-                await click(p,160+(i%8)*160,665);
+                await delay(150);if(tab){await click(p,578+157*tab,39);await delay(150);}
+                await click(p,800-team.count*80+pos*160,665);
                 await until(async()=>(await state(p)).cursor[0]===i);
                 await p.keyboard.press('Enter');
                 await until(async()=>!!(await state(p)).heroes);
-                assert.equal((await state(p)).heroes[0],i);
+                assert.deepEqual((await state(p)).heroes,[i,team.first+(pos+1)%team.count]);
                 await delay(600);
                 await snap(p,'solo-'+i);
                 await p.keyboard.press('Tab');await delay(200);
@@ -316,7 +321,7 @@ async function until(fn){
                 assert(await p.locator('canvas').isVisible());
                 await p.close();
             }
-            console.log('Sixteen solo selections, panel switches and guides passed');
+            console.log(total,'solo selections, panel switches and guides passed');
         }
         assert.deepEqual(errors,[]);
     }finally{console.log('Browser errors:',errors);await browser.close();}
