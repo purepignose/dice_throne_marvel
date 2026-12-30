@@ -297,7 +297,8 @@ void UI::table() {
         reduced = !reduced;
         stopAt = now;
     }
-    pic(board(), 18, 128, 834, 509);
+    const int boardTop = heroOf(viewing()) == Krampus ? 157 : 128;
+    pic(board(), 18, boardTop, 834, 637 - boardTop);
     if (!reduced) {
         // 沿人物背后的光环游走，不盖住技能面板。
         for (int k = 0; k < 34; ++k) {
@@ -313,7 +314,7 @@ void UI::table() {
             box(x - 3, y - 3, 9, 9, tint);
         }
     }
-    tiles(18, 128, 834, 509, !info && !selected && !leaving);
+    tiles(18, boardTop, 834, 637 - boardTop, !info && !selected && !leaving);
     if (opponent)
         box(18, 226, 834, 411, C::Transparent, theme.highlight, 2);
     if (!reduced && now - switchedAt < .32f) {
