@@ -52,7 +52,7 @@
 | [master](https://github.com/purepignose/dice_throne_marvel/tree/master) | 独立维护的 SFML 局域网版。[下载已发布的版本](https://github.com/purepignose/dice_throne_marvel/releases)。 |
 | [gh-pages](https://github.com/purepignose/dice_throne_marvel/tree/gh-pages) | 在线站点的静态发布文件。 |
 
-浏览器端通过 WebRTC 连接，Windows 客户端通过 SFML TCP 连接，两种客户端不能混连。请使用同一版本并只向信任的玩家分享连接信息。房主负责完整对局的结算。
+浏览器端优先通过 WebRTC 连接，房间模式在直连受阻时会尝试加密中继，Windows 客户端通过 SFML TCP 连接，两种客户端不能混连。请使用同一版本并只向信任的玩家分享连接信息。房主负责完整对局的结算。
 
 网页端使用 Emscripten 编译为 WebAssembly，见[本地构建、测试和发布](web/README.md)。下面是从本分支构建的 Windows 版操作说明。
 

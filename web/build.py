@@ -13,7 +13,7 @@ shutil.copy2("NOTICE.txt",out/"NOTICE.txt")
 shutil.copytree(web/"vendor", out/"vendor", dirs_exist_ok=True)
 shutil.copytree("assets/audio",out/"assets/audio",dirs_exist_ok=True)
 (out/".nojekyll").touch()
-for name in ("index.html","crown.svg","rooms.js","atlas.js","app.js","render.js","marvel-fx.js","season-fx.js","style.css"):
+for name in ("index.html","crown.svg","rooms.js","relay.js","atlas.js","app.js","render.js","marvel-fx.js","season-fx.js","style.css"):
     shutil.copy2(web/name,out/name)
 
 def images():

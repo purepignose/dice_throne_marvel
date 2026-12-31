@@ -24,6 +24,12 @@ async function until(fn){
     try{
         async function load(){
             const p=await browser.newPage({viewport:{width:1152,height:720}});
+            if(process.env.NO_DIRECT)await p.addInitScript(()=>{
+                const RTC=window.RTCPeerConnection;
+                window.RTCPeerConnection=class extends RTC{
+                    constructor(config){super({...config,iceServers:[],iceTransportPolicy:'relay'});}
+                };
+            });
             monitor(p);await p.goto(url);await p.waitForSelector('#modes:enabled');return p;
         }
         const [host,guest]=await Promise.all([load(),load()]);
@@ -58,7 +64,15 @@ async function until(fn){
                 await guest.fill('#code',code);
             }
             await guest.click('#connect');
-            await guest.waitForSelector('canvas',{timeout:30000});
+            try{await guest.waitForSelector('canvas',{timeout:42000});}
+            catch(e){
+                for(const page of [host,guest])console.log(await page.textContent('#roomMessage'));
+                throw e;
+            }
+            if(process.env.NO_DIRECT){
+                for(const page of [host,guest])assert(await page.evaluate(()=>transport?.relay));
+                console.log('Both players connected through relay with all ICE candidates disabled');
+            }
             console.log('Room connected');
             if(process.env.ROOM_EDGES){
                 const extra=await load();
@@ -125,7 +139,8 @@ async function until(fn){
         let j=await check();
         for(let i=0;i<2;i++){
             await click(pages[j.actor],1270,590);
-            await delay(200);j=await check();
+            await until(async()=>(await Promise.all(pages.map(state))).every(s=>s.phase!==j.phase || s.passes!==j.passes));
+            j=await check();
         }
         assert.equal(j.phase,1);
         await click(pages[j.actor],990,590);
@@ -137,11 +152,12 @@ async function until(fn){
         await delay(900);j=await check();
         assert(j.dice.length===5 && j.dice.every(n=>n>=1&&n<=6));
         for(const [i,p] of pages.entries())await snap(p,'seat-'+roster[i]);
-        console.log('WebRTC: both seats agree after manual stop',j.dice);
+        console.log('Both seats agree after manual stop',j.dice);
         await click(pages[j.actor],933,308);
         await click(pages[j.actor],990,590);
         await until(async()=>(await state(guest)).spin===30);
         await delay(200);await pages[j.actor].keyboard.press('Space');
+        await until(async()=>(await Promise.all(pages.map(state))).every(s=>!s.spin));
         await delay(850);assert.equal((await check()).dice[0],j.dice[0]);
         await host.keyboard.press('Tab');await delay(300);await host.keyboard.press('Tab');
         await click(host,170,203);await delay(300);await host.keyboard.press('Escape');
@@ -205,7 +221,8 @@ async function until(fn){
                 },45);
             })));
             try{
-                await host.waitForFunction(()=>JSON.parse(Module.ccall('visible_state','string',[],[])).phase===9,null,{timeout:75000});
+                await host.waitForFunction(()=>JSON.parse(Module.ccall('visible_state','string',[],[])).phase===9,null,{timeout:process.env.NO_DIRECT?300000:75000});
+                await until(async()=>(await state(guest)).phase===9);
                 const final=await check();
                 console.log('Finished',final.turn,final.result,final.players.map(p=>p.hp));
                 await snap(host,'victory');
