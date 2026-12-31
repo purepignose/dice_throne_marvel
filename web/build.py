@@ -17,6 +17,7 @@ for name in ("index.html","crown.svg","rooms.js","atlas.js","app.js","render.js"
     shutil.copy2(web/name,out/name)
 
 def images():
+    yield Path("assets/ui/lobby-crown.png")
     yield from sorted(Path("assets/ui").glob("skylines-*.png"))
     bp = Path("assets/charactors/black_panther")
     yield bp/"main.png"

@@ -10,8 +10,10 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #lobby{min-height:100svh;position:relative;overflow:hidden;display:flex;align-items:center;background:linear-gradient(108deg,#0c0d1b 12%,#171424 43%,#0c0d1b 43%)}
 #lobby{isolation:isolate}
 #lobby:before{content:"";position:absolute;inset:0;background:radial-gradient(#fffb 1px,transparent 1.6px) 0 0/8px 8px;opacity:.15;mask-image:linear-gradient(125deg,#000,transparent 53%)}
-/* The last strip of the first atlas continues the comic below the menu. */
-#lobby:after{content:"";position:absolute;z-index:-1;pointer-events:none;left:0;bottom:0;width:55%;height:18vw;background:url(assets/ui/skylines-1.webp) 77% bottom / 108vw 72vw;opacity:.52;mask-image:linear-gradient(transparent,#000 84%)}
+#lobby:after{content:"";position:absolute;z-index:-1;pointer-events:none;left:0;bottom:0;
+  width:min(45vw,76svh);aspect-ratio:3;background:url(assets/ui/lobby-crown.webp) left bottom / cover no-repeat;
+  opacity:.87;mask-image:linear-gradient(transparent,#000 32%),linear-gradient(to left,transparent,#000 13%);mask-composite:intersect}
+@media(max-height:820px){#lobby:after{width:min(44vw,68svh)}}
 .art{position:absolute;inset:0 -10svh 0 45%;display:flex;transform:skew(-10deg);gap:.5vw;background:var(--gold);border-left:.55vw solid #ed243c;container-type:size}
 .art div{flex:1;min-width:0;position:relative;background:#101221;overflow:hidden;transition:flex-grow .42s cubic-bezier(.22,1,.36,1)}
 .art div:last-child{padding-right:9svh}
